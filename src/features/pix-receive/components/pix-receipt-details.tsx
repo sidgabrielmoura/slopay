@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { ToastNotice } from "@/components/ui/toast-notice";
 import { LoadingConfirmation, OperationFailure } from "@/components/ui/loading-indicator";
 import { ShareReceiptButton } from "@/features/receipts/share-receipt-button";
+import { ShareCheckoutButton } from "@/features/checkout/share-checkout-button";
 import { formatDateTime } from "@/lib/dates";
 import type { PixReceipt, PixReceiptCode } from "../pix-receipt";
 import { PixFlowTitle } from "./pix-operation-surface";
@@ -22,7 +23,7 @@ function pixExpiration(value: string) {
 
 export function PixReceiptDetails({
   receipt, environment, inline, headingRef, statusUnavailable, statusFetching, code, qrError, qrFetching,
-  onRetryQr, onSimulate, simulationRequested, onReconcile, reconciling, animateOutcome, onOutcomeEnd, onClose, onNew,
+  onRetryQr, onSimulate, simulationRequested, onReconcile, reconciling, animateOutcome, onOutcomeEnd, onClose, onNew, canShareCheckout,
 }: {
   receipt: PixReceipt;
   environment: "demo" | "sandbox" | "live";
@@ -42,6 +43,7 @@ export function PixReceiptDetails({
   onOutcomeEnd: () => void;
   onClose?: () => void;
   onNew: () => void;
+  canShareCheckout?: boolean;
 }) {
   const codeId = useId();
   const qrRegion = useRef<HTMLDivElement>(null);
@@ -204,6 +206,9 @@ export function PixReceiptDetails({
       )}
       {waiting && simulationError && <OperationFailure message={simulationError} />}
       <ToastNotice message={copyError} persistent />
+      {canShareCheckout && environment === "live" && receipt.status === "pending" && usableCode && (
+        <ShareCheckoutButton key={receipt.id} operationId={receipt.id} />
+      )}
       {paid && !demo && <ShareReceiptButton key={receipt.id} reference={receipt.id} />}
       <div className={onClose ? "grid gap-2 sm:grid-cols-2" : "grid"}>
         {onReconcile && <Button type="button" variant="outline" disabled={reconciling} onClick={onReconcile}>

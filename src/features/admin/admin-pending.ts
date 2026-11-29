@@ -4,7 +4,7 @@ import { ApiError } from "@/lib/api-client";
 export const adminPendingUnavailable = "A fila de pendências está temporariamente indisponível.";
 export const pendingCategories = ["ALL", "ONBOARDING", "PIX_REVIEW", "OWNER_APPROVAL", "WEBHOOK"] as const;
 export const pendingCategorySchema = z.enum(pendingCategories);
-export const pendingKeySchema = z.string().regex(/^(ACCOUNT|CHARGE|WITHDRAWAL|WEBHOOK):[A-Za-z0-9_-]{1,64}$/);
+export const pendingKeySchema = z.string().regex(/^(ACCOUNT|CHARGE|CARD|WITHDRAWAL|WEBHOOK):[A-Za-z0-9_-]{1,64}$/);
 export const adminPaginationSchema = z.object({ page: z.int().min(1).max(10000), pageSize: z.literal(8), total: z.int().nonnegative() });
 export const pendingSummarySchema = z.object({
   total: z.int().nonnegative(), onboarding: z.int().nonnegative(), review: z.int().nonnegative(),
@@ -13,7 +13,7 @@ export const pendingSummarySchema = z.object({
 export const pendingItemSchema = z.object({
   id: pendingKeySchema,
   category: pendingCategorySchema.exclude(["ALL"]),
-  referenceKind: z.enum(["ACCOUNT", "CHARGE", "WITHDRAWAL", "WEBHOOK"]),
+  referenceKind: z.enum(["ACCOUNT", "CHARGE", "CARD", "WITHDRAWAL", "WEBHOOK"]),
   referenceId: z.string().min(1).max(64),
   company: z.string(), ownerName: z.string(), ownerEmail: z.email(),
   amountInCents: z.int().positive().nullable(),
@@ -37,9 +37,10 @@ export function adminPendingListKey(accountId: string, category: PendingCategory
 }
 
 export const pendingCategoryLabels: Record<PendingCategory, string> = {
-  ALL: "Todas as pendências", ONBOARDING: "Cadastros", PIX_REVIEW: "Revisões Pix", OWNER_APPROVAL: "Aprovações do titular", WEBHOOK: "Webhooks",
+  ALL: "Todas as pendências", ONBOARDING: "Cadastros", PIX_REVIEW: "Revisões financeiras", OWNER_APPROVAL: "Aprovações do titular", WEBHOOK: "Webhooks",
 };
-export const pendingKindLabels = { ACCOUNT: "Análise de cadastro", CHARGE: "Revisão de recebimento", WITHDRAWAL: "Saque Pix", WEBHOOK: "Fila de webhook" };
+export const pendingKindLabels = { ACCOUNT: "Análise de cadastro", CHARGE: "Revisão de recebimento", CARD: "Revisão de cartão",
+  WITHDRAWAL: "Saque Pix", WEBHOOK: "Fila de webhook" };
 export const pendingStateLabels = {
   AWAITING_LINK: "Pronto para análise", ACCOUNT_UNDER_REVIEW: "Cadastro em análise",
   ACCOUNT_CHANGES_REQUESTED: "Ajustes solicitados", ACCOUNT_RESUBMITTED: "Cadastro reenviado",
@@ -49,6 +50,7 @@ export const pendingResponsibleLabels = { TEAM: "Equipe Slopay", OWNER: "Titular
 export const pendingInstructions = {
   ACCOUNT: "Consulte os dados e o histórico na abertura de contas.",
   CHARGE: "Confira a situação oficial do recebimento antes de emitir outra cobrança. A confirmação financeira depende da conciliação do gateway.",
+  CARD: "Consulte a cobrança na carteira emissora e acompanhe a confirmação, o estorno ou a contestação.",
   WITHDRAWAL: "Confira a situação do saque antes de iniciar outra operação. A autorização financeira é feita pelo titular da empresa.",
   WEBHOOK: "A entrega sequencial foi interrompida. O responsável pela integração deve conferir o destino e retomar a fila após corrigir a falha.",
 };

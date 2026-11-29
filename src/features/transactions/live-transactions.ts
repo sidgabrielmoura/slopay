@@ -45,6 +45,7 @@ const transactionSchema = z.object({
   simulated: z.boolean(),
   refundedInCents: z.int().nonnegative().nullable().optional(),
   refundPending: z.boolean().optional(),
+  paymentMethod: z.enum(["PIX", "CREDIT_CARD"]).optional(),
 });
 
 export const liveTransactionsSchema = z.object({

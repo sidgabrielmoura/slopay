@@ -86,7 +86,10 @@ export default async function PanelPage({
       : transactionTabs.ALL.path;
     const result = await loadDashboardTransaction(reference);
     if (result.state === "ready") {
-      return <MerchantPanel user={user}><LiveTransactionDetail data={result.data} backTo={backTo} share={merchant && canExport} /></MerchantPanel>;
+      return <MerchantPanel user={user}>
+        <LiveTransactionDetail data={result.data} backTo={backTo} share={merchant && canExport}
+          shareCheckout={merchant && canActInSupport(user.support, "payments")} />
+      </MerchantPanel>;
     }
 
     let sample: Awaited<ReturnType<typeof loadDashboardOperation>> | null = null;

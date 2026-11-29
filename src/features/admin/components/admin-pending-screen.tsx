@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { ArrowDownLeft, ArrowUpRight, Building2, ChevronRight, ClipboardList, RotateCw, Webhook } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Building2, ChevronRight, ClipboardList, CreditCard, RotateCw, Webhook } from "lucide-react";
 import { PanelAmount } from "@/components/layout/panel-privacy";
 import { FilterInput, FilterSelect, FilterSheet, applySearchFilters } from "@/components/shared/filter-sheet";
 import { TablePagination } from "@/components/shared/table-pagination";
@@ -32,7 +32,7 @@ import { AdminConnectionStatus, useAdminActivity } from "./admin-activity-provid
 import { AdminPanel, type AdminIdentity } from "./layout/admin-panel";
 
 const count = new Intl.NumberFormat("pt-BR");
-const icons = { ACCOUNT: Building2, CHARGE: ArrowDownLeft, WITHDRAWAL: ArrowUpRight, WEBHOOK: Webhook };
+const icons = { ACCOUNT: Building2, CHARGE: ArrowDownLeft, CARD: CreditCard, WITHDRAWAL: ArrowUpRight, WEBHOOK: Webhook };
 
 function PendingSkeleton() {
   return <div className="grid gap-5" aria-hidden="true">
@@ -206,7 +206,9 @@ function PendingDetail({ item }: { item: PendingItem }) {
     : item.referenceKind === "WEBHOOK" ? { href: adminWebhooksPath + "/" + reference, label: "Consultar webhook" }
     : item.category === "OWNER_APPROVAL" ? { href: adminApprovalsPath + "/" + reference, label: "Ver solicitação de saque" }
     : {
-      href: pixTransactionsPath + "?" + new URLSearchParams(item.referenceKind === "CHARGE"
+      href: pixTransactionsPath + "?" + new URLSearchParams(item.referenceKind === "CARD"
+        ? { period: "ALL", detail: "RECEIVE", transaction: item.referenceId, paymentMethod: "CREDIT_CARD" }
+        : item.referenceKind === "CHARGE"
         ? { view: "charges", period: "ALL", detail: "RECEIVE", transaction: item.referenceId }
         : { period: "ALL", search: item.referenceId }),
       label: "Ver movimentação",

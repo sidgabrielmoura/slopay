@@ -33,9 +33,10 @@ function ThinkingText({ message, sizer }: { message: string; sizer: string }) {
   );
 }
 
-export function PanelNoticeStrip({ entries, onCycleEnd }: {
+export function PanelNoticeStrip({ entries, onCycleEnd, variant = "panel" }: {
   entries: readonly [PanelNotice, ...PanelNotice[]];
   onCycleEnd?: () => void;
+  variant?: "panel" | "checkout";
 }) {
   const strip = useRef<HTMLElement>(null);
   const [selected, setSelected] = useState<string>();
@@ -56,19 +57,23 @@ export function PanelNoticeStrip({ entries, onCycleEnd }: {
     if (!canAdvance || !element) return;
     const hold = Number.parseFloat(getComputedStyle(element).getPropertyValue("--think-hold"));
     const timer = window.setInterval(() => {
+      if (variant === "checkout" && (window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+        document.documentElement.classList.contains("reduce-motion"))) return;
       if (document.visibilityState === "visible" && !element.matches(":hover, :focus-within")) advance();
     }, Number.isFinite(hold) ? hold : 12_000);
     return () => window.clearInterval(timer);
-  }, [canAdvance, entry.id, isNotice]);
+  }, [canAdvance, entry.id, isNotice, variant]);
 
   return (
-    <section ref={strip} aria-label="Avisos e dicas do painel" data-notice={isNotice} tabIndex={isNotice ? undefined : 0}
+    <section ref={strip} aria-label={variant === "checkout" ? "Orientações de pagamento" : "Avisos e dicas do painel"}
+      data-notice={isNotice} tabIndex={isNotice ? undefined : 0}
       className={cn(styles.strip, "relative isolate shrink-0 border-b border-primary-foreground/20 bg-primary text-primary-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-foreground")}>
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 bg-[url('/images/panel-notice-moss.webp')] bg-cover bg-center opacity-35"
       />
-      <div className="relative mx-auto flex min-h-12.5 w-fit max-w-full items-center justify-center gap-5! px-4 py-0.5 text-[13px]/[18px] font-semibold sm:min-h-6.5 sm:gap-3 sm:px-6 sm:py-0">
+      <div className={cn("relative mx-auto flex w-fit max-w-full items-center justify-center px-4 text-[13px]/[18px] font-semibold sm:px-6",
+        variant === "checkout" ? "min-h-7 py-1" : "min-h-12.5 gap-5! py-0.5 sm:min-h-6.5 sm:gap-3 sm:py-0")}>
         <ThinkingText key={isNotice ? "notice" : "tip"} message={entry.message} sizer={sizer} />
         <span role="status" className="sr-only">{isNotice ? "Há avisos em aberto no painel." : ""}</span>
         {entry.href && (

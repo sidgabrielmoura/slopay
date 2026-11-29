@@ -4,6 +4,6 @@ import { sentryOptions } from "@/lib/sentry-options";
 if (sentryOptions.enabled) {
   init({
     ...sentryOptions,
-    integrations: (defaults) => defaults.filter(({ name }) => name !== "BrowserSession" && name !== "Breadcrumbs"),
+    integrations: (defaults) => defaults.filter(({ name }) => !["BrowserSession", "Breadcrumbs", "Replay", "ReplayCanvas"].includes(name)),
   });
 }

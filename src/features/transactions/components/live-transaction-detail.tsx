@@ -5,19 +5,24 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
 import { LoadingConfirmation } from "@/components/ui/loading-indicator";
+import { ShareCheckoutButton } from "@/features/checkout/share-checkout-button";
+import { pixPaymentIdSchema } from "@/features/pix-receive/pix-receipt";
 import { canSharePixReceipt } from "@/features/receipts/pix-receipt-share";
 import { ShareReceiptButton } from "@/features/receipts/share-receipt-button";
 import { formatDateTime } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import type { LiveTransactionDetail as TransactionDetail } from "../live-transactions";
-import { statusPresentation, transactionName, transactionStatusLabel } from "../transaction-presentation";
+import { statusPresentation, statementTransactionName, transactionStatusLabel } from "../transaction-presentation";
 
-export function LiveTransactionDetail({ data, backTo, share = true }: { data: TransactionDetail; backTo: string; share?: boolean }) {
+export function LiveTransactionDetail({ data, backTo, share = true, shareCheckout }: {
+  data: TransactionDetail; backTo: string; share?: boolean; shareCheckout?: boolean;
+}) {
   const { environment, operation } = data;
   const incoming = operation.direction === "IN";
   const isRefund = operation.reference.startsWith("estorno-");
   const DirectionIcon = incoming ? ArrowDownLeft : ArrowUpRight;
-  const title = isRefund ? "Estorno Pix" : operation.simulated ? "Saque Pix simulado" : transactionName(operation.direction);
+  const title = statementTransactionName(operation);
+  const card = operation.paymentMethod === "CREDIT_CARD";
   const outcome = operation.status === "COMPLETED" ? "success" : operation.status === "FAILED" ? "failure" : null;
   const settlement = operation.settledAt ?? operation.settledDate;
   const accountTotal = incoming || isRefund ? operation.netInCents : (
@@ -63,9 +68,13 @@ export function LiveTransactionDetail({ data, backTo, share = true }: { data: Tr
               <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-current" />
               {isRefund ? "Estornado" : transactionStatusLabel(operation.status, operation.direction)}
             </Badge>
-            {share && canSharePixReceipt(environment, operation) && (
+            {share && !card && canSharePixReceipt(environment, operation) && (
               <ShareReceiptButton key={operation.reference} reference={operation.reference} />
             )}
+            {shareCheckout && !card && environment === "live" && incoming && operation.status === "PENDING" &&
+              operation.providerId && pixPaymentIdSchema.safeParse(operation.id).success && (
+                <ShareCheckoutButton key={operation.id} operationId={operation.id} />
+              )}
           </div>
         </header>
       </div>

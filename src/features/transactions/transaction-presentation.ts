@@ -5,7 +5,7 @@ import type { LiveTransaction } from "./live-transactions";
 
 export const transactionTabs = {
   ALL: { path: "/movimentacoes", label: "Extrato Consolidado" },
-  IN: { path: "/movimentacoes/recebimentos", label: "Recebimentos Pix" },
+  IN: { path: "/movimentacoes/recebimentos", label: "Recebimentos" },
   OUT: { path: "/movimentacoes/saidas", label: "Saídas Pix" },
   RECEIPTS: { path: receiptsPath, label: "Comprovantes" },
 } as const;
@@ -36,4 +36,10 @@ export function transactionStatusLabel(status: StatementStatus, direction: Trans
 
 export function transactionName(direction: TransactionDirection) {
   return direction === "IN" ? "Recebimento Pix" : "Saque Pix";
+}
+
+export function statementTransactionName(tx: Pick<LiveTransaction, "reference" | "direction" | "paymentMethod"> & { simulated?: boolean }) {
+  const refund = tx.reference.startsWith("estorno-");
+  if (tx.paymentMethod === "CREDIT_CARD") return refund ? "Estorno de cartão" : "Recebimento com cartão";
+  return refund ? "Estorno Pix" : tx.simulated ? "Saque Pix simulado" : transactionName(tx.direction);
 }

@@ -23,7 +23,8 @@ export function pixMovementQueryFrom(params: SearchParams): PixMovementQuery {
 }
 
 export function pixMovementSelection(params: SearchParams): PixTransactionId | undefined {
-  const detail = pixTransactionIdentifier.safeParse({ kind: params.get("detail"), id: params.get("transaction") });
+  const detail = pixTransactionIdentifier.safeParse({ kind: params.get("detail"), id: params.get("transaction"),
+    paymentMethod: params.get("paymentMethod") ?? undefined });
   if (detail.success) return detail.data;
   const charge = adminChargeId.safeParse(params.get("cobranca"));
   if (params.get("view") === "charges" && charge.success) return { kind: "RECEIVE", id: charge.data };

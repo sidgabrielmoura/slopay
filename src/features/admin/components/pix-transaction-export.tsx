@@ -2,7 +2,7 @@
 
 import { formatDateTime } from "@/lib/dates";
 import { movementOriginLabel } from "../admin-movement-origin";
-import { adminPixTransactions, pixKindLabels, pixStatusLabels, type PixTransactionsQuery } from "../admin-pix-transactions";
+import { adminPixTransactions, movementKindLabel, pixStatusLabels, type PixTransactionsQuery } from "../admin-pix-transactions";
 import { AdminCsvExport, downloadAdminCsv } from "./admin-csv-export";
 
 async function exportPage(query: PixTransactionsQuery) {
@@ -12,7 +12,7 @@ async function exportPage(query: PixTransactionsQuery) {
   }
   const columns = ["ID Slopay", "Operação", "Empresa", "Carteira (final)", "Origem", "Data", "Situação", "Valor (BRL)", "Tarifa (BRL)"];
   const rows = items.map((item) => [
-    item.id, pixKindLabels[item.kind], item.company, item.walletSuffix, movementOriginLabel(item.origin),
+    item.id, movementKindLabel(item), item.company, item.walletSuffix, movementOriginLabel(item.origin),
     formatDateTime(item.occurredAt, item.dateOnly ? "date-only" : "medium"), pixStatusLabels[item.status],
     { cents: item.amountInCents }, item.feeInCents === null ? "" : { cents: item.feeInCents },
   ]);

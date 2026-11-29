@@ -23,7 +23,7 @@ import type { TransactionDirection } from "@/types/domain";
 import { liveTransactionStatuses, statementUnavailableMessage, transactionSearchLimit } from "../live-transactions";
 import {
   statusPresentation,
-  transactionName,
+  statementTransactionName,
   transactionStatusLabel,
   type StatementStatus,
   type TransactionTab,
@@ -46,6 +46,7 @@ type StatementRow = {
   settledAt?: string | null;
   settledDate?: string | null;
   simulated?: boolean;
+  paymentMethod?: "PIX" | "CREDIT_CARD";
 };
 
 type StatementPage = {
@@ -99,7 +100,7 @@ function exportPage(data: StatementPage) {
     (demo ? tx.endToEndId : tx.providerId) ?? "",
     formatDateTime(tx.createdAt, "medium"),
     tx.settledAt ? formatDateTime(tx.settledAt) : tx.settledDate ? formatDateTime(tx.settledDate, "date-only") : "",
-    tx.simulated ? "Saque Pix simulado" : transactionName(tx.direction),
+    statementTransactionName(tx),
     tx.counterparty,
     tx.document ?? (tx.direction === "OUT" && !demo ? tx.counterpartyReference ?? "" : ""),
     csvAmount(tx.amountInCents),
@@ -287,7 +288,7 @@ export function StatementScreen({ initialTab, initialSearch = "", merchantId, fe
                           )}>
                             <DirectionIcon className="size-3" aria-hidden="true" />
                           </span>
-                          <span className="whitespace-nowrap text-xs font-medium">{tx.reference.startsWith("estorno-") ? "Estorno Pix" : tx.simulated ? "Saque Pix simulado" : transactionName(tx.direction)}</span>
+                          <span className="whitespace-nowrap text-xs font-medium">{statementTransactionName(tx)}</span>
                         </div>
                       </TableCell>
                       <TableCell>

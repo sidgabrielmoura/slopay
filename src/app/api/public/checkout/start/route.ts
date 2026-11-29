@@ -1,0 +1,33 @@
+import type { NextRequest } from "next/server";
+import { checkoutLinkUnavailable, checkoutStartInput, checkoutStartResponse, checkoutStartUnavailable } from "@/features/checkout/checkout-gateway";
+import { requestBackend } from "@/lib/server/auth-backend";
+import { pixResponse, validatePixPostOrigin } from "@/lib/server/pix-payments";
+import { readJson } from "@/lib/server/request-json";
+
+export async function POST(request: NextRequest) {
+  const originError = validatePixPostOrigin(request, checkoutStartUnavailable);
+  if (originError) return originError;
+  const input = checkoutStartInput.safeParse(await readJson(request, 2048).catch(() => null));
+  if (!input.success) return pixResponse({ message: "Confira os dados do pagador." }, 400);
+  try {
+    const response = await requestBackend("/checkout/start", { method: "POST", body: input.data, signal: request.signal });
+    if (response.ok) {
+      const result = checkoutStartResponse.safeParse(await response.json());
+      if (result.success) return pixResponse(result.data, 202);
+    } else if (response.status === 503) {
+      const error = await response.json().catch(() => null);
+      if (error?.code === "CHECKOUT_PIX_ROUTE_UNAVAILABLE") {
+        return pixResponse({ message: "A carteira de recebimento deste Pix está indisponível. Peça um novo link ao vendedor." }, 503);
+      }
+    } else {
+      await response.body?.cancel().catch(() => undefined);
+      if (response.status === 404) return pixResponse({ message: checkoutLinkUnavailable }, 404);
+      if (response.status === 400) return pixResponse({ message: "Confira os dados do pagador." }, 400);
+      if (response.status === 409) return pixResponse({ message: "Este link já tem outro pagamento em andamento." }, 409);
+      if (response.status === 429) return pixResponse({ message: "Aguarde um instante e tente novamente." }, 429);
+    }
+  } catch {
+    return pixResponse({ message: checkoutStartUnavailable }, 503);
+  }
+  return pixResponse({ message: checkoutStartUnavailable }, 503);
+}

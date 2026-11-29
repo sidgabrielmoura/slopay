@@ -1,0 +1,310 @@
+"use client";
+
+import { useEffect, useId, useRef, useState } from "react";
+import Image from "next/image";
+import { useQuery } from "@tanstack/react-query";
+import { ArrowUpRight, Check, Copy } from "lucide-react";
+import { BrandImage } from "@/components/shared/brand-image";
+import { Button } from "@/components/ui/button";
+import { ImageLoadingSurface } from "@/components/ui/image-loading";
+import { Input } from "@/components/ui/input";
+import { LoadingIndicator, OperationFailure } from "@/components/ui/loading-indicator";
+import type { PixReceiptCode } from "@/features/pix-receive/pix-receipt";
+import { ApiError } from "@/lib/api-client";
+import { checkoutLinkUnavailable, checkoutQueryUnavailable, checkoutTokenSchema,
+  checkoutCardUnavailable, checkoutStartUnavailable, resolveCheckout, resolveCheckoutStatus, startCheckout,
+  startCheckoutCard, type PublicCheckout } from "./checkout-gateway";
+import { defaultCheckoutDraft, type CheckoutPaymentMethod } from "./checkout-draft";
+import { CheckoutNoticeStrip } from "./checkout-notice-strip";
+import type { CheckoutPayer } from "./checkout-payer";
+import { CheckoutPayerForm } from "./checkout-payer-form";
+import { checkoutQuote, defaultCheckoutPaymentTerms } from "./checkout-payment-terms";
+import { CheckoutPreview } from "./checkout-preview";
+
+export function PublicCheckoutPage() {
+  const [token, setToken] = useState<string | null>();
+  useEffect(() => {
+    const readLink = () => setToken(checkoutTokenSchema.safeParse(window.location.hash.slice(1)).data ?? null);
+    readLink();
+    window.addEventListener("hashchange", readLink);
+    return () => window.removeEventListener("hashchange", readLink);
+  }, []);
+
+  if (token === undefined) return <CheckoutLoading />;
+  if (!token) return <CheckoutUnavailable message={new URLSearchParams(window.location.search).has("retorno")
+    ? "Abra o link original para consultar a confirmação do cartão." : checkoutLinkUnavailable} />;
+  return <PublicCheckoutLoader key={token} token={token} />;
+}
+
+function PublicCheckoutLoader({ token }: { token: string }) {
+  const checkout = useQuery({
+    queryKey: ["public-checkout", token],
+    queryFn: ({ signal }) => resolveCheckout(token, signal),
+    staleTime: Infinity,
+    gcTime: 0,
+    retry: false,
+  });
+  if (checkout.isPending) return <CheckoutLoading />;
+  if (!checkout.data) {
+    const expired = checkout.error instanceof ApiError && checkout.error.status === 404;
+    return <CheckoutUnavailable message={expired ? checkoutLinkUnavailable : checkoutQueryUnavailable}
+      retry={expired ? undefined : () => void checkout.refetch()} fetching={checkout.isFetching} />;
+  }
+  return <PublicCheckoutPayment token={token} checkout={checkout.data} />;
+}
+
+function PublicCheckoutPayment({ token, checkout }: { token: string; checkout: PublicCheckout }) {
+  const draft = checkout.design ?? defaultCheckoutDraft;
+  const defaultMethod = checkout.paymentMethods.includes("PIX") ? "PIX" : "CREDIT_CARD";
+  const [method, setMethod] = useState<CheckoutPaymentMethod>(defaultMethod);
+  const [previousAmount, setPreviousAmount] = useState<number | null>(null);
+  const [expiresAt, setExpiresAt] = useState(checkout.expiresAt);
+  const [expired, setExpired] = useState(() => Date.parse(checkout.expiresAt) <= Date.now());
+  const [submitting, setSubmitting] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const [startError, setStartError] = useState("");
+  const startLock = useRef(false);
+
+  useEffect(() => {
+    if (expired) return;
+    const timer = window.setTimeout(() => setExpired(true), Math.max(0, Date.parse(expiresAt) - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [expiresAt, expired]);
+
+  const updates = useQuery({
+    queryKey: ["public-checkout-status", token],
+    queryFn: ({ signal }) => resolveCheckoutStatus(token, signal),
+    initialData: { status: checkout.status, settledAt: checkout.settledAt, settledDate: checkout.settledDate,
+      confirmedAt: checkout.confirmedAt, resumeCardAvailable: checkout.resumeCardAvailable,
+      cardCheckoutAvailable: checkout.cardCheckoutAvailable,
+      installmentCount: checkout.installmentCount, paymentAmountInCents: checkout.paymentAmountInCents,
+      method: checkout.method, paymentError: checkout.paymentError, sandbox: checkout.sandbox },
+    gcTime: 0,
+    retry: false,
+    enabled: !expired && (checkout.status !== "ready" || submitted),
+    refetchOnMount: false,
+    refetchOnWindowFocus: true,
+    refetchInterval: (query) => {
+      const current = query.state.data?.status;
+      if (expired || (query.state.error instanceof ApiError && query.state.error.status === 404)) return false;
+      if (current === "pending" || current === "preparing" || (current === "ready" && submitted && !query.state.data?.paymentError)) {
+        return query.state.error ? 15_000 : current === "pending" ? 6_000 : 2_500;
+      }
+      return false;
+    },
+  });
+  const state = updates.data;
+  const status = submitted && state.status === "ready" && !state.paymentError ? "preparing" : state.status;
+  const paid = status === "paid";
+  const missing = updates.error instanceof ApiError && updates.error.status === 404;
+  const cardUnavailable = state.cardCheckoutAvailable === false ? "Cartão de crédito indisponível neste checkout." : undefined;
+  const paymentTerms = checkout.paymentTerms ?? defaultCheckoutPaymentTerms;
+  const subtotal = checkout.subtotalInCents ?? checkout.amountInCents;
+  const activeMethod = status === "ready" ? method : state.method ?? defaultMethod;
+  const quote = checkoutQuote(subtotal, paymentTerms, activeMethod);
+
+  function changePayment(next: CheckoutPaymentMethod) {
+    if (next !== method) setPreviousAmount(quote.totalInCents);
+    setStartError("");
+    setMethod(next);
+  }
+  const codeRequest = useQuery({
+    queryKey: ["public-checkout-code", token],
+    queryFn: ({ signal }) => resolveCheckout(token, signal),
+    enabled: !expired && !missing && status === "pending" && state.method !== "CREDIT_CARD" && !checkout.code,
+    gcTime: 0,
+    retry: false,
+    staleTime: Infinity,
+  });
+  const fetchedCode = codeRequest.data?.code;
+  const codeExpiry = codeRequest.data?.expiresAt;
+  useEffect(() => {
+    if (fetchedCode && codeExpiry) setExpiresAt(codeExpiry);
+  }, [fetchedCode, codeExpiry]);
+  const code = !expired && !missing && status === "pending" &&
+    (!codeExpiry || Date.parse(codeExpiry) > Date.now()) ? checkout.code ?? fetchedCode : null;
+  const message = expired || missing ? checkoutLinkUnavailable
+    : status === "refunded" ? state.paymentError ?? "Esta cobrança foi encerrada após um estorno."
+    : "O pagamento desta cobrança está indisponível.";
+
+  async function openCard() {
+    if (startLock.current || expired || cardUnavailable) return;
+    startLock.current = true;
+    setSubmitting(true);
+    setStartError("");
+    try {
+      const checkout = await startCheckoutCard(token);
+      window.location.assign(checkout.redirectUrl);
+    } catch (error) {
+      setStartError(error instanceof ApiError ? error.message : checkoutCardUnavailable);
+      void updates.refetch();
+    } finally {
+      startLock.current = false;
+      setSubmitting(false);
+    }
+  }
+
+  async function generate(payer: CheckoutPayer) {
+    if (startLock.current || expired) return;
+    startLock.current = true;
+    setSubmitting(true);
+    setStartError("");
+    setPreviousAmount(null);
+    try {
+      await startCheckout(token, payer);
+      setSubmitted(true);
+      await updates.refetch();
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) setExpired(true);
+      else {
+        setStartError(error instanceof ApiError ? error.message : checkoutStartUnavailable);
+        void updates.refetch();
+      }
+    } finally {
+      startLock.current = false;
+      setSubmitting(false);
+    }
+  }
+
+  let payment;
+  if (expired || missing) {
+    payment = <OperationFailure message={message} />;
+  } else if (status === "ready") {
+    payment = <CheckoutPayerForm buttonText={draft.buttonText} methods={checkout.paymentMethods} busy={submitting}
+      cardUnavailable={cardUnavailable} method={method} onMethodChange={changePayment} onOpenCard={() => void openCard()}
+      error={startError || state.paymentError} onSubmit={(payer) => void generate(payer)} />;
+  } else if (code) {
+    payment = <CheckoutCode code={code} statusUnavailable={updates.isError} />;
+  } else if (status === "pending" && codeRequest.isError) {
+    payment = (
+      <div className="grid gap-3">
+        <OperationFailure message="Não foi possível carregar o código Pix. Você pode consultar a mesma cobrança novamente." />
+        <Button type="button" variant="outline" className="h-11" disabled={codeRequest.isFetching}
+          onClick={() => { void codeRequest.refetch(); void updates.refetch(); }}>Consultar código Pix</Button>
+      </div>
+    );
+  } else if (status === "preparing" || status === "pending") {
+    payment = <CheckoutPreparing card={state.method === "CREDIT_CARD"} resumeCard={state.resumeCardAvailable ? openCard : undefined}
+      busy={submitting} error={startError} retry={() => { void updates.refetch(); }} />;
+  } else {
+    payment = <OperationFailure message={message} />;
+  }
+
+  return (
+    <main className="flex min-h-dvh min-w-0 flex-col">
+      <CheckoutPreview draft={draft}
+        stage={paid ? "confirmation" : "payment"} charge={{
+          amountInCents: status === "ready" ? quote.totalInCents : state.paymentAmountInCents ?? quote.totalInCents,
+          quote,
+          installmentCount: activeMethod === "CREDIT_CARD" ? state.installmentCount : undefined,
+          previousAmountInCents: status === "ready" ? previousAmount : null,
+          onTotalMotionEnd: () => setPreviousAmount(null),
+          recipientName: checkout.brandName,
+          methods: checkout.paymentMethods,
+          method: activeMethod,
+          sandbox: checkout.sandbox,
+          description: checkout.description,
+          settledAt: state.confirmedAt ?? state.settledAt,
+          settledDate: state.settledDate,
+          payment,
+        }} />
+    </main>
+  );
+}
+
+function CheckoutPreparing({ card, resumeCard, busy, error, retry }: {
+  card: boolean; resumeCard?: () => Promise<void>; busy: boolean; error: string; retry: () => void;
+}) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSlow(true), 30_000);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  return (
+    <div className="grid gap-3">
+      <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+        {card && <LoadingIndicator />}
+        {card ? "Aguardando a confirmação do cartão…" : slow ? "Aguardando a confirmação da emissão do Pix." : "Preparando o código Pix…"}
+      </p>
+      {error && <p role="alert" className="text-pretty text-sm text-destructive">{error}</p>}
+      {resumeCard && (
+        <Button type="button" variant="outline" className="h-11 justify-self-start" disabled={busy} onClick={() => void resumeCard()}>
+          {busy ? <LoadingIndicator /> : <ArrowUpRight aria-hidden="true" />} Voltar ao pagamento
+        </Button>
+      )}
+      {!card && <ImageLoadingSurface state="loading" className="aspect-square w-full max-w-56 rounded-lg" />}
+      {slow && <Button type="button" variant="outline" onClick={retry} className="h-11 justify-self-start">Consultar agora</Button>}
+    </div>
+  );
+}
+
+function CheckoutCode({ code, statusUnavailable }: { code: PixReceiptCode; statusUnavailable: boolean }) {
+  const id = useId();
+  const [imageState, setImageState] = useState<"loading" | "ready" | "error">("loading");
+  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState("");
+
+  async function copy() {
+    setError("");
+    try {
+      await navigator.clipboard.writeText(code.payload);
+      setCopied(true);
+    } catch {
+      setError("Não foi possível copiar. Selecione o código para copiar manualmente.");
+    }
+  }
+
+  return (
+    <section aria-label="QR Code Pix" className="grid min-w-0 gap-4">
+      <p className="text-pretty text-sm text-muted-foreground" role="status">
+        {statusUnavailable ? "Consulta temporariamente indisponível. Acompanhando o pagamento." : "Aguardando pagamento"}
+      </p>
+      <ImageLoadingSurface state={imageState} className="aspect-square w-full max-w-56 rounded-lg"
+        fallback={<OperationFailure className="mx-2" message="Não foi possível abrir o QR Code. Use o Pix copia e cola." />}>
+        <Image src={"data:image/png;base64," + code.encodedImage} alt="QR Code Pix da cobrança" fill unoptimized
+          className="bg-white object-contain p-3" onLoad={() => setImageState("ready")} onError={() => setImageState("error")} />
+      </ImageLoadingSurface>
+      <div className="grid min-w-0 gap-2">
+        <label htmlFor={id} className="text-sm font-medium">Pix copia e cola</label>
+        <Input id={id} readOnly value={code.payload} onFocus={(event) => event.currentTarget.select()} className="h-11 font-mono text-xs" />
+        <Button type="button" onClick={() => void copy()}
+          className="h-11 bg-(--checkout-accent) text-(--checkout-button-ink) shadow-none hover:bg-(--checkout-accent) hover:brightness-95">
+          {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+          {copied ? "Código copiado" : "Copiar código Pix"}
+        </Button>
+      </div>
+      {error && <OperationFailure message={error} />}
+    </section>
+  );
+}
+
+function CheckoutLoading() {
+  return (
+    <main className="flex min-h-dvh flex-col">
+      <CheckoutNoticeStrip />
+      <div className="grid flex-1 place-content-center justify-items-center gap-4 px-5">
+        <BrandImage />
+        <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+          <LoadingIndicator /> Abrindo checkout…
+        </p>
+      </div>
+    </main>
+  );
+}
+
+function CheckoutUnavailable({ message = checkoutLinkUnavailable, retry, fetching }: {
+  message?: string; retry?: () => void; fetching?: boolean;
+}) {
+  return (
+    <main className="flex min-h-dvh flex-col">
+      <CheckoutNoticeStrip />
+      <div className="grid flex-1 place-content-center justify-items-center gap-4 px-5">
+        <BrandImage />
+        <h1 className="text-balance text-center text-xl font-semibold">Checkout indisponível</h1>
+        <OperationFailure message={message} />
+        {retry && <Button type="button" variant="outline" className="h-11" onClick={retry} disabled={fetching}>Tentar novamente</Button>}
+      </div>
+    </main>
+  );
+}

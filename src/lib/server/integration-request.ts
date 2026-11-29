@@ -14,6 +14,7 @@ export async function forwardIntegrationRequest(request: NextRequest, operation:
   path: `/${string}`;
   output: ZodType<object>;
   input?: ZodType<object>;
+  inputMaxBytes?: number;
   searchParams?: URLSearchParams;
   timeoutMs?: number;
   unavailable: string;
@@ -36,7 +37,7 @@ export async function forwardIntegrationRequest(request: NextRequest, operation:
   let input: object | undefined;
   if (operation.input) {
     try {
-      const result = operation.input.safeParse(await readJson(request, 20_480));
+      const result = operation.input.safeParse(await readJson(request, operation.inputMaxBytes ?? 20_480));
       if (!result.success) return integrationResponse({ message: "Confira os dados informados." }, 400);
       input = result.data;
     } catch (error) {

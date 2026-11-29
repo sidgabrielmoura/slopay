@@ -26,7 +26,7 @@ import {
   fetchPixMovements, pixMovementHref, pixMovementQueryFrom, pixMovementSelection, pixMovementView,
   pixMovementViewQuery, type PixMovementQuery, type PixMovementReport,
 } from "../admin-pix-movements";
-import { pixKindLabels, pixStatusLabels, pixTransactionQuery, pixTransactionSearch, type PixTransactionId } from "../admin-pix-transactions";
+import { movementKindLabel, pixKindLabels, pixStatusLabels, pixTransactionQuery, pixTransactionSearch, type PixTransactionId } from "../admin-pix-transactions";
 import { retryAdminRead } from "../admin-query";
 import { AdminCsvExport, downloadAdminCsv } from "./admin-csv-export";
 import { AdminChargeBadge } from "./admin-pix-charge-detail";
@@ -168,14 +168,16 @@ function movementRows(report: PixMovementReport): MovementRow[] {
     status: <AdminChargeBadge status={item.status} />, amount: item.amountInCents,
   }));
   if (report.view === "statement") return report.items.map(item => ({
-    key: item.kind + ":" + item.transactionId + ":" + item.type, detail: { kind: item.kind, id: item.transactionId },
-    title: statementTypeLabels[item.type], subtitle: pixKindLabels[item.kind], icon: entryIcons[item.type], company: item.company,
+    key: item.kind + ":" + item.transactionId + ":" + item.type,
+    detail: { kind: item.kind, id: item.transactionId, paymentMethod: item.paymentMethod },
+    title: statementTypeLabels[item.type], subtitle: movementKindLabel(item), icon: entryIcons[item.type], company: item.company,
     companyId: item.companyId, walletSuffix: item.walletSuffix, accountId: item.accountId,
     date: item.occurredAt, dateOnly: item.dateOnly, registeredDate: item.dateSource === "RECORDED",
     amount: item.amountInCents, signed: true, origin: item.origin,
   }));
   return report.items.map(item => ({
-    key: item.kind + ":" + item.id, detail: { kind: item.kind, id: item.id }, title: pixKindLabels[item.kind], subtitle: item.id.slice(0, 8),
+    key: item.kind + ":" + item.id, detail: { kind: item.kind, id: item.id, paymentMethod: item.paymentMethod },
+    title: movementKindLabel(item), subtitle: item.id.slice(0, 8),
     icon: icons[item.kind], company: item.company, companyId: item.companyId, walletSuffix: item.walletSuffix, accountId: item.accountId,
     date: item.occurredAt, dateOnly: item.dateOnly,
     status: <><PixTransactionStatus item={item} compact />{item.simulated && <p className="text-xs text-muted-foreground">Simulação</p>}</>,
@@ -300,7 +302,7 @@ async function exportStatement(query: GlobalStatementQuery) {
   if (pagination.page !== query.page || !items.length) throw new Error("A página mudou. Confira os resultados antes de exportar.");
   const columns = ["ID da transação", "Lançamento", "Operação Pix", "Empresa", "Carteira (final)", "Origem", "Data e hora (Brasília)", "Origem da data", "Valor (BRL)"];
   downloadAdminCsv("extrato-global-pagina-" + query.page + ".csv", columns, items.map(item => [
-    item.transactionId, statementTypeLabels[item.type], pixKindLabels[item.kind], item.company, item.walletSuffix, movementOriginLabel(item.origin),
+    item.transactionId, statementTypeLabels[item.type], movementKindLabel(item), item.company, item.walletSuffix, movementOriginLabel(item.origin),
     formatDateTime(item.occurredAt, item.dateOnly ? "date-only" : "medium"),
     item.dateSource === "SETTLED" ? "Efetivação" : "Registro no Slopay", { cents: item.amountInCents },
   ]));

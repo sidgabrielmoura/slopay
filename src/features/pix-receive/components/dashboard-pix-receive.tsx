@@ -49,12 +49,13 @@ function shouldRetryStatus(count: number, failure: Error) {
   return count < 1 && (!(failure instanceof ApiError) || failure.status >= 500);
 }
 
-export function DashboardPixReceive({ gateway, environment, accountId, available = true, inline = false, onReceiptChange }: {
+export function DashboardPixReceive({ gateway, environment, accountId, available = true, inline = false, canShareCheckout, onReceiptChange }: {
   gateway: PixReceiveGateway;
   environment: Mode;
   accountId: string;
   available?: boolean;
   inline?: boolean;
+  canShareCheckout?: boolean;
   onReceiptChange: () => void;
 }) {
   const amountId = useId();
@@ -352,6 +353,7 @@ export function DashboardPixReceive({ gateway, environment, accountId, available
             onOutcomeEnd={() => setAnimateOutcome(false)}
             onClose={inline ? undefined : () => changeOpen(false)}
             onNew={startNewCharge}
+            canShareCheckout={canShareCheckout}
           />
         ) : (
           <>

@@ -18,6 +18,7 @@ const row = z.object({
   occurredAt: z.iso.datetime({ offset: true }), dateOnly: z.boolean(), dateSource: z.enum(["SETTLED", "RECORDED"]),
   amountInCents: z.int(),
   origin: movementOrigin,
+  paymentMethod: z.enum(["PIX", "CREDIT_CARD"]).optional(),
 }).refine(({ type, amountInCents }) => type === "CREDIT" ? amountInCents > 0 : amountInCents < 0);
 const positiveCents = z.int().nonnegative();
 export const globalStatementReport = z.object({

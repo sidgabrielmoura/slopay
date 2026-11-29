@@ -16,7 +16,7 @@ import { ApiError } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/dates";
 import { formatCNPJ } from "@/lib/validators";
 import {
-  adminPixTransactions, pixKindLabels, pixStatusLabels, type PixTransactionDetail, type PixTransactionId,
+  adminPixTransactions, movementKindLabel, pixStatusLabels, type PixTransactionDetail, type PixTransactionId,
   type PixTransactionRow,
 } from "../admin-pix-transactions";
 import { retryAdminRead } from "../admin-query";
@@ -190,11 +190,11 @@ export function PixTransactionDialog({ adminId, selection, onClose, onRestoreFoc
         onCloseAutoFocus={(event) => { event.preventDefault(); onRestoreFocus(); }}
         onOpenAutoFocus={(event) => { event.preventDefault(); title.current?.focus({ preventScroll: true }); }}>
         <DialogHeader className="border-b border-border py-4 pr-12 pl-4 text-left sm:pl-6">
-          <DialogTitle ref={title} tabIndex={-1} className="text-balance text-xl outline-none">{selection ? pixKindLabels[selection.kind] : "Detalhes da transação"}</DialogTitle>
+          <DialogTitle ref={title} tabIndex={-1} className="text-balance text-xl outline-none">{selection ? movementKindLabel(selection) : "Detalhes da transação"}</DialogTitle>
           <DialogDescription>{selection?.kind === "RECEIVE" ? "Dados da cobrança registrada no Slopay." : "Dados da movimentação registrada no Slopay."}</DialogDescription>
         </DialogHeader>
         <div className="min-h-0 min-w-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6">
-          {selection?.kind === "RECEIVE" ? <PixChargeDetails key={selection.id} adminId={adminId} id={selection.id} onScope={onScope} />
+          {selection?.kind === "RECEIVE" && selection.paymentMethod !== "CREDIT_CARD" ? <PixChargeDetails key={selection.id} adminId={adminId} id={selection.id} onScope={onScope} />
             : selection && <DetailLoad key={`${selection.kind}:${selection.id}`} adminId={adminId} selection={selection} onScope={onScope}
               onOpen={(reference) => { title.current?.focus(); onOpen(reference); }} />}
         </div>

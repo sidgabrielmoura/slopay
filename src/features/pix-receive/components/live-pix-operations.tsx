@@ -92,13 +92,14 @@ function PixHistory({ direction, rows, loading, error, retry }: {
   );
 }
 
-export function LivePixOperations({ merchantId, view, environment, receiveAvailable, withdrawAvailable, unavailable }: {
+export function LivePixOperations({ merchantId, view, environment, receiveAvailable, withdrawAvailable, unavailable, canShareCheckout }: {
   merchantId: string;
   view: PixPageView;
   environment: "live" | "sandbox";
   receiveAvailable: boolean;
   withdrawAvailable: boolean;
   unavailable: boolean;
+  canShareCheckout: boolean;
 }) {
   const development = useDevelopmentFeatures();
   const router = useRouter();
@@ -159,7 +160,7 @@ export function LivePixOperations({ merchantId, view, environment, receiveAvaila
           </CardHeader>
           <CardContent className="px-5 pb-5">
             {available ? direction === "IN" ? (
-              <DashboardPixReceive inline environment={environment} accountId={merchantId} gateway={asaasPixReceive}
+              <DashboardPixReceive inline environment={environment} accountId={merchantId} gateway={asaasPixReceive} canShareCheckout={canShareCheckout}
                 onReceiptChange={() => {
                   void client.invalidateQueries({ queryKey: historyKey });
                   void client.invalidateQueries({ queryKey: ["pix-statement", merchantId] });

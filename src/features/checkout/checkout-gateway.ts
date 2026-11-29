@@ -1,0 +1,109 @@
+import { z } from "zod";
+import { pixAmountSchema, pixQrCodeSchema } from "@/features/pix-receive/pix-receipt";
+import { shareTokenSchema } from "@/features/receipts/pix-receipt-share";
+import { requestPixGateway } from "@/lib/pix-gateway-client";
+import { checkoutDraftSchema, checkoutPaymentMethod, checkoutPaymentMethods, pixCheckoutMethods, type CheckoutDraft } from "./checkout-draft";
+import { checkoutPayerSchema, type CheckoutPayer } from "./checkout-payer";
+import { checkoutMaximumInstallments, checkoutPaymentTermsSchema } from "./checkout-payment-terms";
+
+export { shareTokenSchema as checkoutTokenSchema };
+export const checkoutSaveUnavailable = "Não foi possível salvar a personalização do checkout.";
+export const checkoutLinkUnavailable = "O link do checkout está indisponível ou expirou.";
+export const checkoutQueryUnavailable = "Não foi possível consultar o checkout. Tente novamente.";
+export const checkoutLinkCreationUnavailable = "Não foi possível criar o link do checkout.";
+export const checkoutStartUnavailable = "Não foi possível gerar o Pix. Tente novamente.";
+export const checkoutCardUnavailable = "Não foi possível iniciar o pagamento com cartão.";
+export const checkoutCardRequestTimeoutMs = 25_000;
+export const checkoutDesignResponse = z.object({
+  design: checkoutDraftSchema.nullable(),
+  linkLimitInCents: pixAmountSchema.nullish(),
+  cardLimitInCents: pixAmountSchema.nullish(),
+  pixCheckoutAvailable: z.boolean().optional(),
+  cardCheckoutAvailable: z.boolean().optional(),
+  sandbox: z.boolean().optional(),
+});
+export const savedCheckoutDesignResponse = z.object({ design: checkoutDraftSchema });
+export const checkoutLinkResponse = z.object({ shareToken: shareTokenSchema, expiresAt: z.iso.datetime() });
+export const checkoutLinkInput = z.strictObject({
+  idempotencyKey: z.uuidv4(),
+  amountInCents: pixAmountSchema,
+  description: z.string().trim().max(80).refine((value) => !/[\p{Cc}\p{Cf}]/u.test(value)).optional(),
+  paymentTerms: checkoutPaymentTermsSchema.optional(),
+});
+export const checkoutStartInput = checkoutPayerSchema.extend({ shareToken: shareTokenSchema });
+const installmentCount = z.int().min(1).max(checkoutMaximumInstallments);
+export const checkoutCardStartInput = z.strictObject({ shareToken: shareTokenSchema });
+export const checkoutStartResponse = z.object({ accepted: z.literal(true) });
+export const hostedCheckoutResponse = z.object({
+  redirectUrl: z.string().max(2048).pipe(z.url({ protocol: /^https$/ })).refine((href) => {
+    const url = new URL(href);
+    return !url.username && !url.password;
+  }),
+  attemptId: z.uuidv4(),
+  sandbox: z.boolean().optional(),
+});
+
+export const publicCheckoutStatus = z.object({
+  status: z.enum(["ready", "preparing", "pending", "paid", "refunded", "unavailable"]),
+  settledAt: z.iso.datetime().nullable(),
+  settledDate: z.iso.date().nullable(),
+  confirmedAt: z.iso.datetime().nullish(),
+  resumeCardAvailable: z.boolean().optional(),
+  cardCheckoutAvailable: z.boolean().optional(),
+  installmentCount: installmentCount.optional(),
+  paymentAmountInCents: pixAmountSchema.optional(),
+  method: checkoutPaymentMethod.nullish(),
+  paymentError: z.string().max(240).nullish(),
+  sandbox: z.boolean().optional(),
+});
+
+export const publicCheckoutResponse = publicCheckoutStatus.extend({
+  design: checkoutDraftSchema.nullable(),
+  brandName: z.string().trim().min(1).max(56),
+  amountInCents: pixAmountSchema,
+  expiresAt: z.iso.datetime(),
+  code: pixQrCodeSchema.nullable(),
+  description: z.string().max(80).nullish(),
+  subtotalInCents: pixAmountSchema.optional(),
+  paymentTerms: checkoutPaymentTermsSchema.optional(),
+  paymentMethods: checkoutPaymentMethods.default(pixCheckoutMethods),
+});
+export type PublicCheckout = z.infer<typeof publicCheckoutResponse>;
+
+function postJson(data: object, signal?: AbortSignal) {
+  return { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data), signal };
+}
+
+export function saveCheckoutDesign(draft: CheckoutDraft) {
+  return requestPixGateway("/api/merchant/checkout/design", savedCheckoutDesignResponse,
+    checkoutSaveUnavailable, postJson(draft));
+}
+
+export function createCheckoutLink(id: string) {
+  return requestPixGateway("/api/merchant/checkout/charges/" + encodeURIComponent(id) + "/link",
+    checkoutLinkResponse, "Não foi possível gerar o link do checkout.", postJson({}));
+}
+
+export function createPayableCheckoutLink(input: z.infer<typeof checkoutLinkInput>) {
+  return requestPixGateway("/api/merchant/checkout/links", checkoutLinkResponse, checkoutLinkCreationUnavailable, postJson(input));
+}
+
+export function startCheckout(token: string, payer: CheckoutPayer) {
+  return requestPixGateway("/api/public/checkout/start", checkoutStartResponse, checkoutStartUnavailable,
+    postJson({ shareToken: token, ...payer }));
+}
+
+export function startCheckoutCard(shareToken: string) {
+  return requestPixGateway("/api/public/checkout/card", hostedCheckoutResponse, checkoutCardUnavailable,
+    { ...postJson({ shareToken }), timeoutMs: checkoutCardRequestTimeoutMs + 5_000 });
+}
+
+export function resolveCheckout(token: string, signal: AbortSignal) {
+  return requestPixGateway("/api/public/checkout", publicCheckoutResponse, checkoutQueryUnavailable,
+    postJson({ shareToken: token }, signal));
+}
+
+export function resolveCheckoutStatus(token: string, signal: AbortSignal) {
+  return requestPixGateway("/api/public/checkout", publicCheckoutStatus, checkoutQueryUnavailable,
+    postJson({ shareToken: token, statusOnly: true }, signal));
+}

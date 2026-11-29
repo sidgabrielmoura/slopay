@@ -25,7 +25,7 @@ function queueNotice(total: number): PanelNotice {
 function pendingNotice(item: PendingItem): PanelNotice {
   const labels = {
     ...pendingStateLabels, ...noticeLabels,
-    REVIEW: item.referenceKind === "CHARGE" ? "Recebimento em revisão" : "Saque em revisão",
+    REVIEW: item.referenceKind === "CARD" ? "Cartão em revisão" : item.referenceKind === "CHARGE" ? "Recebimento em revisão" : "Saque em revisão",
   };
   return {
     id: item.id,

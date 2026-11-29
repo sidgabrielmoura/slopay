@@ -26,7 +26,7 @@ export function proxy(request: NextRequest) {
     "img-src 'self' data:",
     ...(pathname === "/capturar-documentos" ? ["media-src 'self' blob:"] : []),
     "font-src 'self'",
-    ["connect-src 'self'", sentryIngestOrigin].filter(Boolean).join(" "),
+    ["connect-src 'self'", pathname === "/checkout" || pathname.startsWith("/checkout/") ? undefined : sentryIngestOrigin].filter(Boolean).join(" "),
     "object-src 'none'",
     "base-uri 'none'",
     "frame-ancestors 'none'",

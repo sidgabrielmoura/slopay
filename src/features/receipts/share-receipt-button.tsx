@@ -7,26 +7,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { LoadingIndicator, OperationFailure } from "@/components/ui/loading-indicator";
 import { usePreferences } from "@/providers/preferences-provider";
+import { copyShareLink } from "@/lib/copy-share-link";
 import { createReceiptLink, receiptUnavailable, sharedReceiptPath } from "./pix-receipt-share";
 import { cn } from "@/lib/utils";
 
 type ReceiptLink = { url: string; expiresAt: string };
-
-async function copyLink(link: Promise<string>) {
-  try {
-    if (navigator.clipboard?.write && typeof ClipboardItem === "function") {
-      // Queue the clipboard write while the click still grants permission.
-      const text = link.then((url) => new Blob([url], { type: "text/plain" }));
-      void text.catch(() => undefined);
-      await navigator.clipboard.write([new ClipboardItem({ "text/plain": text })]);
-    } else {
-      await navigator.clipboard.writeText(await link);
-    }
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 export function ShareReceiptButton({ reference, className, showText = true }: { reference: string, className?: string, showText?: boolean }) {
   const { hideValues, preferencesReady } = usePreferences();
@@ -52,7 +37,7 @@ export function ShareReceiptButton({ reference, className, showText = true }: { 
         expiresAt,
       }));
     try {
-      const [result, copied] = await Promise.all([request, copyLink(request.then(({ url }) => url))]);
+      const [result, copied] = await Promise.all([request, copyShareLink(request.then(({ url }) => url))]);
       setLink(result);
       setStatus(copied ? "copied" : "manual");
       if (copied) toast.success("Link do comprovante copiado.");

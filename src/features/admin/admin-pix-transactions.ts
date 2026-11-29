@@ -30,7 +30,7 @@ export const pixTransactionQuery = z.strictObject({
   type: typeFilter.default("ALL"), status: statusFilter.default("ALL"), period: period.default("LAST_30_DAYS"),
   companyId: uid.optional(), accountId: uid.optional(), search: pixTransactionSearch.default(""), page: pageNumber.default(1),
 });
-export const pixTransactionIdentifier = z.object({ kind: pixTransactionKind, id: uid });
+export const pixTransactionIdentifier = z.object({ kind: pixTransactionKind, id: uid, paymentMethod: z.enum(["PIX", "CREDIT_CARD"]).optional() });
 
 const row = pixTransactionIdentifier.extend({
   status, company: z.string(), companyId: uid.nullable(), accountId: uid.nullable(), walletSuffix: z.string().max(8),
@@ -65,6 +65,11 @@ export type PixTransactionsReport = z.infer<typeof pixTransactionsReport>;
 export const pixKindLabels: Record<PixTransactionId["kind"], string> = {
   RECEIVE: "Recebimento Pix", WITHDRAW: "Saque Pix", BATCH: "Item de lote", REFUND: "Estorno Pix",
 };
+export function movementKindLabel(item: Pick<PixTransactionId, "kind" | "paymentMethod">) {
+  return item.paymentMethod === "CREDIT_CARD"
+    ? item.kind === "REFUND" ? "Estorno de cartão" : "Recebimento com cartão"
+    : pixKindLabels[item.kind];
+}
 export const pixStatusLabels: Record<PixTransactionRow["status"], string> = {
   COMPLETED: "Concluída", PARTIALLY_REFUNDED: "Estorno parcial", REFUNDED: "Estornada",
   PENDING: "Aguardando pagamento", PROCESSING: "Em processamento", AWAITING_APPROVAL: "Aguardando titular",
@@ -94,6 +99,7 @@ export function pixQueryString(query: PixTransactionsQuery, detail?: PixTransact
   if (detail) {
     params.set("detail", detail.kind);
     params.set("transaction", detail.id);
+    if (detail.paymentMethod === "CREDIT_CARD") params.set("paymentMethod", detail.paymentMethod);
   }
   return params.size ? "?" + params : "";
 }
