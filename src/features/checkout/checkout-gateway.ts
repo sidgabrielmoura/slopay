@@ -4,13 +4,14 @@ import { shareTokenSchema } from "@/features/receipts/pix-receipt-share";
 import { requestPixGateway } from "@/lib/pix-gateway-client";
 import { checkoutDraftSchema, checkoutPaymentMethod, checkoutPaymentMethods, pixCheckoutMethods, type CheckoutDraft } from "./checkout-draft";
 import { checkoutPayerSchema, type CheckoutPayer } from "./checkout-payer";
-import { checkoutMaximumInstallments, checkoutPaymentTermsSchema } from "./checkout-payment-terms";
+import { checkoutMaximumInstallments, checkoutPaymentTermsSchema, checkoutPricingSchema, checkoutPricingVersion } from "./checkout-payment-terms";
 
 export { shareTokenSchema as checkoutTokenSchema };
 export const checkoutSaveUnavailable = "Não foi possível salvar a personalização do checkout.";
 export const checkoutLinkUnavailable = "O link do checkout está indisponível ou expirou.";
 export const checkoutQueryUnavailable = "Não foi possível consultar o checkout. Tente novamente.";
 export const checkoutLinkCreationUnavailable = "Não foi possível criar o link do checkout.";
+export const checkoutPricingUnavailable = "Não foi possível consultar as condições do checkout.";
 export const checkoutStartUnavailable = "Não foi possível gerar o Pix. Tente novamente.";
 export const checkoutCardUnavailable = "Não foi possível iniciar o pagamento com cartão.";
 export const checkoutCardRequestTimeoutMs = 25_000;
@@ -28,6 +29,7 @@ export const checkoutLinkInput = z.strictObject({
   idempotencyKey: z.uuidv4(),
   amountInCents: pixAmountSchema,
   description: z.string().trim().max(80).refine((value) => !/[\p{Cc}\p{Cf}]/u.test(value)).optional(),
+  pricingVersion: checkoutPricingVersion.optional(),
   paymentTerms: checkoutPaymentTermsSchema.optional(),
 });
 export const checkoutStartInput = checkoutPayerSchema.extend({ shareToken: shareTokenSchema });
@@ -84,7 +86,11 @@ export function createCheckoutLink(id: string) {
     checkoutLinkResponse, "Não foi possível gerar o link do checkout.", postJson({}));
 }
 
-export function createPayableCheckoutLink(input: z.infer<typeof checkoutLinkInput>) {
+export function readCheckoutPricing(signal: AbortSignal) {
+  return requestPixGateway("/api/merchant/checkout/pricing", checkoutPricingSchema, checkoutPricingUnavailable, { signal });
+}
+
+export function createPayableCheckoutLink(input: Omit<z.infer<typeof checkoutLinkInput>, "paymentTerms" | "pricingVersion"> & { pricingVersion: number }) {
   return requestPixGateway("/api/merchant/checkout/links", checkoutLinkResponse, checkoutLinkCreationUnavailable, postJson(input));
 }
 

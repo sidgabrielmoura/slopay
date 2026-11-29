@@ -28,6 +28,7 @@ import {
 import { retryAdminRead } from "../admin-query";
 import { AdminPanel, type AdminIdentity } from "./layout/admin-panel";
 import { AdminPixPricingCard } from "./admin-pix-pricing-card";
+import { AdminCheckoutPricingCard } from "./admin-checkout-pricing-card";
 import { useAdminAccess } from "./admin-access-provider";
 
 const defaultQuery = adminPixFeesQuery.parse({});
@@ -228,7 +229,10 @@ export function AdminPixFeesScreen({ user }: { user: AdminIdentity }) {
           <Link href={pixTransactionsPath + "?view=statement&type=FEE_DEBIT"} prefetch={false}>Extrato de tarifas <ArrowUpRight aria-hidden="true" /></Link>
         </Button>
       </header>
-      {can("admin.pricing.global") && <AdminPixPricingCard adminId={user.id} />}
+      {can("admin.pricing.global") && <>
+        <AdminPixPricingCard adminId={user.id} />
+        <AdminCheckoutPricingCard adminId={user.id} />
+      </>}
       {(result.isLoading || data) && <AppliedLimits limits={data?.limits} loading={result.isLoading} />}
       <ToastNotice message={result.error?.message} />
       <Card className="min-w-0" aria-labelledby="pix-fees-wallets">

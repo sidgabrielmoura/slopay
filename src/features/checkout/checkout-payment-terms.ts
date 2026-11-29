@@ -15,7 +15,11 @@ export const checkoutPaymentTermsSchema = z.strictObject({
   cardMaxInstallments: z.int().min(1).max(checkoutMaximumInstallments),
 });
 
+export const checkoutPricingVersion = z.int().min(0).max(MAX_PIX_AMOUNT_IN_CENTS);
+export const checkoutPricingSchema = checkoutPaymentTermsSchema.extend({ version: checkoutPricingVersion });
+
 export type CheckoutPaymentTerms = z.infer<typeof checkoutPaymentTermsSchema>;
+export type CheckoutPricing = z.infer<typeof checkoutPricingSchema>;
 export type CheckoutPaymentSelection = { method: CheckoutPaymentMethod; count: number };
 export const defaultCheckoutPaymentTerms: CheckoutPaymentTerms = {
   pixFeeCents: 0, pixDiscountCents: 0, cardFeeCents: 0, cardDiscountCents: 0, cardMaxInstallments: 1,
