@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import Image from "next/image";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUpRight, Check, Copy } from "lucide-react";
+import { Check, Copy } from "lucide-react";
 import { BrandImage } from "@/components/shared/brand-image";
 import { Button } from "@/components/ui/button";
 import { ImageLoadingSurface } from "@/components/ui/image-loading";
@@ -56,12 +56,13 @@ function PublicCheckoutLoader({ token }: { token: string }) {
 function PublicCheckoutPayment({ token, checkout }: { token: string; checkout: PublicCheckout }) {
   const draft = checkout.design ?? defaultCheckoutDraft;
   const defaultMethod = checkout.paymentMethods.includes("PIX") ? "PIX" : "CREDIT_CARD";
-  const [method, setMethod] = useState<CheckoutPaymentMethod>(defaultMethod);
+  const [method, setMethod] = useState<CheckoutPaymentMethod>(checkout.resumeCardAvailable ? "CREDIT_CARD" : defaultMethod);
   const [previousAmount, setPreviousAmount] = useState<number | null>(null);
   const [expiresAt, setExpiresAt] = useState(checkout.expiresAt);
   const [expired, setExpired] = useState(() => Date.parse(checkout.expiresAt) <= Date.now());
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [waitingPix, setWaitingPix] = useState<CheckoutPayer | null>(null);
   const [startError, setStartError] = useState("");
   const startLock = useRef(false);
 
@@ -76,31 +77,39 @@ function PublicCheckoutPayment({ token, checkout }: { token: string; checkout: P
     queryFn: ({ signal }) => resolveCheckoutStatus(token, signal),
     initialData: { status: checkout.status, settledAt: checkout.settledAt, settledDate: checkout.settledDate,
       confirmedAt: checkout.confirmedAt, resumeCardAvailable: checkout.resumeCardAvailable,
-      cardCheckoutAvailable: checkout.cardCheckoutAvailable,
+      cardCheckoutAvailable: checkout.cardCheckoutAvailable, pixSwitchAvailable: checkout.pixSwitchAvailable,
+      cardCancellationPending: checkout.cardCancellationPending,
       installmentCount: checkout.installmentCount, paymentAmountInCents: checkout.paymentAmountInCents,
       method: checkout.method, paymentError: checkout.paymentError, sandbox: checkout.sandbox },
     gcTime: 0,
     retry: false,
-    enabled: !expired && (checkout.status !== "ready" || submitted),
+    enabled: !expired,
+    staleTime: 0,
     refetchOnMount: false,
     refetchOnWindowFocus: true,
     refetchInterval: (query) => {
       const current = query.state.data?.status;
       if (expired || (query.state.error instanceof ApiError && query.state.error.status === 404)) return false;
-      if (current === "pending" || current === "preparing" || (current === "ready" && submitted && !query.state.data?.paymentError)) {
+      const startingPix = current === "ready" && (waitingPix || (submitted && !query.state.data?.paymentError));
+      if (current === "pending" || current === "preparing" || startingPix) {
         return query.state.error ? 15_000 : current === "pending" ? 6_000 : 2_500;
       }
       return false;
     },
   });
   const state = updates.data;
+  const refetchStatus = updates.refetch;
   const status = submitted && state.status === "ready" && !state.paymentError ? "preparing" : state.status;
   const paid = status === "paid";
   const missing = updates.error instanceof ApiError && updates.error.status === 404;
-  const cardUnavailable = state.cardCheckoutAvailable === false ? "Cartão de crédito indisponível neste checkout." : undefined;
+  const pendingCard = status === "preparing" && state.method === "CREDIT_CARD";
+  const waitingForClosure = (status === "ready" || pendingCard) && Boolean(state.cardCancellationPending || waitingPix);
+  const canChoose = status === "ready" || (pendingCard && (state.resumeCardAvailable || state.pixSwitchAvailable));
+  const cardUnavailable = pendingCard && !state.resumeCardAvailable ? "Aguardando o encerramento do link de cartão."
+    : state.cardCheckoutAvailable === false ? "Cartão de crédito indisponível neste checkout." : undefined;
   const paymentTerms = checkout.paymentTerms ?? defaultCheckoutPaymentTerms;
   const subtotal = checkout.subtotalInCents ?? checkout.amountInCents;
-  const activeMethod = status === "ready" ? method : state.method ?? defaultMethod;
+  const activeMethod = canChoose || waitingForClosure ? method : state.method ?? defaultMethod;
   const quote = checkoutQuote(subtotal, paymentTerms, activeMethod);
 
   function changePayment(next: CheckoutPaymentMethod) {
@@ -108,6 +117,13 @@ function PublicCheckoutPayment({ token, checkout }: { token: string; checkout: P
     setStartError("");
     setMethod(next);
   }
+
+  useEffect(() => {
+    const restore = (event: PageTransitionEvent) => { if (event.persisted && !expired) void refetchStatus(); };
+    window.addEventListener("pageshow", restore);
+    return () => window.removeEventListener("pageshow", restore);
+  }, [expired, refetchStatus]);
+
   const codeRequest = useQuery({
     queryKey: ["public-checkout-code", token],
     queryFn: ({ signal }) => resolveCheckout(token, signal),
@@ -144,33 +160,48 @@ function PublicCheckoutPayment({ token, checkout }: { token: string; checkout: P
     }
   }
 
-  async function generate(payer: CheckoutPayer) {
+  const generate = useCallback(async (payer: CheckoutPayer) => {
     if (startLock.current || expired) return;
     startLock.current = true;
     setSubmitting(true);
     setStartError("");
     setPreviousAmount(null);
     try {
-      await startCheckout(token, payer);
-      setSubmitted(true);
-      await updates.refetch();
+      const response = await startCheckout(token, payer);
+      setWaitingPix(response.waitingForCard ? payer : null);
+      if (!response.waitingForCard) setSubmitted(true);
+      await refetchStatus();
     } catch (error) {
+      setWaitingPix(null);
       if (error instanceof ApiError && error.status === 404) setExpired(true);
       else {
         setStartError(error instanceof ApiError ? error.message : checkoutStartUnavailable);
-        void updates.refetch();
+        void refetchStatus();
       }
     } finally {
       startLock.current = false;
       setSubmitting(false);
     }
-  }
+  }, [expired, refetchStatus, token]);
+
+  useEffect(() => {
+    if (!waitingPix || submitting) return;
+    if (expired || missing || state.status === "paid" || state.status === "refunded" || state.status === "unavailable") {
+      setWaitingPix(null);
+    } else if (state.status === "ready" && !updates.isError) {
+      setWaitingPix(null);
+      void generate(waitingPix);
+    }
+  }, [expired, generate, missing, state.status, submitting, updates.isError, waitingPix]);
 
   let payment;
   if (expired || missing) {
     payment = <OperationFailure message={message} />;
-  } else if (status === "ready") {
+  } else if (waitingForClosure) {
+    payment = <CheckoutPreparing card switchingToPix error={startError} />;
+  } else if (canChoose) {
     payment = <CheckoutPayerForm buttonText={draft.buttonText} methods={checkout.paymentMethods} busy={submitting}
+      resumeCard={pendingCard && state.resumeCardAvailable} switchingFromCard={pendingCard && state.pixSwitchAvailable}
       cardUnavailable={cardUnavailable} method={method} onMethodChange={changePayment} onOpenCard={() => void openCard()}
       error={startError || state.paymentError} onSubmit={(payer) => void generate(payer)} />;
   } else if (code) {
@@ -178,14 +209,13 @@ function PublicCheckoutPayment({ token, checkout }: { token: string; checkout: P
   } else if (status === "pending" && codeRequest.isError) {
     payment = (
       <div className="grid gap-3">
-        <OperationFailure message="Não foi possível carregar o código Pix. Você pode consultar a mesma cobrança novamente." />
+        <OperationFailure message="Não foi possível carregar o código Pix." />
         <Button type="button" variant="outline" className="h-11" disabled={codeRequest.isFetching}
-          onClick={() => { void codeRequest.refetch(); void updates.refetch(); }}>Consultar código Pix</Button>
+          onClick={() => void codeRequest.refetch()}>Tentar carregar o QR Code</Button>
       </div>
     );
   } else if (status === "preparing" || status === "pending") {
-    payment = <CheckoutPreparing card={state.method === "CREDIT_CARD"} resumeCard={state.resumeCardAvailable ? openCard : undefined}
-      busy={submitting} error={startError} retry={() => { void updates.refetch(); }} />;
+    payment = <CheckoutPreparing card={state.method === "CREDIT_CARD"} error={startError} />;
   } else {
     payment = <OperationFailure message={message} />;
   }
@@ -194,10 +224,10 @@ function PublicCheckoutPayment({ token, checkout }: { token: string; checkout: P
     <main className="flex min-h-dvh min-w-0 flex-col">
       <CheckoutPreview draft={draft}
         stage={paid ? "confirmation" : "payment"} charge={{
-          amountInCents: status === "ready" ? quote.totalInCents : state.paymentAmountInCents ?? quote.totalInCents,
+          amountInCents: canChoose || waitingForClosure ? quote.totalInCents : state.paymentAmountInCents ?? quote.totalInCents,
           quote,
           installmentCount: activeMethod === "CREDIT_CARD" ? state.installmentCount : undefined,
-          previousAmountInCents: status === "ready" ? previousAmount : null,
+          previousAmountInCents: canChoose ? previousAmount : null,
           onTotalMotionEnd: () => setPreviousAmount(null),
           recipientName: checkout.brandName,
           methods: checkout.paymentMethods,
@@ -212,8 +242,8 @@ function PublicCheckoutPayment({ token, checkout }: { token: string; checkout: P
   );
 }
 
-function CheckoutPreparing({ card, resumeCard, busy, error, retry }: {
-  card: boolean; resumeCard?: () => Promise<void>; busy: boolean; error: string; retry: () => void;
+function CheckoutPreparing({ card, switchingToPix, error }: {
+  card: boolean; switchingToPix?: boolean; error: string;
 }) {
   const [slow, setSlow] = useState(false);
   useEffect(() => {
@@ -225,16 +255,12 @@ function CheckoutPreparing({ card, resumeCard, busy, error, retry }: {
     <div className="grid gap-3">
       <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
         {card && <LoadingIndicator />}
-        {card ? "Aguardando a confirmação do cartão…" : slow ? "Aguardando a confirmação da emissão do Pix." : "Preparando o código Pix…"}
+        {switchingToPix ? "Aguardando o encerramento do link de cartão para gerar o Pix…"
+          : card ? "Aguardando a confirmação do cartão…"
+            : slow ? "Aguardando a confirmação da emissão do Pix." : "Preparando o código Pix…"}
       </p>
       {error && <p role="alert" className="text-pretty text-sm text-destructive">{error}</p>}
-      {resumeCard && (
-        <Button type="button" variant="outline" className="h-11 justify-self-start" disabled={busy} onClick={() => void resumeCard()}>
-          {busy ? <LoadingIndicator /> : <ArrowUpRight aria-hidden="true" />} Voltar ao pagamento
-        </Button>
-      )}
       {!card && <ImageLoadingSurface state="loading" className="aspect-square w-full max-w-56 rounded-lg" />}
-      {slow && <Button type="button" variant="outline" onClick={retry} className="h-11 justify-self-start">Consultar agora</Button>}
     </div>
   );
 }

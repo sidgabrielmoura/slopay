@@ -1,8 +1,10 @@
 import type { NextRequest } from "next/server";
-import { checkoutLinkUnavailable, checkoutStartInput, checkoutStartResponse, checkoutStartUnavailable } from "@/features/checkout/checkout-gateway";
+import { checkoutCardRequestTimeoutMs, checkoutLinkUnavailable, checkoutStartInput, checkoutStartResponse, checkoutStartUnavailable } from "@/features/checkout/checkout-gateway";
 import { requestBackend } from "@/lib/server/auth-backend";
 import { pixResponse, validatePixPostOrigin } from "@/lib/server/pix-payments";
 import { readJson } from "@/lib/server/request-json";
+
+export const maxDuration = 30;
 
 export async function POST(request: NextRequest) {
   const originError = validatePixPostOrigin(request, checkoutStartUnavailable);
@@ -10,7 +12,9 @@ export async function POST(request: NextRequest) {
   const input = checkoutStartInput.safeParse(await readJson(request, 2048).catch(() => null));
   if (!input.success) return pixResponse({ message: "Confira os dados do pagador." }, 400);
   try {
-    const response = await requestBackend("/checkout/start", { method: "POST", body: input.data, signal: request.signal });
+    const response = await requestBackend("/checkout/start", {
+      method: "POST", body: input.data, signal: request.signal, timeoutMs: checkoutCardRequestTimeoutMs,
+    });
     if (response.ok) {
       const result = checkoutStartResponse.safeParse(await response.json());
       if (result.success) return pixResponse(result.data, 202);
@@ -18,6 +22,9 @@ export async function POST(request: NextRequest) {
       const error = await response.json().catch(() => null);
       if (error?.code === "CHECKOUT_PIX_ROUTE_UNAVAILABLE") {
         return pixResponse({ message: "A carteira de recebimento deste Pix está indisponível. Peça um novo link ao vendedor." }, 503);
+      }
+      if (error?.code === "CHECKOUT_CARD_CANCELLATION_UNAVAILABLE") {
+        return pixResponse({ message: "Não foi possível encerrar o link de cartão. Aguarde um instante e tente gerar o Pix novamente." }, 503);
       }
     } else {
       await response.body?.cancel().catch(() => undefined);

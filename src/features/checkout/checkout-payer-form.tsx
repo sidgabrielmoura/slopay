@@ -15,7 +15,7 @@ const fieldClass = "h-11 bg-card text-base";
 type FieldErrors = Partial<Record<keyof CheckoutPayer, string>>;
 
 export function CheckoutPayerForm({ buttonText, methods = pixCheckoutMethods, cardUnavailable, onSubmit, previewName,
-  simulation, busy, error, method: selectedMethod, onMethodChange, onOpenCard }: {
+  simulation, busy, error, method: selectedMethod, onMethodChange, onOpenCard, resumeCard, switchingFromCard }: {
   buttonText: string;
   methods?: CheckoutPaymentMethod[];
   cardUnavailable?: string;
@@ -27,6 +27,8 @@ export function CheckoutPayerForm({ buttonText, methods = pixCheckoutMethods, ca
   method?: CheckoutPaymentMethod;
   onMethodChange?: (method: CheckoutPaymentMethod) => void;
   onOpenCard?: () => void;
+  resumeCard?: boolean;
+  switchingFromCard?: boolean;
 }) {
   const id = useId();
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -36,7 +38,7 @@ export function CheckoutPayerForm({ buttonText, methods = pixCheckoutMethods, ca
   const card = method === "CREDIT_CARD";
   const preview = !onSubmit;
   const cardBlocked = Boolean(cardUnavailable);
-  const actionLabel = card ? "Pagar com cartão" : buttonText;
+  const actionLabel = card ? resumeCard ? "Voltar ao pagamento" : "Pagar com cartão" : buttonText;
 
   function choose(option: CheckoutPaymentMethod) {
     if (busy || (option === "CREDIT_CARD" && cardBlocked)) return;
@@ -129,7 +131,12 @@ export function CheckoutPayerForm({ buttonText, methods = pixCheckoutMethods, ca
       )}
       {cardUnavailable && <p id={id + "-card-unavailable"} className="text-pretty text-sm text-muted-foreground" role="status">{cardUnavailable}</p>}
       {card && !cardBlocked && (
-        <p className="text-pretty text-sm text-muted-foreground">Preencha os dados do cartão no checkout do provedor.</p>
+        <p className="text-pretty text-sm text-muted-foreground">
+          {resumeCard ? "Seu link de cartão está ativo. Você pode retomar o pagamento." : "Preencha os dados do cartão no checkout do provedor."}
+        </p>
+      )}
+      {!card && switchingFromCard && (
+        <p className="text-pretty text-sm text-muted-foreground">Ao gerar o Pix, o link de cartão será encerrado.</p>
       )}
       {error && <p className="text-pretty text-sm text-destructive" role="alert">{error}</p>}
       {preview && !simulation ? (

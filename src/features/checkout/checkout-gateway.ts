@@ -35,7 +35,7 @@ export const checkoutLinkInput = z.strictObject({
 export const checkoutStartInput = checkoutPayerSchema.extend({ shareToken: shareTokenSchema });
 const installmentCount = z.int().min(1).max(checkoutMaximumInstallments);
 export const checkoutCardStartInput = z.strictObject({ shareToken: shareTokenSchema });
-export const checkoutStartResponse = z.object({ accepted: z.literal(true) });
+export const checkoutStartResponse = z.object({ accepted: z.literal(true), waitingForCard: z.literal(true).optional() });
 export const hostedCheckoutResponse = z.object({
   redirectUrl: z.string().max(2048).pipe(z.url({ protocol: /^https$/ })).refine((href) => {
     const url = new URL(href);
@@ -52,6 +52,8 @@ export const publicCheckoutStatus = z.object({
   confirmedAt: z.iso.datetime().nullish(),
   resumeCardAvailable: z.boolean().optional(),
   cardCheckoutAvailable: z.boolean().optional(),
+  pixSwitchAvailable: z.boolean().optional(),
+  cardCancellationPending: z.boolean().optional(),
   installmentCount: installmentCount.optional(),
   paymentAmountInCents: pixAmountSchema.optional(),
   method: checkoutPaymentMethod.nullish(),
@@ -96,7 +98,7 @@ export function createPayableCheckoutLink(input: Omit<z.infer<typeof checkoutLin
 
 export function startCheckout(token: string, payer: CheckoutPayer) {
   return requestPixGateway("/api/public/checkout/start", checkoutStartResponse, checkoutStartUnavailable,
-    postJson({ shareToken: token, ...payer }));
+    { ...postJson({ shareToken: token, ...payer }), timeoutMs: checkoutCardRequestTimeoutMs + 5_000 });
 }
 
 export function startCheckoutCard(shareToken: string) {
