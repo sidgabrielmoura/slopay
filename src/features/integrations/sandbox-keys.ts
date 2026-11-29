@@ -8,7 +8,13 @@ export const sandboxKeyPermissions = {
   "pix:withdrawals:read": "Consultar saques da integração",
 } as const;
 
-const scope = z.enum(Object.keys(sandboxKeyPermissions) as (keyof typeof sandboxKeyPermissions)[]);
+export const integrationKeyPermissions = {
+  ...sandboxKeyPermissions,
+  "checkouts:create": "Criar links de checkout",
+  "checkouts:read": "Consultar checkouts da integração",
+} as const;
+
+const scope = z.enum(Object.keys(integrationKeyPermissions) as (keyof typeof integrationKeyPermissions)[]);
 export const sandboxKeyId = z.uuid();
 export const keyDraftSchema = z.strictObject({
   name: z.string().trim().min(1).max(80),

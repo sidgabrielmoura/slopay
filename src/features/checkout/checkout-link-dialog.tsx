@@ -1,6 +1,6 @@
 import { useId, useRef, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUpRight, Copy, Link2 } from "lucide-react";
+import { ArrowUpRight, Copy, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CurrencyInput } from "@/components/ui/currency-input";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -17,8 +17,12 @@ import { checkoutMinimumInstallment, checkoutQuote } from "./checkout-payment-te
 
 const paymentLabels = { PIX: "Pix", CREDIT_CARD: "Cartão de crédito" };
 
-export function CheckoutLinkDialog({ pixLimit, cardLimit, methods, sandbox }: {
+export type CheckoutLinkCreation = {
   pixLimit: number; cardLimit: number; methods: CheckoutPaymentMethod[]; sandbox?: boolean;
+};
+
+export function CheckoutLinkDialog({ pixLimit, cardLimit, methods, sandbox, onCreated }: CheckoutLinkCreation & {
+  onCreated: () => void;
 }) {
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -60,6 +64,7 @@ export function CheckoutLinkDialog({ pixLimit, cardLimit, methods, sandbox }: {
     try {
       const response = await createPayableCheckoutLink({ idempotencyKey: key, amountInCents: amount, description: title, pricingVersion });
       setUrl(new URL(publicCheckoutPath + "#" + response.shareToken, window.location.origin).href);
+      onCreated();
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : checkoutLinkCreationUnavailable);
       if (failure instanceof ApiError && failure.code === "CHECKOUT_PRICING_CHANGED") await pricing.refetch();
@@ -84,8 +89,8 @@ export function CheckoutLinkDialog({ pixLimit, cardLimit, methods, sandbox }: {
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger asChild>
-        <Button type="button" variant="outline" className="h-11">
-          <Link2 aria-hidden="true" /> Criar link
+        <Button type="button" className="h-11">
+          <Plus aria-hidden="true" /> Criar link
         </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto rounded-xl">

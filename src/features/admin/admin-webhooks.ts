@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { sandboxWebhookEvents, webhookAttemptSchema, webhookDeliveryState, webhookIdSchema } from "@/features/webhooks/sandbox-webhooks";
+import { integrationWebhookEvents, webhookAttemptSchema, webhookDeliveryState, webhookIdSchema } from "@/features/webhooks/sandbox-webhooks";
 import { requestPixGateway } from "@/lib/pix-gateway-client";
 import { operationalPage, operationalSearch } from "./admin-operational-accounts";
 import { adminPaginationSchema } from "./admin-pending";
@@ -26,13 +26,13 @@ const webhookSummary = z.object({
 const webhook = z.object({
   id: webhookIdSchema, name: z.string(), company: z.string(),
   host: z.string().regex(/^[a-z0-9.-]{1,253}$/).nullable(),
-  events: z.array(z.enum(sandboxWebhookEvents)).min(1).max(sandboxWebhookEvents.length),
+  events: z.array(z.enum(integrationWebhookEvents)).min(1).max(integrationWebhookEvents.length),
   mode: z.enum(["SEQUENTIAL", "PARALLEL"]),
   status: z.enum(["ACTIVE", "INTERRUPTED", "PAUSED", "UNVERIFIED", "REMOVED"]),
   retryEnabled: z.boolean(), createdAt: date, interruptedAt: date.nullable(), verifiedAt: date.nullable(),
 });
 const delivery = z.object({
-  id: webhookIdSchema, eventId: webhookIdSchema, eventType: z.enum(sandboxWebhookEvents), state: webhookDeliveryState,
+  id: webhookIdSchema, eventId: webhookIdSchema, eventType: z.enum(integrationWebhookEvents), state: webhookDeliveryState,
   attemptCount: count, sending: z.boolean(), previousDestination: z.boolean(),
   createdAt: date, nextAttemptAt: date.nullable(), completedAt: date.nullable(),
 });

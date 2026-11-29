@@ -20,9 +20,7 @@ import {
   HelpCircle,
   Settings,
   ExternalLink,
-  ShoppingBag,
 } from "lucide-react";
-import { checkoutPath } from "@/features/checkout/checkout";
 import { integrationsItem, isIntegrationRoute } from "@/features/integrations/navigation";
 import { cn } from "@/lib/utils";
 import {
@@ -32,6 +30,8 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { IntegrationNavigation, IntegrationsBackButton } from "./integration-navigation";
+import { PanelNavDisclosure } from "./panel-nav-disclosure";
+import { checkoutNavigation } from "./panel-navigation";
 
 export function BottomNav({ pendingApprovals = 0, demoControls, member = false }: {
   pendingApprovals?: number;
@@ -185,19 +185,9 @@ export function BottomNav({ pendingApprovals = 0, demoControls, member = false }
               </div>
             </button>
 
-            <button
-              type="button"
-              onClick={() => navigateTo(checkoutPath)}
-              className="flex min-h-11 items-center gap-3.5 rounded-xl border border-border bg-card/60 p-3.5 text-left transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
-            >
-              <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-secondary text-secondary-foreground">
-                <ShoppingBag className="size-5" aria-hidden="true" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-foreground">Checkouts</p>
-                <p className="text-xs text-muted-foreground">Personalizar a página de pagamento</p>
-              </div>
-            </button>
+            <div className="rounded-xl border border-border bg-card/60 p-2">
+              <PanelNavDisclosure {...checkoutNavigation} onNavigate={() => setPixSheetOpen(false)} />
+            </div>
 
             <button
               onClick={() => navigateTo("/pix/saque-direto")}

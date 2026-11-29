@@ -83,7 +83,7 @@ export function WebhookEventsField({ events, availableEvents, disabled, invalid,
   const groups = availableEvents
     ? webhookEventGroups.map((group) => ({ ...group, events: group.events.filter((event) => availableEvents.includes(event)) }))
       .filter((group) => group.events.length)
-    : webhookEventGroups;
+    : webhookEventGroups.filter((group) => group.id !== "checkout");
 
   return (
     <Card className="min-w-0" id="webhook-event" tabIndex={-1} aria-describedby={invalid ? "webhook-event-error" : undefined}>

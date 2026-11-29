@@ -1,11 +1,21 @@
 import {
   ArrowDownLeft, ArrowUpRight, BarChart3, ChartPie, CheckCircle2, GitBranch,
-  Layers, LayoutDashboard, Percent, ReceiptText, ShieldCheck, ShoppingBag, User, Users2,
+  Layers, LayoutDashboard, Link2, Paintbrush, Percent, ReceiptText, ShieldCheck, ShoppingBag, User, Users2,
 } from "lucide-react";
 import { financialControlPath } from "@/features/expenses/expenses";
 import { integrationsItem } from "@/features/integrations/navigation";
 import { approvalRulesPath } from "@/features/approval-rules/approval-rules";
-import { checkoutPath } from "@/features/checkout/checkout";
+import { checkoutLinksPath, checkoutPath } from "@/features/checkout/checkout";
+
+export const checkoutNavigation = {
+  title: "Checkout",
+  path: checkoutPath,
+  icon: ShoppingBag,
+  links: [
+    { title: "Personalização", path: checkoutPath, icon: Paintbrush },
+    { title: "Links", path: checkoutLinksPath, icon: Link2 },
+  ],
+} as const;
 
 export const panelNavigation = [
   {
@@ -19,7 +29,7 @@ export const panelNavigation = [
     label: "Operações Pix",
     items: [
       { title: "Receber Pix", path: "/pix/receber", icon: ArrowDownLeft },
-      { title: "Checkout", path: checkoutPath, icon: ShoppingBag },
+      checkoutNavigation,
       { title: "Saque direto", path: "/pix/saque-direto", icon: ArrowUpRight },
       { title: "Saques em lote", path: "/pix/saques-em-lote", icon: Layers },
       { title: "Aprovações", path: "/aprovacoes", icon: CheckCircle2 },

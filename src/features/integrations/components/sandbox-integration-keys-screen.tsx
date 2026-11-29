@@ -22,7 +22,7 @@ import { formatDateTime } from "@/lib/dates";
 import { requestPixGateway } from "@/lib/pix-gateway-client";
 import { cn } from "@/lib/utils";
 import {
-  issuedKeySchema, keyDraftSchema, sandboxKeyPermissions, sandboxKeySchema,
+  integrationKeyPermissions, issuedKeySchema, keyDraftSchema, sandboxKeyPermissions, sandboxKeySchema,
   type IssuedKey, type KeyChange, type KeyDraft, type KeyProof, type SandboxKey,
 } from "../sandbox-keys";
 import { apiKeysPath } from "../navigation";
@@ -70,7 +70,7 @@ export function SandboxIntegrationKeysScreen({
   const router = useRouter();
   const searchParams = useSearchParams();
   const [listPending, startListTransition] = useTransition();
-  const apiPath = development ? "/v1/sandbox/pix" : "/v1/pix";
+  const availablePermissions = development ? sandboxKeyPermissions : integrationKeyPermissions;
   const [modal, setModal] = useState<Modal | null>(null);
   const button = useRef<HTMLElement | null>(null);
   const listTitle = useRef<HTMLHeadingElement>(null);
@@ -212,7 +212,7 @@ export function SandboxIntegrationKeysScreen({
                     <p className="mb-1.5 text-xs font-medium text-muted-foreground @3xl:sr-only">Permissões</p>
                     {key.scopes.length ? (
                       <ul className="grid gap-1.5 pl-4 text-sm marker:text-muted-foreground">
-                        {key.scopes.map((scope) => <li key={scope} className="list-disc wrap-anywhere leading-snug">{sandboxKeyPermissions[scope]}</li>)}
+                        {key.scopes.map((scope) => <li key={scope} className="list-disc wrap-anywhere leading-snug">{integrationKeyPermissions[scope]}</li>)}
                       </ul>
                     ) : <p className="text-sm text-muted-foreground">Sem permissões</p>}
                   </div>
@@ -302,7 +302,7 @@ export function SandboxIntegrationKeysScreen({
               <fieldset className="min-w-0">
                 <legend className="mb-2 text-sm font-medium">Permissões</legend>
                 <div className="divide-y rounded-lg border bg-background">
-                  {Object.entries(sandboxKeyPermissions).map(([scope, label]) => (
+                  {Object.entries(availablePermissions).map(([scope, label]) => (
                     <label key={scope} className="flex min-h-11 cursor-pointer items-center gap-3 px-3 py-2 text-sm">
                       <Checkbox name="scopes" value={scope} defaultChecked={scope === "pix:charges:read"} /> {label}
                     </label>
@@ -328,7 +328,7 @@ export function SandboxIntegrationKeysScreen({
                     <dt className="text-xs text-muted-foreground">Permissões</dt>
                     <dd>
                       <ul className="list-disc space-y-1 pl-4 text-sm marker:text-muted-foreground">
-                        {confirmation.draft.scopes.map((scope) => <li key={scope}>{sandboxKeyPermissions[scope]}</li>)}
+                        {confirmation.draft.scopes.map((scope) => <li key={scope}>{integrationKeyPermissions[scope]}</li>)}
                       </ul>
                     </dd>
                   </div>

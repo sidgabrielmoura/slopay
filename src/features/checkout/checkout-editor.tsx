@@ -16,7 +16,7 @@ import { Input } from "@/components/ui/input";
 import { LoadingConfirmation, LoadingIndicator } from "@/components/ui/loading-indicator";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { MAX_PIX_AMOUNT_IN_CENTS, MIN_ASAAS_PIX_AMOUNT_IN_CENTS } from "@/features/pix-receive/pix-receipt";
+import { MAX_PIX_AMOUNT_IN_CENTS } from "@/features/pix-receive/pix-receipt";
 import { cn } from "@/lib/utils";
 import { checkoutPreviewPath } from "./checkout";
 import {
@@ -24,7 +24,6 @@ import {
   checkoutTheme, defaultCheckoutDraft, type CheckoutDraft, type CheckoutExample, type CheckoutServerDesign,
 } from "./checkout-draft";
 import { checkoutSaveUnavailable, saveCheckoutDesign } from "./checkout-gateway";
-import { CheckoutLinkDialog } from "./checkout-link-dialog";
 import { CheckoutPreview, type CheckoutPreviewDevice, type CheckoutPreviewStage } from "./checkout-preview";
 import { CheckoutSummaryImageEditor } from "./checkout-summary-image";
 import { readCheckoutPreview, readSavedCheckout, writeCheckoutPreview } from "./checkout-storage";
@@ -52,18 +51,13 @@ const tabClass = "relative z-10 h-11 gap-2 px-2 transition-colors data-[state=ac
 
 type UpdateDraft = <Field extends keyof CheckoutDraft>(field: Field, value: CheckoutDraft[Field]) => void;
 
-export function CheckoutEditor({ heading, storageKey, initialDraft, example, serverDesign, linkLimitInCents,
-  pixCheckoutAvailable, cardCheckoutAvailable, cardLimitInCents, sandbox }: {
+export function CheckoutEditor({ heading, storageKey, initialDraft, example, serverDesign, cardCheckoutAvailable }: {
   heading: ReactNode;
   storageKey: string;
   initialDraft: CheckoutDraft;
   example?: CheckoutExample;
   serverDesign?: CheckoutServerDesign;
-  linkLimitInCents?: number | null;
-  pixCheckoutAvailable?: boolean;
   cardCheckoutAvailable?: boolean;
-  cardLimitInCents?: number | null;
-  sandbox?: boolean;
 }) {
   const id = useId();
   const [draft, setDraft] = useState(initialDraft);
@@ -77,12 +71,6 @@ export function CheckoutEditor({ heading, storageKey, initialDraft, example, ser
   const [device, setDevice] = useState<CheckoutPreviewDevice>("desktop");
   const [stage, setStage] = useState<CheckoutPreviewStage>("payment");
   const [previewExample, setPreviewExample] = useState(example);
-  const cardUnavailable = savedDraft.paymentMethods.includes("CREDIT_CARD") && !cardCheckoutAvailable;
-  const pixUnavailable = savedDraft.paymentMethods.includes("PIX") && pixCheckoutAvailable === false;
-  const linkLimit = savedDraft.paymentMethods.includes("CREDIT_CARD") && cardLimitInCents
-    ? Math.min(linkLimitInCents ?? cardLimitInCents, cardLimitInCents) : linkLimitInCents;
-  const canCreateLink = !cardUnavailable && !pixUnavailable &&
-    Boolean(linkLimit && linkLimit >= MIN_ASAAS_PIX_AMOUNT_IN_CENTS);
   const hasChanges = draftFields.some((field) => field !== "blocks" && field !== "paymentMethods" && draft[field] !== savedDraft[field]) ||
     draft.blocks.left.join() !== savedDraft.blocks.left.join() || draft.blocks.right.join() !== savedDraft.blocks.right.join() ||
     draft.paymentMethods.join() !== savedDraft.paymentMethods.join();
@@ -193,14 +181,6 @@ export function CheckoutEditor({ heading, storageKey, initialDraft, example, ser
             {fullscreen ? <Minimize aria-hidden="true" /> : <Maximize aria-hidden="true" />}
             <span className="hidden sm:inline">{fullscreen ? "Sair da tela cheia" : "Tela cheia"}</span>
           </Button>
-          {canCreateLink && linkLimit ? (
-            <CheckoutLinkDialog pixLimit={linkLimitInCents ?? linkLimit} cardLimit={cardLimitInCents ?? linkLimit}
-              methods={savedDraft.paymentMethods} sandbox={sandbox} />
-          ) : (
-            (serverDesign === "saved" || serverDesign === "empty") && (
-              <p className="text-sm text-muted-foreground">{cardUnavailable ? "Cartão indisponível nesta conta" : "Emissão Pix indisponível"}</p>
-            )
-          )}
           {serverDesign === "unavailable" ? null : (
             <Button type="button" className="h-11" aria-busy={saving}
               disabled={!hasChanges || !hasRequiredTexts || !draft.paymentMethods.length || preparingImage || saving} onClick={() => void save()}>

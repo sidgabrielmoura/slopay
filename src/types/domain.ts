@@ -231,7 +231,10 @@ export type WebhookEventType =
   | "WITHDRAWAL_REQUESTED"
   | "APPROVAL_REQUIRED"
   | "PIX_SENT"
-  | "WITHDRAWAL_FAILED";
+  | "WITHDRAWAL_FAILED"
+  | "CHECKOUT_PAID"
+  | "CHECKOUT_REFUNDED"
+  | "CHECKOUT_EXPIRED";
 
 export interface WebhookConfig {
   id: string;

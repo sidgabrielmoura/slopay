@@ -17,7 +17,7 @@ import { IntegrationHeading } from "@/features/integrations/components/integrati
 import { webhookLogsPath } from "@/features/integrations/navigation";
 import type { WebhookEventType } from "@/types/domain";
 import { sandboxWebhookGateway, sandboxWebhookKey, sandboxWebhooksKey } from "../sandbox-webhook-gateway";
-import { sandboxWebhookEvents, webhookNameLimit, webhookSettingsSchema, type SandboxWebhook } from "../sandbox-webhooks";
+import { integrationWebhookEvents, sandboxWebhookEvents, webhookNameLimit, webhookSettingsSchema, type SandboxWebhook } from "../sandbox-webhooks";
 import { webhookDeliveryOptions, webhookEvents, webhooksPath } from "../webhooks";
 import { SandboxWebhookActionDialog, type WebhookReview } from "./sandbox-webhook-action-dialog";
 import { SandboxWebhookBadge, SandboxWebhookFallback } from "./sandbox-webhook-state";
@@ -175,6 +175,7 @@ function SettingsForm({ webhook, onReview }: {
   webhook?: SandboxWebhook;
   onReview: (review: WebhookReview, trigger: HTMLElement | null) => void;
 }) {
+  const development = useDevelopmentFeatures();
   const [events, setEvents] = useState<readonly WebhookEventType[]>(webhook?.eventTypes ?? []);
   const [invalid, setInvalid] = useState<SettingsField>();
   const [mode, setMode] = useState(webhook?.deliveryMode ?? "SEQUENTIAL");
@@ -290,7 +291,8 @@ function SettingsForm({ webhook, onReview }: {
         </div>
       </Card>
 
-      <WebhookEventsField events={events} availableEvents={sandboxWebhookEvents} disabled={false} invalid={invalid === "eventTypes"}
+      <WebhookEventsField events={events} availableEvents={development ? sandboxWebhookEvents : integrationWebhookEvents}
+        disabled={false} invalid={invalid === "eventTypes"}
         onChange={(types, checked) => {
           setInvalid(undefined);
           setEvents((current) => checked ? [...new Set([...current, ...types])] : current.filter((type) => !types.includes(type)));

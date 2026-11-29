@@ -3,7 +3,7 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import NextLink from "next/link";
-import { ChevronLeft, ChevronRight, type LucideIcon } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { BrandImage } from "@/components/shared/brand-image";
 import { integrationsPath, isIntegrationRoute } from "@/features/integrations/navigation";
 import { cn } from "@/lib/utils";
@@ -14,6 +14,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { IntegrationNavigation, IntegrationsBackButton, panelNavItemClass } from "./integration-navigation";
+import { PanelNavDisclosure, type PanelNavLink } from "./panel-nav-disclosure";
 import styles from "./sidebar.module.css";
 
 const badgeColors = {
@@ -22,12 +23,13 @@ const badgeColors = {
   destructive: "border border-destructive/30 bg-destructive/20 text-destructive",
 };
 
-type SidebarLink = { title: string; path: string; icon: LucideIcon };
+type SidebarLink = PanelNavLink;
 type SidebarItem = SidebarLink & {
   exact?: boolean;
   aliases?: readonly string[];
   badgeCount?: number;
   badgeTone?: keyof typeof badgeColors;
+  links?: readonly SidebarLink[];
 };
 export type PanelSidebarGroup = { label: string; items: readonly SidebarItem[] };
 
@@ -154,6 +156,10 @@ export function PanelSidebar({
                   {group.label}
                 </p>
                 {group.items.map((item) => {
+                  if (item.links) {
+                    return <PanelNavDisclosure key={item.path} title={item.title} icon={item.icon} links={item.links}
+                      compact={isCollapsed} onExpand={toggle} />;
+                  }
                   const Icon = item.icon;
                   const badgeCount = item.badgeCount ?? 0;
                   const isActive = isPanelSidebarItemActive(pathname, item);

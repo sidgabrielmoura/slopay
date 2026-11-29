@@ -94,13 +94,51 @@
   transform: translateX(0);
 }
 
+/* Transitions.dev Accordion expand adapted to the sidebar disclosure. */
+.disclosure {
+  --acc-expand: 180ms;
+  --acc-collapse: 150ms;
+  --acc-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.disclosurePanel {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--acc-collapse) var(--acc-ease);
+}
+
+.disclosureInner {
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity var(--acc-collapse) var(--acc-ease);
+}
+
+.disclosure[data-state="open"] .disclosurePanel {
+  grid-template-rows: 1fr;
+  transition-duration: var(--acc-expand);
+}
+
+.disclosure[data-state="open"] .disclosureInner {
+  opacity: 1;
+  transition-duration: var(--acc-expand);
+}
+
+.disclosureChevron {
+  transition: transform var(--acc-expand) var(--acc-ease);
+}
+
+.disclosure[data-state="open"] .disclosureChevron {
+  transform: scaleY(-1);
+}
+
 :global(:root.reduce-motion) .sidebar,
-:global(:root.reduce-motion) .sidebar * {
+:global(:root.reduce-motion) .sidebar *,
+:global(:root.reduce-motion) .disclosure * {
   transition: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sidebar, .sidebar * {
+  .sidebar, .sidebar *, .disclosure * {
     transition: none !important;
   }
 }

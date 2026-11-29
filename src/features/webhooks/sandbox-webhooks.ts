@@ -3,7 +3,8 @@ import { integrationProofSchema } from "@/features/integrations/integration-proo
 import { integrationLogPageQuery, integrationLogPagination } from "@/features/integrations/sandbox-api";
 
 export const sandboxWebhookEvents = ["PIX_CHARGE_CREATED", "PIX_RECEIVED", "PIX_REFUNDED", "APPROVAL_REQUIRED", "PIX_SENT", "WITHDRAWAL_FAILED"] as const;
-const eventType = z.enum(sandboxWebhookEvents);
+export const integrationWebhookEvents = [...sandboxWebhookEvents, "CHECKOUT_PAID", "CHECKOUT_REFUNDED", "CHECKOUT_EXPIRED"] as const;
+const eventType = z.enum(integrationWebhookEvents);
 const webhookMode = z.enum(["SEQUENTIAL", "PARALLEL"]);
 export const webhookIdSchema = z.uuidv4();
 const webhookVersion = z.number().int().positive();
@@ -18,7 +19,7 @@ const webhookConfiguration = z.strictObject({
     const url = new URL(text);
     return Boolean(url.hostname) && !url.username && !url.password && !url.port;
   }),
-  eventTypes: z.array(eventType).min(1).max(sandboxWebhookEvents.length).refine((items) => new Set(items).size === items.length),
+  eventTypes: z.array(eventType).min(1).max(integrationWebhookEvents.length).refine((items) => new Set(items).size === items.length),
   deliveryMode: webhookMode,
   retryEnabled: z.boolean(),
   notificationEmail: notificationEmail.optional(),

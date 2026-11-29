@@ -6,6 +6,7 @@ export const newWebhookPath = webhooksPath + "/novo";
 
 const eventGroups = [
   { id: "receipts", label: "Recebimentos Pix" },
+  { id: "checkout", label: "Checkout via API" },
   { id: "withdrawals", label: "Saques Pix" },
 ] as const;
 
@@ -24,6 +25,9 @@ export const webhookEvents: Record<WebhookEventType, {
   APPROVAL_REQUIRED: { label: "Aprovação pendente", description: "Um saque foi encaminhado para aprovação.", group: "withdrawals" },
   PIX_SENT: { label: "Pix enviado", description: "Conclusão de uma transferência Pix.", group: "withdrawals" },
   WITHDRAWAL_FAILED: { label: "Saque falhou", description: "O processamento terminou sem concluir o saque Pix.", group: "withdrawals" },
+  CHECKOUT_PAID: { label: "Checkout pago", description: "O pagamento do checkout foi confirmado por Pix ou cartão.", group: "checkout" },
+  CHECKOUT_REFUNDED: { label: "Estorno do checkout", description: "Um estorno total ou parcial do checkout foi registrado.", group: "checkout" },
+  CHECKOUT_EXPIRED: { label: "Checkout expirado", description: "O prazo do link terminou sem pagamento confirmado ou em andamento.", group: "checkout" },
 };
 
 const eventTypes = Object.keys(webhookEvents) as WebhookEventType[];
@@ -85,6 +89,9 @@ const eventExamples = {
   APPROVAL_REQUIRED: { approvalRequestId: "appr_demo", amountInCents: 750000, status: "PENDING" },
   PIX_SENT: { transactionId: "tx_demo_envio", amountInCents: 15000, status: "COMPLETED" },
   WITHDRAWAL_FAILED: { withdrawalId: "saque_demo_0014", amountInCents: 15000, status: "FAILED", reason: "PROVIDER_FAILED" },
+  CHECKOUT_PAID: { checkoutId: "checkout_demo", amountInCents: 15000, status: "PAID", method: "CREDIT_CARD" },
+  CHECKOUT_REFUNDED: { checkoutId: "checkout_demo", amountInCents: 15000, status: "REFUNDED", refundedInCents: 15000 },
+  CHECKOUT_EXPIRED: { checkoutId: "checkout_demo", amountInCents: 15000, status: "EXPIRED" },
 } satisfies Record<WebhookEventType, { amountInCents: number; status: string } & Record<string, string | number>>;
 
 export function demoWebhookPayload(event: WebhookEventType) {

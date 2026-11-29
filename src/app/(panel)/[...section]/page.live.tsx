@@ -159,10 +159,25 @@ export default async function PanelPage({
                   <ul className="space-y-1">
                     {group.items.map((item) => (
                       <li key={item.path}>
-                        <Link href={item.path} prefetch={false} className="flex min-h-11 items-center gap-2 rounded-md px-2 text-sm hover:bg-accent">
-                          <item.icon className="size-4 text-muted-foreground" aria-hidden="true" />
-                          {item.title}
-                        </Link>
+                        {"links" in item ? (
+                          <>
+                            <div className="flex min-h-11 items-center gap-2 px-2 text-sm font-medium">
+                              <item.icon className="size-4 text-muted-foreground" aria-hidden="true" /> {item.title}
+                            </div>
+                            <ul className="ml-4 border-l border-border pl-2">
+                              {item.links.map((link) => <li key={link.path}>
+                                <Link href={link.path} prefetch={false} className="flex min-h-11 items-center gap-2 rounded-md px-2 text-sm hover:bg-accent">
+                                  <link.icon className="size-4 text-muted-foreground" aria-hidden="true" /> {link.title}
+                                </Link>
+                              </li>)}
+                            </ul>
+                          </>
+                        ) : (
+                          <Link href={item.path} prefetch={false} className="flex min-h-11 items-center gap-2 rounded-md px-2 text-sm hover:bg-accent">
+                            <item.icon className="size-4 text-muted-foreground" aria-hidden="true" />
+                            {item.title}
+                          </Link>
+                        )}
                       </li>
                     ))}
                   </ul>

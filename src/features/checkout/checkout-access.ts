@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { developmentFeaturesEnabled } from "@/config/development";
 import { requestBackend } from "@/lib/server/auth-backend";
 import { accessCookie, requireSession } from "@/lib/server/session";
-import { checkoutPath, checkoutPreviewPath } from "./checkout";
+import { checkoutLinksPath, checkoutPath, checkoutPreviewPath } from "./checkout";
 import { defaultCheckoutDraft, type CheckoutDraft, type CheckoutExample } from "./checkout-draft";
 import { checkoutDesignResponse } from "./checkout-gateway";
 
@@ -18,7 +18,7 @@ export const demoCheckout: { storageKey: string; initialDraft: CheckoutDraft; ex
   },
 };
 
-export async function requireCheckoutAccess(path: typeof checkoutPath | typeof checkoutPreviewPath) {
+export async function requireCheckoutAccess(path: typeof checkoutPath | typeof checkoutPreviewPath | typeof checkoutLinksPath) {
   const user = await requireSession(path, { operations: true });
   if (user.role === "ADMIN") redirect("/admin");
   if (user.role !== "MERCHANT") redirect("/inicio");
