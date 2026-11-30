@@ -38,6 +38,8 @@ export function PixReceiptCard({ receipt, environment, checkingError, onOpen, on
   const waiting = status === "preparing" || status === "pending";
   const paid = status === "paid";
   const statusLabel = receiptStatusLabels[status];
+  const headline = paid ? "Mais frutos" : waiting ? "O fluxo começa"
+    : status === "refunded" || status === "partially-refunded" ? "De volta à origem" : "Atenção ao fluxo";
   const Icon = waiting ? Clock3 : TriangleAlert;
 
   async function check() {
@@ -73,11 +75,12 @@ export function PixReceiptCard({ receipt, environment, checkingError, onOpen, on
           </span>
         )}
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold">{statusLabel}</p>
+          <p className="text-sm font-semibold">{headline}</p>
+          <p className="text-xs text-muted-foreground">{statusLabel}</p>
           <p className="mt-0.5 break-words text-lg font-semibold tabular-nums">
             <PanelAmount cents={receipt.amountInCents} />
           </p>
-          <p className="text-xs text-muted-foreground">{environment === "demo" ? "Demonstração" : "Sandbox"}</p>
+          {environment !== "live" && <p className="text-xs text-muted-foreground">{environment === "demo" ? "Demonstração" : "Sandbox"}</p>}
         </div>
         <Button type="button" variant="ghost" size="icon" aria-label="Fechar aviso de recebimento Pix" onClick={onDismiss}>
           <X />

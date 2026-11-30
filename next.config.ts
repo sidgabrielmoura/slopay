@@ -37,6 +37,10 @@ export default function nextConfig(phase: string): NextConfig {
           ],
         },
         {
+          source: "/firebase-messaging-sw.js",
+          headers: [{ key: "Cache-Control", value: "no-cache" }],
+        },
+        {
           source: "/capturar-documentos",
           headers: [
             { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=()" },

@@ -99,7 +99,7 @@ function AdminActivityFeed({ accountId, children }: { accountId: string; childre
         for (const item of toastArrivals(arrivals)) {
           const presentation = presentAdminNotice(item);
           toast(presentation.title, {
-            id: "admin-event:" + item.id, toasterId, description: item.company, duration: 7000,
+            id: "admin-event:" + item.id, toasterId, description: `${presentation.detail} · ${item.company}`, duration: 7000,
             action: { label: "Ver aviso", onClick: () => { origin.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setNotice(item); if (!item.read) read.mutate({ ids: [item.id] }); } },
           });
         }
@@ -150,7 +150,10 @@ function AdminActivityFeed({ accountId, children }: { accountId: string; childre
         if (target) { event.preventDefault(); target.focus(); }
       }}>
         {notice && <>
-          <DialogHeader><DialogTitle>{presentAdminNotice(notice).title}</DialogTitle><DialogDescription>{notice.company}</DialogDescription></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>{presentAdminNotice(notice).detail}</DialogTitle>
+            <DialogDescription>{notice.company}</DialogDescription>
+          </DialogHeader>
           {notice.amountInCents !== null && <p className="text-3xl font-semibold tabular-nums"><PanelAmount cents={notice.amountInCents} /></p>}
           <dl className="grid gap-4 text-sm">
             <div className="grid gap-1"><dt className="text-muted-foreground">Registrado em</dt><dd>{formatDateTime(notice.createdAt, "medium")}</dd></div>
@@ -180,7 +183,7 @@ export function AdminNotifications() {
       const presentation = presentAdminNotice(item);
       const Icon = item.referenceKey.startsWith("ACCOUNT:") ? Building2 : item.referenceKey.startsWith("WEBHOOK:") ? Webhook
         : item.referenceKey.startsWith("WITHDRAWAL:") ? ArrowUpRight : ArrowDownLeft;
-      return { id: item.id, title: presentation.title, message: item.company, createdAt: item.createdAt, read: item.read,
+      return { id: item.id, title: presentation.title, message: `${presentation.detail} · ${item.company}`, createdAt: item.createdAt, read: item.read,
         tone: presentation.tone, icon: <Icon className="size-4" />, getAction: () => (origin: HTMLElement | null) => activity.openNotice(item, origin) };
     })} />;
 }

@@ -42,7 +42,7 @@ export function MerchantPanel({
         <PanelTopbar user={user} actions={!restricted && (
           <>
             <PanelPrivacyToggle className="size-11 text-muted-foreground" />
-            {notifications && <DashboardNotifications />}
+            {notifications && <DashboardNotifications key={user.support?.id ?? user.id} pushAccountId={user.role === "MERCHANT" && !user.support ? user.id : undefined} />}
           </>
         )} sessionAction={user.support ? <SupportAccessControl session={user.support} /> : <LogoutButton compact />} />
       }

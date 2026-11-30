@@ -41,14 +41,14 @@ export function MerchantPanelNotices({ accountId }: { accountId: string }) {
 
   const notices: PanelNotice[] = accessUnavailable(pending.error) ? [] : pendingItems.map((item) => ({
     id: `withdrawal:${item.id}`,
-    message: `Saque ${item.id.slice(0, 8)} aguarda sua aprovação.`,
+    message: `Antes de seguir o curso · Saque ${item.id.slice(0, 8)} aguarda sua aprovação.`,
     href: withdrawalApprovalReviewHref(item.id),
   }));
   if ((!before || pending.isPlaceholderData) && !accessUnavailable(webhooks.error) && webhooks.data?.connected) {
     for (const webhook of webhooks.data.webhooks) {
       if (webhook.enabled && webhook.interruptedAt) notices.push({
         id: `webhook:${webhook.id}`,
-        message: `Fila interrompida no webhook ${webhook.name}.`,
+        message: `Fluxo em pausa · Fila interrompida no webhook ${webhook.name}.`,
         href: webhooksPath,
       });
     }

@@ -11,11 +11,13 @@ import { LoadingConfirmation, LoadingIndicator, OperationFailure } from "@/compo
 import { AuthActionButton, AuthHeading, AuthLoadingStatus } from "@/features/auth/components/auth-form-controls";
 import { LogoutButton } from "@/features/auth/components/live-auth-forms";
 import { SessionMonitor } from "@/features/auth/components/session-monitor";
+import { usePushDevice } from "@/features/push/use-push-device";
+import { PushDeviceControls } from "@/features/push/push-device-controls";
 import { ApiError } from "@/lib/api-client";
 import { authApiService } from "@/services/auth-api.service";
 import {
   formatOpeningDate, openingApplication, validateOpeningStep,
-  type OpeningApplication, type OpeningDraft, type SaveOpeningApplication,
+  type OpeningApplication, type OpeningDraft, type OpeningFieldIssue, type SaveOpeningApplication,
 } from "../account-opening-application";
 import { AccountOpeningLayout } from "./account-opening-layout";
 import { AccountOpeningDocuments } from "./account-opening-documents";
@@ -58,12 +60,13 @@ function DraftWizard({ snapshot, save, demo, onExit }: { snapshot: OpeningApplic
   const finalStep = documentsRequired ? 5 : 4;
   const [documents, setDocuments] = useState(snapshot.documents ?? []);
   const documentsReady = !documentsRequired || openingDocumentsComplete(documents);
-  const [step, setStep] = useState(snapshot.state === "CHANGES_REQUESTED"
-    ? (documentsRequired && !openingDocumentsComplete(snapshot.documents ?? []) ? 4 : 2)
-    : snapshot.nextStep);
+  const [step, setStep] = useState(() => {
+    const resumeStep = snapshot.state === "CHANGES_REQUESTED" ? (documentsReady ? 2 : 4) : snapshot.nextStep;
+    return resumeStep > 2 && snapshot.draft?.accountType === "PJ" && validateOpeningStep(2, snapshot.draft) ? 2 : resumeStep;
+  });
   const [uploading, setUploading] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
-  const [invalid, setInvalid] = useState<keyof OpeningDraft>();
+  const [fieldIssue, setFieldIssue] = useState<OpeningFieldIssue>();
   const [busy, setBusy] = useState<"save" | "submit" | "exit" | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const saving = useRef(false);
@@ -74,7 +77,7 @@ function DraftWizard({ snapshot, save, demo, onExit }: { snapshot: OpeningApplic
 
   function update<K extends keyof OpeningDraft>(field: K, value: OpeningDraft[K]) {
     setDraft((previous) => previous ? { ...previous, [field]: value } : previous);
-    if (invalid === field) setInvalid(undefined);
+    if (fieldIssue?.field === field) setFieldIssue(undefined);
     setSubmitError(null);
   }
 
@@ -93,7 +96,7 @@ function DraftWizard({ snapshot, save, demo, onExit }: { snapshot: OpeningApplic
         if (result.documents) setDocuments(result.documents);
         setVersion(result.version);
         setStep(result.nextStep);
-        setInvalid(undefined);
+        setFieldIssue(undefined);
         setConfirmed(false);
         if (intent !== "exit" && window.scrollY > 0) window.scrollTo({ top: 0, behavior: "instant" });
       }
@@ -126,7 +129,7 @@ function DraftWizard({ snapshot, save, demo, onExit }: { snapshot: OpeningApplic
   }
 
   function changeStep(nextStep: number) {
-    setInvalid(undefined);
+    setFieldIssue(undefined);
     setSubmitError(null);
     setConfirmed(false);
     setStep(nextStep);
@@ -138,8 +141,7 @@ function DraftWizard({ snapshot, save, demo, onExit }: { snapshot: OpeningApplic
     if (!draft || saving.current || uploading) return;
     const issue = validateOpeningStep(step, draft);
     if (issue) {
-      setInvalid(issue.field);
-      toast.error(issue.message);
+      setFieldIssue(issue);
       document.getElementById(issue.field)?.focus();
       return;
     }
@@ -159,6 +161,8 @@ function DraftWizard({ snapshot, save, demo, onExit }: { snapshot: OpeningApplic
 
   const progress = documentsRequired && step === 4
     ? { title: "Envie seu documento", description: "A equipe do Slopay vai conferir o documento com os dados do cadastro." }
+    : step === 2 && draft?.accountType === "PJ"
+      ? { title: "Dados da sua empresa", description: "Informe os dados da empresa e de quem responde pelo contato comercial." }
     : content[step === finalStep ? 3 : step - 1];
   if (!progress) return null;
   const correcting = snapshot.state === "CHANGES_REQUESTED";
@@ -183,8 +187,8 @@ function DraftWizard({ snapshot, save, demo, onExit }: { snapshot: OpeningApplic
           <form noValidate onSubmit={next} aria-busy={Boolean(busy)} className="grid gap-5">
             <fieldset className="grid min-w-0 gap-4" disabled={Boolean(busy)}>
               <legend className="sr-only">{progress.title}</legend>
-              {step === 2 && <AccountIdentityFields owner={snapshot.owner} draft={draft} invalid={invalid} update={update} />}
-              {step === 3 && <AccountAddressFields draft={draft} invalid={invalid} update={update} />}
+              {step === 2 && <AccountIdentityFields owner={snapshot.owner} draft={draft} issue={fieldIssue} update={update} />}
+              {step === 3 && <AccountAddressFields draft={draft} issue={fieldIssue} update={update} />}
               {documentsRequired && step === 4 && (
                 <AccountOpeningDocuments documents={documents} representative={draft.accountType === "PJ"}
                   correctionReason={snapshot.state === "CHANGES_REQUESTED" ? snapshot.reason : undefined} disabled={Boolean(busy)}
@@ -220,13 +224,14 @@ function DraftWizard({ snapshot, save, demo, onExit }: { snapshot: OpeningApplic
   );
 }
 
-function AccountOpeningTracking({ snapshot, onEdit, demo }: {
-  snapshot: OpeningApplication & { state: keyof typeof tracking }; onEdit: () => void; demo?: boolean;
+function AccountOpeningTracking({ snapshot, onEdit, demo, merchantId }: {
+  snapshot: OpeningApplication & { state: keyof typeof tracking }; onEdit: () => void; demo?: boolean; merchantId: string;
 }) {
   const state = snapshot.state;
   const approved = state === "APPROVED";
   const rejected = state === "REJECTED";
   const corrections = state === "CHANGES_REQUESTED";
+  const pushDevice = usePushDevice(demo ? undefined : merchantId);
   const contentRef = useRef<HTMLElement>(null);
   useEffect(() => {
     if (document.activeElement === document.body) contentRef.current?.focus({ preventScroll: true });
@@ -272,6 +277,7 @@ function AccountOpeningTracking({ snapshot, onEdit, demo }: {
           {snapshot.documents?.some((document) => document.replacementRequested) ? "Reenviar documento" : "Atualizar dados"}
         </Button>}
         {approved && <Button asChild className="h-11 w-full"><Link href="/inicio">Continuar <ArrowRight size={16} aria-hidden="true" /></Link></Button>}
+        {!demo && <PushDeviceControls device={pushDevice} />}
       </section>
     </AccountOpeningLayout>
   );
@@ -335,7 +341,7 @@ export function AccountOpeningScreen({ merchantId, initial, demo = false }: {
       ) : snapshot.state === "DRAFT" || (snapshot.state === "CHANGES_REQUESTED" && (editing ?? requiresDocumentCorrection(snapshot))) ? (
         <DraftWizard key={snapshot.state} snapshot={snapshot} save={save} demo={demo} onExit={() => setEditing(false)} />
       ) : (
-        <AccountOpeningTracking snapshot={{ ...snapshot, state: snapshot.state }} onEdit={() => setEditing(true)} demo={demo} />
+        <AccountOpeningTracking snapshot={{ ...snapshot, state: snapshot.state }} onEdit={() => setEditing(true)} demo={demo} merchantId={merchantId} />
       )}
     </>
   );

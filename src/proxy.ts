@@ -3,6 +3,7 @@ import { developmentFeaturesEnabled } from "@/config/development";
 import { isDevelopmentRoute } from "@/config/development-routes";
 import { sentryIngestOrigin } from "@/config/sentry";
 import { supportApiRequestHeader } from "@/lib/support-scope";
+import { firebaseWebPush } from "@/features/push/firebase-web-config";
 
 const legacyCookies = ["slopay_access_token", "slopay_refresh_token", "slopay_user"];
 
@@ -19,6 +20,10 @@ export function proxy(request: NextRequest) {
   else headers.delete(supportApiRequestHeader);
 
   const nonce = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64");
+  const publicCheckout = pathname === "/checkout" || pathname.startsWith("/checkout/");
+  const messagingOrigins = firebaseWebPush && !publicCheckout
+    ? ["https://firebaseinstallations.googleapis.com", "https://fcmregistrations.googleapis.com"]
+    : [];
   const policy = [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'`,
@@ -26,7 +31,8 @@ export function proxy(request: NextRequest) {
     "img-src 'self' data:",
     ...(pathname === "/capturar-documentos" ? ["media-src 'self' blob:"] : []),
     "font-src 'self'",
-    ["connect-src 'self'", pathname === "/checkout" || pathname.startsWith("/checkout/") ? undefined : sentryIngestOrigin].filter(Boolean).join(" "),
+    ["connect-src 'self'", publicCheckout ? undefined : sentryIngestOrigin, ...messagingOrigins].filter(Boolean).join(" "),
+    ...(firebaseWebPush && !publicCheckout ? ["worker-src 'self'"] : []),
     "object-src 'none'",
     "base-uri 'none'",
     "frame-ancestors 'none'",

@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { z } from "zod";
+import { companyProfileSchema } from "@/features/account/company-profile";
 import { passkeyOptionsSchema } from "@/features/auth/passkey-contract";
 import { integrationProofSchema, type IntegrationProof } from "@/features/integrations/integration-proof";
 import { requestPixGateway } from "@/lib/pix-gateway-client";
@@ -33,29 +34,9 @@ export const companyStatusLabels: Record<z.infer<typeof companyAccessStatus>, st
 export const companyPeriodLabels: Record<z.infer<typeof companyPeriod>, string> = {
   all: "Todo o período", "7d": "Últimos 7 dias", "30d": "Últimos 30 dias", "90d": "Últimos 90 dias",
 };
-export const companySegments = {
-  ECOMMERCE: "E-commerce", SAAS: "Software e SaaS", MARKETPLACE: "Marketplace",
-  SERVICOS: "Serviços", FINTECH: "Fintech", OUTRO: "Outro",
-} as const;
-export const companySizes = {
-  "1-10": "1 a 10 pessoas", "11-50": "11 a 50 pessoas", "51-200": "51 a 200 pessoas", "200+": "Mais de 200 pessoas",
-} as const;
+export { companySegments, companySizes } from "@/features/account/company-profile";
 
-const text = (max: number) => z.string().trim().min(1).max(max).regex(/^[^\p{Cc}\p{Cf}]+$/u);
 const date = z.iso.datetime({ offset: true });
-const companyProfileSchema = z.strictObject({
-  legalName: text(150), tradeName: text(150).nullable(),
-  segment: z.enum(["ECOMMERCE", "SAAS", "MARKETPLACE", "SERVICOS", "FINTECH", "OUTRO"]).nullable(),
-  companySize: z.enum(["1-10", "11-50", "51-200", "200+"]).nullable(),
-  website: text(250).pipe(z.url({ protocol: /^https?$/, hostname: z.regexes.domain }).refine((value) => {
-    try {
-      const url = new URL(value);
-      return !url.username && !url.password;
-    } catch { return false; }
-  })).nullable(),
-  contactName: text(150).nullable(), contactRole: text(100).nullable(),
-  contactEmail: z.email().max(254).nullable(), contactPhone: z.string().regex(/^\+55[1-9]\d{9,10}$/).nullable(),
-});
 
 export const companyListItemSchema = z.object({
   id: z.uuid(), legalName: z.string(), tradeName: z.string().nullable(), ownerName: z.string(),

@@ -18,7 +18,7 @@ import { ApiError } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/dates";
 import { formatCentsToBrl } from "@/lib/money";
 import { formatBrazilianInput, formatCNPJ } from "@/lib/validators";
-import { accountTypeLabels, companyTypes, formatOpeningDate, formatPostalCode } from "@/features/account-validation/account-opening-application";
+import { accountTypeLabels, companyTypes, formatOpeningDate, formatPostalCode, openingCompanySections } from "@/features/account-validation/account-opening-application";
 import {
   accountOpenings, openingHistoryLabels, openingParams, openingQueryFrom, openingsPath,
   type OpeningDetail, type OpeningReview, type OpeningStatus,
@@ -212,7 +212,7 @@ function ApplicationSubmission({ data, submittedAt }: {
       <CardHeader className="p-5 pb-3">
         <h2 className="text-lg font-semibold">Solicitação de abertura</h2>
       </CardHeader>
-      <CardContent className="px-5 pb-5">
+      <CardContent className="grid min-w-0 gap-5 px-5 pb-5">
         <dl className="grid gap-4 text-sm sm:grid-cols-2">
           <Data label="Tipo de conta">{accountTypeLabels[data.accountType]}</Data>
           <Data label="WhatsApp">{formatBrazilianInput("PHONE", data.whatsapp ?? "") || "—"}</Data>
@@ -229,6 +229,14 @@ function ApplicationSubmission({ data, submittedAt }: {
           <Data label="Cidade e CEP">{data.city} / {data.state} · {formatPostalCode(data.postalCode ?? "")}</Data>
           {submittedAt && <Data label="Último envio">{formatDateTime(submittedAt, "medium")}</Data>}
         </dl>
+        {data.accountType === "PJ" && openingCompanySections(data).map(({ title, rows }) => (
+          <section key={title} className="grid min-w-0 gap-3 border-t border-border pt-4">
+            <h3 className="text-balance text-sm font-semibold">{title}</h3>
+            <dl className="grid min-w-0 gap-4 text-sm sm:grid-cols-2">
+              {rows.map(({ label, value }) => <Data key={label} label={label}>{value}</Data>)}
+            </dl>
+          </section>
+        ))}
       </CardContent>
     </Card>
   );

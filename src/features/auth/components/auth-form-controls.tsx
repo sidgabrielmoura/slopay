@@ -14,6 +14,7 @@ type AuthFieldProps = ComponentProps<typeof BrazilianInput> & {
   id: string;
   label: string;
   error?: string | null;
+  inlineError?: boolean;
   endControl?: ReactNode;
 };
 
@@ -22,6 +23,7 @@ export function AuthField({
   name = id,
   label,
   error,
+  inlineError = false,
   endControl,
   className,
   "aria-describedby": describedBy,
@@ -49,7 +51,8 @@ export function AuthField({
         />
         {endControl}
       </div>
-      {error && <span id={errorId} className="sr-only">{error}</span>}
+      {error && <span id={errorId} role={inlineError ? "alert" : undefined}
+        className={inlineError ? "block text-pretty text-xs text-destructive" : "sr-only"}>{error}</span>}
     </div>
   );
 }

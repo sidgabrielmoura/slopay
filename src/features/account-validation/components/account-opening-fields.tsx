@@ -3,19 +3,27 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { CurrencyInput } from "@/components/ui/currency-input";
 import { GlideSelect, type GlideOption } from "@/components/ui/glide-select";
+import { companySegments, companySizes } from "@/features/account/company-profile";
 import { AuthField } from "@/features/auth/components/auth-form-controls";
 import { formatCentsToBrl } from "@/lib/money";
 import { formatBrazilianInput, formatCPF, formatCNPJ } from "@/lib/validators";
 import {
   accountTypeLabels, companyTypes, formatOpeningDate, formatPostalCode, maxDeclaredIncome,
-  stateOptions, type OpeningApplication, type OpeningDraft,
+  openingCompanySections, stateOptions, type OpeningApplication, type OpeningDraft, type OpeningFieldIssue,
 } from "../account-opening-application";
 
 type FieldProps = {
   draft: OpeningDraft;
-  invalid?: keyof OpeningDraft;
+  issue?: OpeningFieldIssue;
   update: <K extends keyof OpeningDraft>(field: K, value: OpeningDraft[K]) => void;
 };
+
+const segmentOptions = Object.entries(companySegments).map(([value, label]) => ({ value, label }));
+const sizeOptions = Object.entries(companySizes).map(([value, label]) => ({ value, label }));
+
+function fieldError(issue: OpeningFieldIssue | undefined, field: keyof OpeningDraft) {
+  return issue?.field === field ? issue.message : undefined;
+}
 
 export function AccountTypeChoices({ current, pending, onChoose }: {
   current?: OpeningDraft["accountType"];
@@ -46,20 +54,22 @@ export function AccountTypeChoices({ current, pending, onChoose }: {
   );
 }
 
-function OpeningSelect({ field, label, options, value, invalid, onChange }: {
-  field: string; label: string; options: GlideOption[]; value?: string; invalid?: boolean; onChange: (value: string) => void;
+function OpeningSelect({ field, label, options, value, error, onChange }: {
+  field: string; label: string; options: GlideOption[]; value?: string; error?: string; onChange: (value: string) => void;
 }) {
+  const errorId = error ? field + "-error" : undefined;
   return (
     <div className="min-w-0 space-y-1.5">
       <label htmlFor={field} className="block text-sm font-medium">{label}</label>
       <GlideSelect id={field} name={field} options={options} value={value ?? ""} size="lg"
-        menuWidth={224} required aria-invalid={invalid || undefined} className="w-full"
+        menuWidth={224} required aria-invalid={Boolean(error) || undefined} aria-describedby={errorId} className="w-full"
         onChange={onChange} />
+      {error && <p id={errorId} role="alert" className="text-pretty text-xs text-destructive">{error}</p>}
     </div>
   );
 }
 
-export function AccountIdentityFields({ owner, draft, invalid, update }: FieldProps & { owner: OpeningApplication["owner"] }) {
+export function AccountIdentityFields({ owner, draft, issue, update }: FieldProps & { owner: OpeningApplication["owner"] }) {
   return (
     <div className="grid gap-4">
       <dl className="grid min-w-0 gap-x-4 gap-y-2.5 rounded-xl border border-border bg-card p-3.5 text-sm sm:grid-cols-2 sm:p-4">
@@ -75,71 +85,137 @@ export function AccountIdentityFields({ owner, draft, invalid, update }: FieldPr
         </div>
       </dl>
       <AuthField id="whatsapp" label="WhatsApp com DDD" mask="PHONE" autoComplete="tel"
-        placeholder="(11) 99999-9999" aria-invalid={invalid === "whatsapp"} value={draft.whatsapp ?? ""} required
+        placeholder="(11) 99999-9999" error={fieldError(issue, "whatsapp")} inlineError value={draft.whatsapp ?? ""} required
         onChange={(event) => update("whatsapp", event.currentTarget.value)} />
       {draft.accountType === "PF" ? (
         <AuthField id="birthDate" label="Data de nascimento" type="date" autoComplete="bday" required
-          aria-invalid={invalid === "birthDate"} value={draft.birthDate ?? ""}
+          error={fieldError(issue, "birthDate")} inlineError value={draft.birthDate ?? ""}
           onChange={(event) => update("birthDate", event.currentTarget.value)} />
       ) : (
-        <>
+        <section className="grid min-w-0 gap-4 border-t border-border pt-4" aria-labelledby="opening-company-title">
+          <h2 id="opening-company-title" className="text-balance text-sm font-semibold">Dados da empresa</h2>
           <div className="grid gap-3 sm:grid-cols-[minmax(0,0.86fr)_minmax(0,1.14fr)]">
             <AuthField id="cnpj" label="CNPJ" mask="CNPJ" placeholder="00.000.000/0000-00"
-              aria-invalid={invalid === "cnpj"} value={draft.cnpj ?? ""} required
+              error={fieldError(issue, "cnpj")} inlineError value={draft.cnpj ?? ""} required
               onChange={(event) => update("cnpj", event.currentTarget.value)} />
             <OpeningSelect field="companyType" label="Tipo de empresa" options={[...companyTypes]} value={draft.companyType}
-              invalid={invalid === "companyType"} onChange={(value) => update("companyType", value as OpeningDraft["companyType"])} />
+              error={fieldError(issue, "companyType")} onChange={(value) => update("companyType", value as OpeningDraft["companyType"])} />
           </div>
           <AuthField id="legalName" label="Razão social" autoComplete="organization" maxLength={150}
-            aria-invalid={invalid === "legalName"} value={draft.legalName ?? ""} required
+            error={fieldError(issue, "legalName")} inlineError value={draft.legalName ?? ""} required
             onChange={(event) => update("legalName", event.currentTarget.value)} />
+          <div className="grid gap-1">
+            <AuthField id="tradeName" label="Nome fantasia" maxLength={150}
+              error={fieldError(issue, "tradeName")} inlineError value={draft.tradeName ?? ""}
+              required={draft.tradeName !== null} disabled={draft.tradeName === null}
+              onChange={(event) => update("tradeName", event.currentTarget.value)} />
+            <label htmlFor="opening-no-trade-name" className="flex min-h-11 w-fit cursor-pointer items-center gap-2.5 text-sm">
+              <Checkbox id="opening-no-trade-name" checked={draft.tradeName === null}
+                onChange={(event) => update("tradeName", event.currentTarget.checked ? null : "")} />
+              Não possui nome fantasia
+            </label>
+          </div>
+          <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+            <OpeningSelect field="segment" label="Segmento" options={segmentOptions} value={draft.segment}
+              error={fieldError(issue, "segment")} onChange={(value) => update("segment", value as OpeningDraft["segment"])} />
+            <OpeningSelect field="companySize" label="Porte" options={sizeOptions} value={draft.companySize}
+              error={fieldError(issue, "companySize")} onChange={(value) => update("companySize", value as OpeningDraft["companySize"])} />
+          </div>
+          <div className="grid gap-1">
+            <AuthField id="website" label="Site" type="url" autoComplete="url" placeholder="https://empresa.com.br" maxLength={250}
+              error={fieldError(issue, "website")} inlineError value={draft.website ?? ""}
+              required={draft.website !== null} disabled={draft.website === null}
+              onChange={(event) => update("website", event.currentTarget.value)} />
+            <label htmlFor="opening-no-website" className="flex min-h-11 w-fit cursor-pointer items-center gap-2.5 text-sm">
+              <Checkbox id="opening-no-website" checked={draft.website === null}
+                onChange={(event) => update("website", event.currentTarget.checked ? null : "")} />
+              Não possui site
+            </label>
+          </div>
           <AuthField id="representativeRole" label="Seu vínculo com a empresa" placeholder="Ex. sócio-administrador"
-            autoComplete="organization-title" maxLength={80} aria-invalid={invalid === "representativeRole"}
+            autoComplete="organization-title" maxLength={80} error={fieldError(issue, "representativeRole")} inlineError
             value={draft.representativeRole ?? ""} required
             onChange={(event) => update("representativeRole", event.currentTarget.value)} />
-        </>
+        </section>
       )}
+      {draft.accountType === "PJ" && <CommercialContactFields owner={owner} draft={draft} issue={issue} update={update} />}
     </div>
   );
 }
 
-export function AccountAddressFields({ draft, invalid, update }: FieldProps) {
+function CommercialContactFields({ owner, draft, issue, update }: FieldProps & { owner: OpeningApplication["owner"] }) {
+  function useOwnerDetails() {
+    update("contactName", owner.name);
+    update("contactRole", draft.representativeRole ?? "");
+    update("contactEmail", owner.email);
+    update("contactPhone", draft.whatsapp || owner.phone || "");
+  }
+
+  return (
+    <section className="grid min-w-0 gap-3 border-t border-border pt-4" aria-labelledby="opening-contact-title">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <h2 id="opening-contact-title" className="text-balance text-sm font-semibold">Contato comercial</h2>
+        <Button type="button" variant="ghost" size="sm" className="min-h-11 px-2 text-primary" onClick={useOwnerDetails}>
+          Usar dados do titular
+        </Button>
+      </div>
+      <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+        <AuthField id="contactName" label="Nome do contato" autoComplete="section-commercial name" maxLength={150}
+          error={fieldError(issue, "contactName")} inlineError value={draft.contactName ?? ""} required
+          onChange={(event) => update("contactName", event.currentTarget.value)} />
+        <AuthField id="contactRole" label="Cargo" autoComplete="section-commercial organization-title" maxLength={100}
+          error={fieldError(issue, "contactRole")} inlineError value={draft.contactRole ?? ""} required
+          onChange={(event) => update("contactRole", event.currentTarget.value)} />
+        <AuthField id="contactEmail" label="E-mail comercial" type="email" autoComplete="section-commercial email" maxLength={254}
+          error={fieldError(issue, "contactEmail")} inlineError value={draft.contactEmail ?? ""} required
+          onChange={(event) => update("contactEmail", event.currentTarget.value)} />
+        <AuthField id="contactPhone" label="Telefone comercial" mask="PHONE" autoComplete="section-commercial tel"
+          error={fieldError(issue, "contactPhone")} inlineError value={draft.contactPhone ?? ""} required
+          onChange={(event) => update("contactPhone", event.currentTarget.value)} />
+      </div>
+    </section>
+  );
+}
+
+export function AccountAddressFields({ draft, issue, update }: FieldProps) {
   const incomeLabel = draft.accountType === "PJ" ? "Faturamento mensal estimado" : "Renda mensal estimada";
+  const incomeError = fieldError(issue, "incomeInCents");
   return (
     <div className="grid gap-3.5">
       <div className="grid gap-3 sm:grid-cols-[minmax(0,0.75fr)_minmax(0,1.35fr)]">
         <AuthField id="postalCode" label="CEP" placeholder="00000-000" inputMode="numeric" autoComplete="postal-code"
-          value={formatPostalCode(draft.postalCode ?? "")} required aria-invalid={invalid === "postalCode"}
+          value={formatPostalCode(draft.postalCode ?? "")} required error={fieldError(issue, "postalCode")} inlineError
           onChange={(event) => update("postalCode", formatPostalCode(event.currentTarget.value))} />
         <AuthField id="address" label="Rua ou avenida" autoComplete="address-line1" maxLength={120}
-          value={draft.address ?? ""} required aria-invalid={invalid === "address"}
+          value={draft.address ?? ""} required error={fieldError(issue, "address")} inlineError
           onChange={(event) => update("address", event.currentTarget.value)} />
       </div>
       <div className="grid grid-cols-[minmax(0,0.75fr)_minmax(0,1.35fr)] gap-3">
         <AuthField id="addressNumber" label="Número" maxLength={18} value={draft.addressNumber ?? ""}
-          required aria-invalid={invalid === "addressNumber"}
+          required error={fieldError(issue, "addressNumber")} inlineError
           onChange={(event) => update("addressNumber", event.currentTarget.value)} />
         <AuthField id="complement" label="Complemento (opcional)" autoComplete="address-line2" maxLength={80}
           value={draft.complement ?? ""} onChange={(event) => update("complement", event.currentTarget.value)} />
       </div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_6rem]">
         <AuthField id="province" label="Bairro" autoComplete="address-level3" maxLength={80} value={draft.province ?? ""}
-          aria-invalid={invalid === "province"} required onChange={(event) => update("province", event.currentTarget.value)} />
+          error={fieldError(issue, "province")} inlineError required onChange={(event) => update("province", event.currentTarget.value)} />
         <AuthField id="city" label="Cidade" autoComplete="address-level2" maxLength={80} value={draft.city ?? ""}
-          aria-invalid={invalid === "city"} required onChange={(event) => update("city", event.currentTarget.value)} />
-        <OpeningSelect field="state" label="UF" options={stateOptions} value={draft.state} invalid={invalid === "state"}
+          error={fieldError(issue, "city")} inlineError required onChange={(event) => update("city", event.currentTarget.value)} />
+        <OpeningSelect field="state" label="UF" options={stateOptions} value={draft.state} error={fieldError(issue, "state")}
           onChange={(value) => update("state", value as OpeningDraft["state"])} />
       </div>
       <AuthField id="activity" label={draft.accountType === "PJ" ? "Atividade principal" : "Profissão ou atividade"}
-        maxLength={100} value={draft.activity ?? ""} aria-invalid={invalid === "activity"} required
+        maxLength={100} value={draft.activity ?? ""} error={fieldError(issue, "activity")} inlineError required
         onChange={(event) => update("activity", event.currentTarget.value)} />
       <div className="min-w-0 space-y-1.5">
         <label htmlFor="incomeInCents" className="block text-sm font-medium">{incomeLabel}</label>
         <CurrencyInput id="incomeInCents" valueInCents={draft.incomeInCents} maxInCents={maxDeclaredIncome} required
-          aria-invalid={invalid === "incomeInCents"}
+          aria-invalid={Boolean(incomeError) || undefined} aria-describedby={incomeError ? "opening-income-error" : undefined}
           className="text-base aria-invalid:border-destructive aria-invalid:focus-visible:ring-destructive"
           onValueChange={(cents) => update("incomeInCents", cents)}
           onBlur={() => { if (draft.incomeInCents === undefined) update("incomeInCents", 0); }} />
+        {incomeError && <p role="alert" id="opening-income-error" className="text-pretty text-xs text-destructive">{incomeError}</p>}
       </div>
     </div>
   );
@@ -151,8 +227,8 @@ function ReviewSection({ title, rows, onEdit }: {
   return (
     <section className="grid gap-2.5 border-b border-border pb-3">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-sm font-semibold">{title}</h2>
-        <Button type="button" variant="ghost" size="sm" className="h-9 text-primary" onClick={onEdit}
+        <h2 className="text-balance text-sm font-semibold">{title}</h2>
+        <Button type="button" variant="ghost" size="sm" className="min-h-11 text-primary" onClick={onEdit}
           aria-label={`Editar ${title.toLowerCase()}`}>Editar</Button>
       </div>
       <dl className="grid gap-2.5 text-sm sm:grid-cols-2">
@@ -180,7 +256,6 @@ export function AccountReview({ owner, draft, confirmed, onConfirm, onEdit }: {
         { label: "E-mail", value: owner.email },
         { label: "WhatsApp", value: formatBrazilianInput("PHONE", draft.whatsapp ?? "") ?? "" },
         ...(draft.accountType === "PJ" ? [
-          { label: "Razão social", value: draft.legalName ?? "" },
           { label: "CNPJ", value: formatCNPJ(draft.cnpj ?? "") },
           { label: "Tipo de empresa", value: companyTypes.find(({ value }) => value === draft.companyType)?.label ?? "" },
           { label: "Vínculo com a empresa", value: draft.representativeRole ?? "" },
@@ -188,6 +263,9 @@ export function AccountReview({ owner, draft, confirmed, onConfirm, onEdit }: {
           { label: "Nascimento", value: draft.birthDate ? formatOpeningDate(draft.birthDate) : "" },
         ]),
       ]} />
+      {draft.accountType === "PJ" && openingCompanySections(draft).map(({ title, rows }) => (
+        <ReviewSection key={title} title={title} rows={rows} onEdit={() => onEdit(2)} />
+      ))}
       <ReviewSection title="Endereço e atividade" onEdit={() => onEdit(3)} rows={[
         { label: "Endereço", value: [draft.address, draft.addressNumber, draft.complement, draft.province].filter(Boolean).join(", ") },
         { label: "Cidade e CEP", value: `${draft.city} / ${draft.state} · ${formatPostalCode(draft.postalCode ?? "")}` },

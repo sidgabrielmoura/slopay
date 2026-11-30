@@ -119,12 +119,16 @@ export function PixWithdrawalCard({ withdrawal, animate, onEnd, onOpen, onDismis
   onOpen: () => void;
   onDismiss: () => void;
 }) {
+  const headline = withdrawal.state === "DONE" ? "Na outra margem"
+    : withdrawal.state === "FAILED" || withdrawal.state === "CANCELLED" ? "Fluxo interrompido"
+    : withdrawal.state === "BLOCKED" || withdrawal.state === "REVIEW" ? "Atenção ao fluxo" : "Fluxo em andamento";
   return (
     <aside aria-label="Acompanhamento de saque Pix" className="pointer-events-auto shrink-0 rounded-xl border border-border bg-card p-4 text-foreground shadow-xl">
       <div className="flex items-start gap-3">
         <StatusIcon state={withdrawal.state} animate={animate} onEnd={onEnd} />
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold">{withdrawalStatusLabel(withdrawal)}</p>
+          <p className="text-sm font-semibold">{headline}</p>
+          <p className="text-xs text-muted-foreground">{withdrawalStatusLabel(withdrawal)}</p>
           <p className="mt-0.5 break-words text-lg font-semibold tabular-nums"><PanelAmount cents={withdrawal.amountInCents} /></p>
           {withdrawal.environment === "sandbox" && (
             <p className="text-xs text-muted-foreground">{withdrawal.simulated ? "Saque simulado · Sandbox" : "Sandbox"}</p>

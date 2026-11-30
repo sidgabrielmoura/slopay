@@ -1,6 +1,8 @@
 import { z } from "zod";
+import { companyProfileSchema, companySegmentSchema, companySegments, companySizeSchema, companySizes } from "@/features/account/company-profile";
+import { normalizeProfilePhone } from "@/features/account/profile";
 import { requestPixGateway } from "@/lib/pix-gateway-client";
-import { isValidCNPJ } from "@/lib/validators";
+import { formatBrazilianInput, isValidCNPJ } from "@/lib/validators";
 import { openingDocumentSchema } from "./opening-documents";
 
 export const accountOpeningSteps = ["Tipo de conta", "Identificação", "Endereço", "Revisão"] as const;
@@ -15,6 +17,7 @@ const states = ["AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT"
   "PA", "PB", "PR", "PE", "PI", "RJ", "RN", "RS", "RO", "RR", "SC", "SP", "SE", "TO"] as const;
 export const stateOptions = states.map((state) => ({ value: state, label: state }));
 export const maxDeclaredIncome = 2_000_000_000;
+const draftText = (max: number) => z.string().max(max).regex(/^[^\p{Cc}\p{Cf}]*$/u);
 
 export const openingDraftSchema = z.strictObject({
   accountType: z.enum(["PF", "PJ"]),
@@ -24,6 +27,14 @@ export const openingDraftSchema = z.strictObject({
   legalName: z.string().max(150).optional(),
   companyType: z.enum(["MEI", "LIMITED", "INDIVIDUAL", "ASSOCIATION"]).optional(),
   representativeRole: z.string().max(80).optional(),
+  tradeName: draftText(150).nullable().optional(),
+  segment: companySegmentSchema.optional(),
+  companySize: companySizeSchema.optional(),
+  website: draftText(250).nullable().optional(),
+  contactName: draftText(150).optional(),
+  contactRole: draftText(100).optional(),
+  contactEmail: draftText(254).optional(),
+  contactPhone: draftText(24).optional(),
   postalCode: z.string().regex(/^\d{0,5}(?:-?\d{0,3})$/).optional(),
   address: z.string().max(120).optional(),
   addressNumber: z.string().max(18).optional(),
@@ -86,9 +97,41 @@ export function isOpeningWhatsApp(value: string) {
   return /^(?:55)?[1-9]\d9\d{8}$/.test(digits) && (!value.startsWith("+") || digits.length === 13);
 }
 
+const companyFieldMessages = {
+  legalName: "Informe a razão social.",
+  tradeName: "Informe o nome fantasia ou indique que a empresa não possui.",
+  segment: "Selecione o segmento da empresa.",
+  companySize: "Selecione o porte da empresa.",
+  website: "Informe um site válido com http ou https, ou indique que a empresa não possui.",
+  contactName: "Informe o nome do contato comercial.",
+  contactRole: "Informe o cargo do contato comercial.",
+  contactEmail: "Informe um e-mail comercial válido.",
+  contactPhone: "Informe um telefone comercial válido com DDD.",
+} satisfies Record<keyof z.infer<typeof companyProfileSchema>, string>;
+
+export function openingCompanySections(draft: OpeningDraft) {
+  return [
+    { title: "Dados da empresa", rows: [
+      { label: "Razão social", value: draft.legalName || "—" },
+      { label: "Nome fantasia", value: draft.tradeName === null ? "Não possui" : draft.tradeName || "—" },
+      { label: "Segmento", value: draft.segment ? companySegments[draft.segment] : "—" },
+      { label: "Porte", value: draft.companySize ? companySizes[draft.companySize] : "—" },
+      { label: "Site", value: draft.website === null ? "Não possui" : draft.website || "—" },
+    ] },
+    { title: "Contato comercial", rows: [
+      { label: "Nome do contato", value: draft.contactName || "—" },
+      { label: "Cargo", value: draft.contactRole || "—" },
+      { label: "E-mail comercial", value: draft.contactEmail?.trim() || "—" },
+      { label: "Telefone comercial", value: formatBrazilianInput("PHONE", draft.contactPhone ?? "") || "—" },
+    ] },
+  ];
+}
+
+export type OpeningFieldIssue = { field: keyof OpeningDraft; message: string };
+
 export function validateOpeningStep(
   step: number, draft: OpeningDraft,
-): { field: keyof OpeningDraft; message: string } | null {
+): OpeningFieldIssue | null {
   if (step === 2) {
     if (!isOpeningWhatsApp(draft.whatsapp ?? "")) return { field: "whatsapp", message: "Informe um WhatsApp válido com DDD." };
     if (draft.accountType === "PF") {
@@ -101,6 +144,15 @@ export function validateOpeningStep(
       if (!draft.legalName?.trim()) return { field: "legalName", message: "Informe a razão social." };
       if (!draft.companyType) return { field: "companyType", message: "Selecione o tipo de empresa." };
       if (!draft.representativeRole?.trim()) return { field: "representativeRole", message: "Informe seu vínculo com a empresa." };
+      const profile = companyProfileSchema.safeParse({
+        legalName: draft.legalName, tradeName: draft.tradeName, segment: draft.segment, companySize: draft.companySize,
+        website: draft.website, contactName: draft.contactName, contactRole: draft.contactRole, contactEmail: draft.contactEmail?.trim(),
+        contactPhone: normalizeProfilePhone(draft.contactPhone ?? "") ?? undefined,
+      });
+      if (!profile.success) {
+        const field = profile.error.issues[0].path[0] as keyof typeof companyFieldMessages;
+        return { field, message: companyFieldMessages[field] };
+      }
     }
   }
   if (step === 3) {

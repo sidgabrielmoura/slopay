@@ -28,42 +28,42 @@ export type AdminNotice = z.infer<typeof adminNoticeSchema>;
 export type AdminActivity = z.infer<typeof adminActivitySchema>;
 type Tone = "info" | "warning" | "success";
 
-export const adminNoticePresentation: Record<AdminNotice["type"], { title: string; tone: Tone; pending?: boolean }> = {
-  ACCOUNT_READY: { title: "Cadastro pronto para análise", tone: "info", pending: true },
-  ACCOUNT_UPDATED: { title: "Situação do cadastro atualizada", tone: "info" },
-  ACCOUNT_LINKED: { title: "Empresa vinculada ao Sandbox", tone: "success" },
-  CHARGE_CREATED: { title: "Cobrança Pix registrada", tone: "info" },
-  CHARGE_REVIEW: { title: "Recebimento precisa de revisão", tone: "warning", pending: true },
-  CHARGE_REVIEW_CLEARED: { title: "Revisão do recebimento atualizada", tone: "info" },
-  CHARGE_FAILED: { title: "Cobrança Pix falhou", tone: "warning" },
-  CHARGE_CANCELLED: { title: "Cobrança Pix cancelada", tone: "info" },
-  PIX_RECEIVED: { title: "Pix recebido", tone: "success" },
-  PIX_REFUNDED: { title: "Estorno Pix registrado", tone: "info" },
-  WITHDRAWAL_CREATED: { title: "Saque Pix registrado", tone: "info" },
-  APPROVAL_REQUIRED: { title: "Saque aguarda aprovação do titular", tone: "warning", pending: true },
-  PIX_SENT: { title: "Saque Pix concluído", tone: "success" },
-  WITHDRAWAL_REVIEW: { title: "Saque precisa de revisão", tone: "warning", pending: true },
-  WITHDRAWAL_PROCESSING: { title: "Saque em processamento", tone: "info" },
-  WITHDRAWAL_FAILED: { title: "Saque Pix falhou", tone: "warning" },
-  WITHDRAWAL_CANCELLED: { title: "Saque Pix cancelado", tone: "info" },
-  WEBHOOK_INTERRUPTED: { title: "Fila de webhook interrompida", tone: "warning", pending: true },
-  WEBHOOK_QUEUE_CLEARED: { title: "Fila de webhook atualizada", tone: "info" },
+type NoticeCopy = { title: string; detail: string; tone: Tone; pending?: boolean };
+
+const adminNoticePresentation: Record<AdminNotice["type"], NoticeCopy> = {
+  ACCOUNT_READY: { title: "Novas raízes", detail: "Cadastro pronto para análise", tone: "info", pending: true },
+  ACCOUNT_UPDATED: { title: "Raízes em formação", detail: "Situação do cadastro atualizada", tone: "info" },
+  ACCOUNT_LINKED: { title: "Raízes conectadas", detail: "Empresa vinculada ao Sandbox", tone: "success" },
+  CHARGE_CREATED: { title: "O fluxo começa", detail: "Cobrança Pix registrada", tone: "info" },
+  CHARGE_REVIEW: { title: "Atenção à correnteza", detail: "Recebimento precisa de revisão", tone: "warning", pending: true },
+  CHARGE_REVIEW_CLEARED: { title: "Fluxo atualizado", detail: "Revisão do recebimento atualizada", tone: "info" },
+  CHARGE_FAILED: { title: "Fluxo interrompido", detail: "Cobrança Pix falhou", tone: "warning" },
+  CHARGE_CANCELLED: { title: "Fluxo encerrado", detail: "Cobrança Pix cancelada", tone: "info" },
+  PIX_RECEIVED: { title: "Mais frutos", detail: "Pix recebido", tone: "success" },
+  PIX_REFUNDED: { title: "De volta à origem", detail: "Estorno Pix registrado", tone: "info" },
+  WITHDRAWAL_CREATED: { title: "O fluxo começa", detail: "Saque Pix registrado", tone: "info" },
+  APPROVAL_REQUIRED: { title: "Antes de seguir o curso", detail: "Saque aguarda aprovação do titular", tone: "warning", pending: true },
+  PIX_SENT: { title: "Na outra margem", detail: "Saque Pix concluído", tone: "success" },
+  WITHDRAWAL_REVIEW: { title: "Atenção à correnteza", detail: "Saque precisa de revisão", tone: "warning", pending: true },
+  WITHDRAWAL_PROCESSING: { title: "Fluxo em andamento", detail: "Saque em processamento", tone: "info" },
+  WITHDRAWAL_FAILED: { title: "Fluxo interrompido", detail: "Saque Pix falhou", tone: "warning" },
+  WITHDRAWAL_CANCELLED: { title: "Fluxo encerrado", detail: "Saque Pix cancelado", tone: "info" },
+  WEBHOOK_INTERRUPTED: { title: "Fluxo em pausa", detail: "Fila de webhook interrompida", tone: "warning", pending: true },
+  WEBHOOK_QUEUE_CLEARED: { title: "Fluxo atualizado", detail: "Fila de webhook atualizada", tone: "info" },
 };
 
-const openingNoticeTitles: Record<string, string> = {
-  UNDER_REVIEW: "Cadastro em análise",
-  CHANGES_REQUESTED: "Ajustes cadastrais solicitados",
-  RESUBMITTED: "Cadastro reenviado para análise",
-  APPROVED: "Cadastro aprovado",
-  REJECTED: "Recusa de cadastro registrada",
+const openingNotices: Record<string, NoticeCopy> = {
+  UNDER_REVIEW: { title: "Raízes em formação", detail: "Cadastro em análise", tone: "info" },
+  CHANGES_REQUESTED: { title: "Cuidar das raízes", detail: "Ajustes cadastrais solicitados", tone: "warning" },
+  RESUBMITTED: { title: "De volta ao caminho", detail: "Cadastro reenviado para análise", tone: "info" },
+  APPROVED: { title: "Raízes firmes", detail: "Cadastro aprovado", tone: "success" },
+  REJECTED: { title: "Caminho interrompido", detail: "Recusa de cadastro registrada", tone: "warning" },
 };
 
 export function presentAdminNotice(notice: AdminNotice) {
-  const presentation = adminNoticePresentation[notice.type];
-  const openingTitle = notice.type === "ACCOUNT_UPDATED" && Object.hasOwn(openingNoticeTitles, notice.sourceState)
-    ? openingNoticeTitles[notice.sourceState]
-    : undefined;
-  return openingTitle ? { ...presentation, title: openingTitle, tone: notice.sourceState === "APPROVED" ? "success" : presentation.tone } : presentation;
+  return notice.type === "ACCOUNT_UPDATED" && Object.hasOwn(openingNotices, notice.sourceState)
+    ? openingNotices[notice.sourceState]
+    : adminNoticePresentation[notice.type];
 }
 
 export function showAdminNoticeToast(notice: AdminNotice, preferences: AdminPreferences) {

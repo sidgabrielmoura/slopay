@@ -20,9 +20,10 @@ export type NotificationCenterItem = {
 };
 const toneClass = { info: "bg-info-surface text-info", success: "bg-success-surface text-success", warning: "bg-warning-surface text-warning" };
 
-export function NotificationCenter({ items, unread, marking = false, onMarkAll, loading = false, error, onRetry, pagination, status }: {
+export function NotificationCenter({ items, unread, marking = false, onMarkAll, loading = false, error, onRetry, pagination, status, settings }: {
   items: NotificationCenterItem[]; unread: number; marking?: boolean; onMarkAll?: () => void;
   loading?: boolean; error?: string | null; onRetry?: () => void; status?: string;
+  settings?: ReactNode;
   pagination?: { page: number; pageSize: number; total: number; busy?: boolean; onPageChange: (page: number) => void };
 }) {
   const [open, setOpen] = useState(false);
@@ -65,7 +66,7 @@ export function NotificationCenter({ items, unread, marking = false, onMarkAll, 
               {item.icon && <span aria-hidden="true" className={cn("grid size-9 shrink-0 place-items-center rounded-lg", toneClass[item.tone ?? "info"])}>{item.icon}</span>}
               <span className="min-w-0 flex-1">
                 <span className="block text-pretty text-sm font-medium">{!item.read && <span className="sr-only">Não lida. </span>}{item.title}</span>
-                {item.message && <span className="mt-0.5 block truncate text-xs text-muted-foreground">{item.message}</span>}
+                {item.message && <span className="mt-0.5 block text-pretty break-words text-xs text-muted-foreground">{item.message}</span>}
                 <span className="mt-0.5 block text-xs text-muted-foreground">{item.prefix}<time dateTime={item.createdAt}>{formatDateTime(item.createdAt, "short")}</time></span>
               </span>
               {item.amountInCents !== undefined && <span className="shrink-0 text-right text-sm font-medium tabular-nums"><PanelAmount cents={item.amountInCents} /></span>}
@@ -89,6 +90,7 @@ export function NotificationCenter({ items, unread, marking = false, onMarkAll, 
         </ul>
       )}
       {pagination && <TablePagination {...pagination} busy={pagination.busy || loading} label="Paginação das notificações" />}
+      {settings}
     </PopoverContent>
   </Popover>;
 }

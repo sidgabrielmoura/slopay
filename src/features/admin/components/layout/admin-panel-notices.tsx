@@ -17,7 +17,7 @@ const noticeLabels = { AWAITING_APPROVAL: "Saque aguarda o titular", INTERRUPTED
 function queueNotice(total: number): PanelNotice {
   return {
     id: "queue",
-    message: total === 1 ? "Há 1 pendência em aberto." : `Há ${count.format(total)} pendências em aberto.`,
+    message: total === 1 ? "Atenção ao fluxo · 1 pendência em aberto" : `Atenção ao fluxo · ${count.format(total)} pendências em aberto`,
     href: "/admin/pendencias",
   };
 }
@@ -29,7 +29,7 @@ function pendingNotice(item: PendingItem): PanelNotice {
   };
   return {
     id: item.id,
-    message: `${labels[item.state]} · ${item.company}`,
+    message: `${item.state === "INTERRUPTED" ? "Fluxo em pausa" : "Atenção ao fluxo"} · ${labels[item.state]} · ${item.company}`,
     href: `/admin/pendencias?item=${encodeURIComponent(item.id)}`,
   };
 }
