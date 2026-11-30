@@ -129,6 +129,7 @@ export function LiveOverviewScreen({ data, merchantId, owner = true, canReceive 
           environment={data?.environment ?? "live"}
           accountId={merchantId}
           available={data?.pixReceiveAvailable === true}
+          externalIdAvailable={data?.pixExternalIdAvailable === true}
           canShareCheckout={owner}
           onReceiptChange={() => {
             if (data?.pixWithdrawAvailable) void balance.refetch();

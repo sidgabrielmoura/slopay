@@ -6,6 +6,7 @@ export const asaasPixMinimumMessage = "O valor mínimo para receber Pix no prove
 
 export const pixAmountSchema = z.int().min(1).max(MAX_PIX_AMOUNT_IN_CENTS);
 export const pixPaymentIdSchema = z.uuidv4();
+export const pixExternalIdSchema = z.string().regex(/^[\x21-\x7e]{1,128}$/);
 export const pixSimulationSchema = z.object({ accepted: z.literal(true) });
 export const pixReceiptDatesSchema = z.object({
   paidDate: z.iso.date().nullable(),
@@ -16,6 +17,7 @@ export const pixPaymentSchema = z.object({
   id: pixPaymentIdSchema,
   environment: z.enum(["sandbox", "live"]),
   amountInCents: pixAmountSchema,
+  external_id: pixExternalIdSchema.nullish(),
   currency: z.literal("BRL"),
   state: z.enum(["QUEUED", "SUBMITTING", "RECONCILING", "OPEN", "RECEIVED", "REVIEW"]),
   status: z.enum(["PENDING", "PROCESSING", "PAID", "FAILED", "CANCELLED"]),
@@ -30,6 +32,7 @@ export const pixQrCodeSchema = z.object({
   payload: z.string().regex(/^000201[ -~]{20,506}$/),
   expirationDate: z.string().regex(/^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})?)?$/),
 });
+export const pixCreatedPaymentSchema = pixPaymentSchema.extend({ qrCode: pixQrCodeSchema.nullish() });
 
 export type PixReceiptStatus = "preparing" | "pending" | "paid" | "review" | "expired" | "cancelled" | "failed" | "unavailable"
   | "refund-pending" | "refunded" | "partially-refunded";
@@ -39,6 +42,8 @@ export type PixReceipt = {
   amountInCents: number;
   status: PixReceiptStatus;
   qrCodeAvailable: boolean;
+  externalId?: string | null;
+  qrCode?: PixReceiptCode | null;
 };
 
 export type PixReceiptCode = z.infer<typeof pixQrCodeSchema>;
@@ -50,7 +55,7 @@ export const pixPayerSchema = z.strictObject({
 export type PixPayer = z.infer<typeof pixPayerSchema>;
 
 export type PixReceiveGateway = {
-  create: (amountInCents: number, key: string, payer?: PixPayer) => Promise<PixReceipt>;
+  create: (amountInCents: number, key: string, payer?: PixPayer, externalId?: string) => Promise<PixReceipt>;
   get: (id: string, signal?: AbortSignal) => Promise<PixReceipt>;
   qrCode?: (id: string, signal?: AbortSignal) => Promise<PixReceiptCode>;
   simulate?: (id: string) => Promise<PixReceipt>;

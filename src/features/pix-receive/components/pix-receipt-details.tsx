@@ -126,6 +126,9 @@ export function PixReceiptDetails({
         <p role="status" className="mt-2 text-sm font-medium">
           {waiting && simulationRequested ? "Simulação solicitada. Aguardando confirmação." : receiptStatusLabels[receipt.status]}
         </p>
+        {receipt.externalId && (
+          <p className="mt-1 wrap-anywhere text-sm text-muted-foreground">Referência externa {receipt.externalId}</p>
+        )}
       </div>
 
       {waiting && (

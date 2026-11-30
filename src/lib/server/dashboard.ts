@@ -30,6 +30,7 @@ const detailSchema = z.object({
 export const overviewSchema = z.object({
   environment: environmentSchema,
   pixReceiveAvailable: z.boolean().default(false),
+  pixExternalIdAvailable: z.boolean().default(false),
   pixWithdrawAvailable: z.boolean().default(false),
   availableBalanceInCents: z.int().optional(),
   settledBalanceInCents: z.int().optional(),

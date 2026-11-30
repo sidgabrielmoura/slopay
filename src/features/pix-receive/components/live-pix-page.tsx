@@ -24,6 +24,7 @@ export async function LivePixPage({ view }: { view: PixPageView }) {
         <LivePixOperations key={user.id + ":" + view} merchantId={user.id} view={view}
           environment={overview?.environment ?? "live"}
           canShareCheckout={user.role === "MERCHANT"}
+          externalIdAvailable={overview?.pixExternalIdAvailable === true}
           receiveAvailable={!!overview?.pixReceiveAvailable} withdrawAvailable={!!overview?.pixWithdrawAvailable}
           unavailable={!overview} />
       )}

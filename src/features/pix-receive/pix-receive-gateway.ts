@@ -1,47 +1,50 @@
 import type { z, ZodType } from "zod";
 import { ApiError } from "@/lib/api-client";
 import { requestPixGateway } from "@/lib/pix-gateway-client";
-import { pixPaymentSchema, pixQrCodeSchema, pixSimulationSchema, type PixReceiveGateway, type PixReceipt } from "./pix-receipt";
+import { pixCreatedPaymentSchema, pixPaymentSchema, pixQrCodeSchema, pixSimulationSchema, type PixReceiveGateway, type PixReceipt } from "./pix-receipt";
 
 const endpoint = "/api/payments/pix";
 const unavailable = "O serviço de recebimento Pix está temporariamente indisponível.";
 
-function request<T>(path: string, schema: ZodType<T>, options?: RequestInit) {
+function request<T>(path: string, schema: ZodType<T>, options?: RequestInit & { timeoutMs?: number }) {
   return requestPixGateway(path, schema, unavailable, options);
 }
 
 function toReceipt(payment: z.infer<typeof pixPaymentSchema>): PixReceipt {
-  const { id, amountInCents, state, status, qrCodeAvailable, refund } = payment;
+  const { id, amountInCents, external_id: externalId, state, status, qrCodeAvailable, refund } = payment;
+  const details = { id, amountInCents, externalId };
   if (state === "RECEIVED" && status === "PAID") {
     const refunded = refund?.completedInCents ?? 0;
     const receiptStatus = refunded >= amountInCents ? "refunded"
       : refund?.pending ? "refund-pending" : refunded > 0 ? "partially-refunded" : "paid";
-    return { id, amountInCents, status: receiptStatus, qrCodeAvailable: false };
+    return { ...details, status: receiptStatus, qrCodeAvailable: false };
   }
   if (status === "CANCELLED") {
-    return { id, amountInCents, status: "cancelled", qrCodeAvailable: false };
+    return { ...details, status: "cancelled", qrCodeAvailable: false };
   }
   if (status === "FAILED") {
-    return { id, amountInCents, status: "failed", qrCodeAvailable: false };
+    return { ...details, status: "failed", qrCodeAvailable: false };
   }
-  if (state === "REVIEW") return { id, amountInCents, status: "review", qrCodeAvailable: false };
+  if (state === "REVIEW") return { ...details, status: "review", qrCodeAvailable: false };
   return {
-    id,
-    amountInCents,
+    ...details,
     status: state === "OPEN" ? "pending" : "preparing",
     qrCodeAvailable: state === "OPEN" && qrCodeAvailable,
   };
 }
 
 export const asaasPixReceive: PixReceiveGateway = {
-  async create(amountInCents, key, payer) {
-    const payment = await request(endpoint, pixPaymentSchema, {
+  async create(amountInCents, key, payer, externalId) {
+    const payment = await request(endpoint, pixCreatedPaymentSchema, {
       method: "POST",
       headers: { "Content-Type": "application/json", "Idempotency-Key": key },
-      body: JSON.stringify({ amountInCents, payer }),
+      body: JSON.stringify({ amountInCents, payer, external_id: externalId }),
+      timeoutMs: 30_000,
     });
-    if (payment.amountInCents !== amountInCents) throw new ApiError(unavailable, 503);
-    return toReceipt(payment);
+    if (payment.amountInCents !== amountInCents || (payment.external_id ?? undefined) !== externalId)
+      throw new ApiError(unavailable, 503);
+    const receipt = toReceipt(payment);
+    return { ...receipt, qrCode: receipt.qrCodeAvailable ? payment.qrCode : undefined };
   },
   async get(id, signal) {
     const payment = await request(endpoint + "/" + encodeURIComponent(id), pixPaymentSchema, { signal });

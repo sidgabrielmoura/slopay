@@ -15,13 +15,13 @@ import { ApiError } from "@/lib/api-client";
 import { formatCentsToBrl } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { usePreferences } from "@/providers/preferences-provider";
-import { asaasPixMinimumMessage, MAX_PIX_AMOUNT_IN_CENTS, MIN_ASAAS_PIX_AMOUNT_IN_CENTS, pixAmountSchema, pixPayerSchema, pixPaymentIdSchema, type PixReceipt, type PixReceiveGateway } from "../pix-receipt";
+import { asaasPixMinimumMessage, MAX_PIX_AMOUNT_IN_CENTS, MIN_ASAAS_PIX_AMOUNT_IN_CENTS, pixAmountSchema, pixExternalIdSchema, pixPayerSchema, pixPaymentIdSchema, type PixReceipt, type PixReceiveGateway } from "../pix-receipt";
 import { PixAmountField } from "./pix-amount-field";
 import { PixFlowTitle, PixOperationSurface } from "./pix-operation-surface";
 import { PixReceiptCard, receiptStatusLabels } from "./pix-receipt-card";
 import { PixReceiptDetails } from "./pix-receipt-details";
 
-type ChargeIntent = { amountInCents: number; key: string };
+type ChargeIntent = { amountInCents: number; key: string; externalId?: string };
 type Tracking =
   | { receipt: PixReceipt }
   | { reference: { id: string; amountInCents: number } };
@@ -49,13 +49,14 @@ function shouldRetryStatus(count: number, failure: Error) {
   return count < 1 && (!(failure instanceof ApiError) || failure.status >= 500);
 }
 
-export function DashboardPixReceive({ gateway, environment, accountId, available = true, inline = false, canShareCheckout, onReceiptChange }: {
+export function DashboardPixReceive({ gateway, environment, accountId, available = true, inline = false, canShareCheckout, externalIdAvailable, onReceiptChange }: {
   gateway: PixReceiveGateway;
   environment: Mode;
   accountId: string;
   available?: boolean;
   inline?: boolean;
   canShareCheckout?: boolean;
+  externalIdAvailable?: boolean;
   onReceiptChange: () => void;
 }) {
   const amountId = useId();
@@ -66,6 +67,8 @@ export function DashboardPixReceive({ gateway, environment, accountId, available
   const [amountInCents, setAmountInCents] = useState(0);
   const [payerName, setPayerName] = useState("");
   const [payerDocument, setPayerDocument] = useState("");
+  const [externalId, setExternalId] = useState("");
+  const [externalIdError, setExternalIdError] = useState("");
   const live = environment === "live";
   const remember = environment !== "demo";
   const [amountError, setAmountError] = useState("");
@@ -100,9 +103,11 @@ export function DashboardPixReceive({ gateway, environment, accountId, available
         pixAmountSchema.safeParse(saved.receipt.amountInCents).success) {
         setTracking({ reference: saved.receipt });
       } else if ("intent" in saved && pixPaymentIdSchema.safeParse(saved.intent?.key).success &&
-        pixAmountSchema.safeParse(saved.intent.amountInCents).success) {
+        pixAmountSchema.safeParse(saved.intent.amountInCents).success &&
+        pixExternalIdSchema.optional().safeParse(saved.intent.externalId).success) {
         setIntent(saved.intent);
         setAmountInCents(saved.intent.amountInCents);
+        setExternalId(saved.intent.externalId ?? "");
       }
     } catch {
       // Ignore stale or unavailable session storage.
@@ -112,6 +117,8 @@ export function DashboardPixReceive({ gateway, environment, accountId, available
   const status = useQuery({
     queryKey,
     enabled: Boolean(trackedReference),
+    initialData: initialReceipt,
+    staleTime: 3_000,
     queryFn: async ({ signal }) => {
       if (!trackedReference) throw new ApiError("Cobrança não encontrada.", 404);
       const result = await gateway.get(trackedReference.id, signal);
@@ -145,10 +152,12 @@ export function DashboardPixReceive({ gateway, environment, accountId, available
   const receiptFinished = Boolean(receipt && !waiting(receipt));
   const statusUnavailable = !inaccessible && status.errorUpdatedAt > status.dataUpdatedAt;
   const canFetchQr = Boolean(receipt?.status === "pending" && receipt.qrCodeAvailable && gateway.qrCode);
+  const createdQr = initialReceipt?.qrCode ?? undefined;
   const qrCode = useQuery({
     queryKey: [...queryKey, "qr"],
     queryFn: ({ signal }) => gateway.qrCode!(receipt!.id, signal),
-    enabled: open && canFetchQr,
+    initialData: createdQr,
+    enabled: open && canFetchQr && !createdQr,
     staleTime: 60_000,
     retry: shouldRetryStatus,
   });
@@ -214,18 +223,25 @@ export function DashboardPixReceive({ gateway, environment, accountId, available
       return;
     }
 
-    const currentIntent = intent ?? { amountInCents: amount.data, key: crypto.randomUUID() };
+    const reference = pixExternalIdSchema.optional().safeParse(intent?.externalId ?? (externalId.trim() || undefined));
+    if (!reference.success) {
+      setExternalIdError("Use até 128 caracteres ASCII sem espaços.");
+      return;
+    }
+
+    const currentIntent = intent ?? { amountInCents: amount.data, key: crypto.randomUUID(), externalId: reference.data };
     submittingLock.current = true;
     setSubmitting(true);
     setIntent(currentIntent);
     setSubmitError("");
     if (remember) writeTracking(storeKey, { intent: currentIntent });
     try {
-      const result = await gateway.create(currentIntent.amountInCents, currentIntent.key, payer?.data);
+      const result = await gateway.create(currentIntent.amountInCents, currentIntent.key, payer?.data, currentIntent.externalId);
       setTracking({ receipt: result });
       setIntent(null);
       setPayerName("");
       setPayerDocument("");
+      setExternalId("");
       setAnimateOutcome((result.status === "paid" || result.status === "failed") &&
         !reduceMotion && !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
       if (remember) {
@@ -278,6 +294,7 @@ export function DashboardPixReceive({ gateway, environment, accountId, available
     setSimulationRequestedFor(undefined);
     setAmountInCents(0);
     setAmountError("");
+    setExternalIdError("");
     setSubmitError("");
     if (remember) writeTracking(storeKey, null);
   }
@@ -385,6 +402,17 @@ export function DashboardPixReceive({ gateway, environment, accountId, available
                     onChange={event => setPayerDocument(event.currentTarget.value)} required className="h-11" />
                 </label>
               </fieldset>}
+              {externalIdAvailable && <div className="grid gap-1.5">
+                <label htmlFor={amountId + "-external-id"} className="text-sm font-medium">
+                  Referência externa <span className="font-normal text-muted-foreground">(opcional)</span>
+                </label>
+                <Input id={amountId + "-external-id"} value={externalId} maxLength={128}
+                  placeholder="Ex. pedido-123" autoComplete="off" disabled={submitting || Boolean(intent)}
+                  aria-invalid={Boolean(externalIdError)}
+                  aria-describedby={externalIdError ? amountId + "-external-id-error" : undefined}
+                  onChange={event => { setExternalId(event.currentTarget.value); setExternalIdError(""); }} className="h-11" />
+                {externalIdError && <p id={amountId + "-external-id-error"} role="alert" className="text-sm text-destructive">{externalIdError}</p>}
+              </div>}
               {submitError && (intent
                 ? <p role="status" className="text-sm text-muted-foreground">{submitError}</p>
                 : <OperationFailure message={submitError} />)}
