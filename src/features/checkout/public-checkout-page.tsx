@@ -76,7 +76,7 @@ function PublicCheckoutPayment({ token, checkout }: { token: string; checkout: P
     queryKey: ["public-checkout-status", token],
     queryFn: ({ signal }) => resolveCheckoutStatus(token, signal),
     initialData: { status: checkout.status, settledAt: checkout.settledAt, settledDate: checkout.settledDate,
-      confirmedAt: checkout.confirmedAt, resumeCardAvailable: checkout.resumeCardAvailable,
+      confirmedAt: checkout.confirmedAt, postbackUrl: checkout.postbackUrl, resumeCardAvailable: checkout.resumeCardAvailable,
       cardCheckoutAvailable: checkout.cardCheckoutAvailable, pixSwitchAvailable: checkout.pixSwitchAvailable,
       cardCancellationPending: checkout.cardCancellationPending,
       installmentCount: checkout.installmentCount, paymentAmountInCents: checkout.paymentAmountInCents,
@@ -236,6 +236,7 @@ function PublicCheckoutPayment({ token, checkout }: { token: string; checkout: P
           description: checkout.description,
           settledAt: state.confirmedAt ?? state.settledAt,
           settledDate: state.settledDate,
+          postbackUrl: paid && !expired && !missing ? state.postbackUrl : undefined,
           payment,
         }} />
     </main>

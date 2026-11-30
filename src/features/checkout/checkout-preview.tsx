@@ -1,6 +1,7 @@
-import { useCallback, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, type CSSProperties, type ReactNode } from "react";
 import Image from "next/image";
 import { BrandImage } from "@/components/shared/brand-image";
+import { Button } from "@/components/ui/button";
 import { HelpTooltip } from "@/components/ui/help-tooltip";
 import { LoadingConfirmation } from "@/components/ui/loading-indicator";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -32,6 +33,7 @@ type PublishedCharge = {
   description?: string | null;
   settledAt: string | null;
   settledDate: string | null;
+  postbackUrl?: string | null;
   payment: ReactNode;
 };
 
@@ -56,6 +58,13 @@ export function CheckoutPreview({ draft, device, stage, example, simulation, sum
   toolbar?: ReactNode;
   onReorder?: (blocks: CheckoutBlocks) => void;
 }) {
+  const postbackUrl = stage === "confirmation" ? charge?.postbackUrl : null;
+  useEffect(() => {
+    if (!postbackUrl) return;
+    const redirect = window.setTimeout(() => window.location.replace(postbackUrl), 1500);
+    return () => window.clearTimeout(redirect);
+  }, [postbackUrl]);
+
   const brand = draft.brandName.trim();
   const freeLogo = draft.logoFormat === "free";
   const receiptRecipient = brand || charge?.recipientName;
@@ -113,7 +122,7 @@ export function CheckoutPreview({ draft, device, stage, example, simulation, sum
       ) : embedded && <div className={styles.brandBar} aria-hidden="true" />}
 
       {stage === "confirmation" ? (
-        <section className={styles.confirmation}
+        <section className={cn(styles.confirmation, postbackUrl && "gap-4")}
           aria-label={charge ? "Pagamento aprovado" : settledAt ? "Pagamento aprovado na simulação" : "Confirmação"}>
           {method === "CREDIT_CARD" ? (
             <PixReceiptTicket label="Confirmação do pagamento com cartão">
@@ -145,6 +154,14 @@ export function CheckoutPreview({ draft, device, stage, example, simulation, sum
               embedded, light: draft.theme === "light",
             }} headingRef={charge || settledAt ? focusConfirmation : undefined} />
           </PixReceiptTicket>}
+          {postbackUrl && (
+            <div className="grid justify-items-center gap-2 text-center">
+              <p role="status" className="text-sm text-muted-foreground">Redirecionando para a loja…</p>
+              <Button asChild variant="outline">
+                <a href={postbackUrl} rel="noreferrer">Continuar para a loja</a>
+              </Button>
+            </div>
+          )}
         </section>
       ) : (
         <CheckoutGrid draft={draft} onReorder={onReorder} elements={{

@@ -36,11 +36,13 @@ export const checkoutStartInput = checkoutPayerSchema.extend({ shareToken: share
 const installmentCount = z.int().min(1).max(checkoutMaximumInstallments);
 export const checkoutCardStartInput = z.strictObject({ shareToken: shareTokenSchema });
 export const checkoutStartResponse = z.object({ accepted: z.literal(true), waitingForCard: z.literal(true).optional() });
+const httpsRedirectUrl = z.string().max(2048).pipe(z.url({ protocol: /^https$/ })).refine((href) => {
+  const url = new URL(href);
+  return !url.username && !url.password;
+});
+
 export const hostedCheckoutResponse = z.object({
-  redirectUrl: z.string().max(2048).pipe(z.url({ protocol: /^https$/ })).refine((href) => {
-    const url = new URL(href);
-    return !url.username && !url.password;
-  }),
+  redirectUrl: httpsRedirectUrl,
   attemptId: z.uuidv4(),
   sandbox: z.boolean().optional(),
 });
@@ -50,6 +52,7 @@ export const publicCheckoutStatus = z.object({
   settledAt: z.iso.datetime().nullable(),
   settledDate: z.iso.date().nullable(),
   confirmedAt: z.iso.datetime().nullish(),
+  postbackUrl: httpsRedirectUrl.nullish(),
   resumeCardAvailable: z.boolean().optional(),
   cardCheckoutAvailable: z.boolean().optional(),
   pixSwitchAvailable: z.boolean().optional(),
