@@ -44,7 +44,7 @@ Os dois `POST` exigem `Content-Type: application/json`, `Idempotency-Key` e `amo
 
 Guarde o `id` da resposta. O campo opcional `externalId` vincula a cobrança à referência do pedido, com 1 a 128 caracteres ASCII sem espaços. O POST entrega em `qrCode` a imagem em Base64 (`encodedImage`), o Pix Copia e Cola (`payload`) e a validade (`expirationDate`). Se a emissão ainda estiver em andamento e `qrCode` vier nulo, repita o POST com a mesma chave de idempotência e o mesmo corpo após um intervalo.
 
-Use `postbackUrl` para indicar um webhook HTTPS verificado na conta. O Slopay envia um POST assinado com o resultado da cobrança. Para fazer o retorno do comprador pelo checkout do Slopay, informe `successUrl` e `failureUrl` na criação com `POST /v1/checkouts`.
+Use uma URL HTTPS pública em `postbackUrl` para receber o resultado da cobrança sem cadastro prévio. Para fazer o retorno do comprador pelo checkout do Slopay, informe `successUrl` e `failureUrl` na criação com `POST /v1/checkouts`. [Assinatura do postback](https://doc.slopay.com.br/webhooks/assinatura#postbacks-diretos)
 
 O endpoint do QR Code confirma a situação no Asaas. Se devolver `409 PIX_QR_UNAVAILABLE`, atualize o detalhe da cobrança antes de oferecer pagamento. Se devolver `503 ASAAS_QR_UNAVAILABLE`, faça uma nova consulta ao mesmo identificador após um intervalo. Acompanhe cobranças em revisão pelo campo `state`. Confirme o recebimento pelo evento `PIX_RECEIVED` ou pelo estado `PAID` no detalhe da cobrança. Use `updatedAt` para acompanhar alterações e `refund` para os estornos.
 
@@ -62,7 +62,7 @@ O endpoint do QR Code confirma a situação no Asaas. Se devolver `409 PIX_QR_UN
 
 Os tipos aceitos são `CPF`, `CNPJ`, `EMAIL`, `PHONE` e `EVP`. Ao enviar telefone, use E.164 com o prefixo `+55`. Uma conta com limites definidos e carteira habilitada pode criar uma solicitação em `AWAITING_APPROVAL`. Caso contrário, a API devolve `409 PIX_WITHDRAWAL_UNAVAILABLE`.
 
-`externalId` e `postbackUrl` são opcionais. A referência aceita de 1 a 128 caracteres ASCII sem espaços e volta nas respostas e nos eventos do saque. Informe um webhook HTTPS já verificado em `postbackUrl` para receber `PIX_SENT` na liquidação ou `WITHDRAWAL_FAILED` no encerramento, inclusive se o titular recusar ou a solicitação vencer.
+`externalId` e `postbackUrl` são opcionais. A referência aceita de 1 a 128 caracteres ASCII sem espaços e volta nas respostas e nos eventos do saque. Informe uma URL HTTPS pública em `postbackUrl` para receber `PIX_SENT` na liquidação ou `WITHDRAWAL_FAILED` no encerramento, inclusive se o titular recusar ou a solicitação vencer.
 
 A solicitação fica disponível para decisão por 24 horas. Em **Aprovações**, o titular confere o destino, o valor, a tarifa do Slopay e o teto da tarifa do provedor. A autorização reserva o total máximo exibido. Se a chave originadora estiver pausada, revogada ou expirada, a solicitação fica impedida de avançar. Use o detalhe para consultar a decisão ou uma expiração com `reason: "REQUEST_EXPIRED"`. Use `PIX_SENT` ou o estado `DONE` no detalhe para confirmar a liquidação. Saques em lote são montados e autorizados pelo titular no painel.
 

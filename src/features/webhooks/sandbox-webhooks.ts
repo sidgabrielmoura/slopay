@@ -50,8 +50,13 @@ export const sandboxWebhookSchema = webhookConfiguration.extend({
 });
 
 export const sandboxWebhookListSchema = z.object({ connected: z.boolean(), webhooks: z.array(sandboxWebhookSchema) });
+const postbackRetryEndpointSchema = sandboxWebhookSchema.extend({
+  eventTypes: z.tuple([]),
+  deliveryMode: z.literal("PARALLEL"),
+  verifiedAt: z.null(),
+});
 export const webhookActionResultSchema = z.object({
-  webhook: sandboxWebhookSchema,
+  webhook: z.union([sandboxWebhookSchema, postbackRetryEndpointSchema]),
   signingSecret: z.string().regex(/^whsec_[A-Za-z0-9+/]{43}=$/).optional(),
   authToken: webhookAuthToken.optional(),
 });
