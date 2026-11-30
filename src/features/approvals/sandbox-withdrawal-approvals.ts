@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { withdrawalPasskeyOptionsSchema } from "@/features/pix-withdraw/pix-withdrawal";
+import { pixExternalIdSchema } from "@/features/pix-receive/pix-receipt";
 import { integrationProofSchema, type IntegrationProof } from "@/features/integrations/integration-proof";
 import { sandboxApiPost } from "@/features/integrations/sandbox-api";
 import { requestPixGateway } from "@/lib/pix-gateway-client";
@@ -10,6 +11,7 @@ export const approvalItemSchema = z.object({
   id: z.uuid(), environment: z.enum(["sandbox", "live"]), currency: z.literal("BRL"),
   state: z.enum(["AWAITING_APPROVAL", "QUEUED", "SUBMITTING", "RECONCILING", "PENDING", "IN_BANK_PROCESSING", "BLOCKED", "DONE", "FAILED", "CANCELLED", "REVIEW"]),
   amountInCents: cents, feeInCents: cents.nullable(), destination: z.string(),
+  externalId: pixExternalIdSchema.nullish(),
   pixKeyType: z.enum(["CPF", "CNPJ", "EMAIL", "PHONE", "EVP"]),
   createdAt: date, updatedAt: date, authorizedAt: date.nullable(), confirmedAt: date.nullable(), reason: z.string().nullable(),
 });

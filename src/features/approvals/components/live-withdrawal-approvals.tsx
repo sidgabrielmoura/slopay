@@ -138,6 +138,12 @@ function ReviewDetails({ review }: { review: WithdrawalApprovalReview }) {
     <dl className="grid min-w-0 gap-3 rounded-lg border p-3 text-sm">
       <div><dt className="text-muted-foreground">Chave Pix de destino</dt>
         <dd className="mt-1 wrap-anywhere font-medium">{hideValues || !preferencesReady ? review.destination : review.pixKey}</dd></div>
+      {review.externalId && !hideValues && preferencesReady && (
+        <div>
+          <dt className="text-muted-foreground">Referência externa</dt>
+          <dd className="mt-1 wrap-anywhere font-medium">{review.externalId}</dd>
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2"><dt>Valor do saque</dt><dd className="font-semibold tabular-nums"><PanelAmount cents={review.amountInCents} /></dd></div>
       <div className="flex flex-wrap items-center justify-between gap-2"><dt>Tarifa máxima do provedor</dt>
         <dd>{review.feeLimitInCents === null ? "Indisponível" : <PanelAmount cents={review.feeLimitInCents} />}</dd></div>

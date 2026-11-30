@@ -54,11 +54,15 @@ O endpoint do QR Code confirma a situação no Asaas. Se devolver `409 PIX_QR_UN
 {
   "amountInCents": 2500,
   "pixKeyType": "EMAIL",
-  "pixKey": "financeiro@example.com"
+  "pixKey": "financeiro@example.com",
+  "externalId": "repasse-123",
+  "postbackUrl": "https://loja.example.com/webhooks/slopay"
 }
 ```
 
 Os tipos aceitos são `CPF`, `CNPJ`, `EMAIL`, `PHONE` e `EVP`. Ao enviar telefone, use E.164 com o prefixo `+55`. Uma conta com limites definidos e carteira habilitada pode criar uma solicitação em `AWAITING_APPROVAL`. Caso contrário, a API devolve `409 PIX_WITHDRAWAL_UNAVAILABLE`.
+
+`externalId` e `postbackUrl` são opcionais. A referência aceita de 1 a 128 caracteres ASCII sem espaços e volta nas respostas e nos eventos do saque. Informe um webhook HTTPS já verificado em `postbackUrl` para receber `PIX_SENT` na liquidação ou `WITHDRAWAL_FAILED` no encerramento, inclusive se o titular recusar ou a solicitação vencer.
 
 A solicitação fica disponível para decisão por 24 horas. Em **Aprovações**, o titular confere o destino, o valor, a tarifa do Slopay e o teto da tarifa do provedor. A autorização reserva o total máximo exibido. Se a chave originadora estiver pausada, revogada ou expirada, a solicitação fica impedida de avançar. Use o detalhe para consultar a decisão ou uma expiração com `reason: "REQUEST_EXPIRED"`. Use `PIX_SENT` ou o estado `DONE` no detalhe para confirmar a liquidação. Saques em lote são montados e autorizados pelo titular no painel.
 
