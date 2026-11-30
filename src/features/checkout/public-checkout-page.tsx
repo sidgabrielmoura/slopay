@@ -76,7 +76,8 @@ function PublicCheckoutPayment({ token, checkout }: { token: string; checkout: P
     queryKey: ["public-checkout-status", token],
     queryFn: ({ signal }) => resolveCheckoutStatus(token, signal),
     initialData: { status: checkout.status, settledAt: checkout.settledAt, settledDate: checkout.settledDate,
-      confirmedAt: checkout.confirmedAt, postbackUrl: checkout.postbackUrl, resumeCardAvailable: checkout.resumeCardAvailable,
+      confirmedAt: checkout.confirmedAt, successUrl: checkout.successUrl, failureUrl: checkout.failureUrl,
+      resumeCardAvailable: checkout.resumeCardAvailable,
       cardCheckoutAvailable: checkout.cardCheckoutAvailable, pixSwitchAvailable: checkout.pixSwitchAvailable,
       cardCancellationPending: checkout.cardCancellationPending,
       installmentCount: checkout.installmentCount, paymentAmountInCents: checkout.paymentAmountInCents,
@@ -102,6 +103,7 @@ function PublicCheckoutPayment({ token, checkout }: { token: string; checkout: P
   const status = submitted && state.status === "ready" && !state.paymentError ? "preparing" : state.status;
   const paid = status === "paid";
   const missing = updates.error instanceof ApiError && updates.error.status === 404;
+  const returnUrl = expired || missing ? undefined : paid ? state.successUrl : status === "failed" ? state.failureUrl : undefined;
   const pendingCard = status === "preparing" && state.method === "CREDIT_CARD";
   const waitingForClosure = (status === "ready" || pendingCard) && Boolean(state.cardCancellationPending || waitingPix);
   const canChoose = status === "ready" || (pendingCard && (state.resumeCardAvailable || state.pixSwitchAvailable));
@@ -141,6 +143,7 @@ function PublicCheckoutPayment({ token, checkout }: { token: string; checkout: P
     (!codeExpiry || Date.parse(codeExpiry) > Date.now()) ? checkout.code ?? fetchedCode : null;
   const message = expired || missing ? checkoutLinkUnavailable
     : status === "refunded" ? state.paymentError ?? "Esta cobrança foi encerrada após um estorno."
+    : status === "failed" ? state.paymentError ?? "O pagamento desta cobrança foi encerrado sem confirmação."
     : "O pagamento desta cobrança está indisponível.";
 
   async function openCard() {
@@ -186,7 +189,7 @@ function PublicCheckoutPayment({ token, checkout }: { token: string; checkout: P
 
   useEffect(() => {
     if (!waitingPix || submitting) return;
-    if (expired || missing || state.status === "paid" || state.status === "refunded" || state.status === "unavailable") {
+    if (expired || missing || state.status === "paid" || state.status === "failed" || state.status === "refunded" || state.status === "unavailable") {
       setWaitingPix(null);
     } else if (state.status === "ready" && !updates.isError) {
       setWaitingPix(null);
@@ -236,7 +239,7 @@ function PublicCheckoutPayment({ token, checkout }: { token: string; checkout: P
           description: checkout.description,
           settledAt: state.confirmedAt ?? state.settledAt,
           settledDate: state.settledDate,
-          postbackUrl: paid && !expired && !missing ? state.postbackUrl : undefined,
+          returnUrl,
           payment,
         }} />
     </main>

@@ -33,7 +33,7 @@ type PublishedCharge = {
   description?: string | null;
   settledAt: string | null;
   settledDate: string | null;
-  postbackUrl?: string | null;
+  returnUrl?: string | null;
   payment: ReactNode;
 };
 
@@ -58,12 +58,20 @@ export function CheckoutPreview({ draft, device, stage, example, simulation, sum
   toolbar?: ReactNode;
   onReorder?: (blocks: CheckoutBlocks) => void;
 }) {
-  const postbackUrl = stage === "confirmation" ? charge?.postbackUrl : null;
+  const returnUrl = charge?.returnUrl;
   useEffect(() => {
-    if (!postbackUrl) return;
-    const redirect = window.setTimeout(() => window.location.replace(postbackUrl), 1500);
+    if (!returnUrl) return;
+    const redirect = window.setTimeout(() => window.location.replace(returnUrl), 1500);
     return () => window.clearTimeout(redirect);
-  }, [postbackUrl]);
+  }, [returnUrl]);
+  const returnAction = returnUrl && (
+    <div className="grid justify-items-center gap-2 text-center">
+      <p role="status" className="text-sm text-muted-foreground">Redirecionando para a loja…</p>
+      <Button asChild variant="outline">
+        <a href={returnUrl} rel="noreferrer">Continuar para a loja</a>
+      </Button>
+    </div>
+  );
 
   const brand = draft.brandName.trim();
   const freeLogo = draft.logoFormat === "free";
@@ -122,7 +130,7 @@ export function CheckoutPreview({ draft, device, stage, example, simulation, sum
       ) : embedded && <div className={styles.brandBar} aria-hidden="true" />}
 
       {stage === "confirmation" ? (
-        <section className={cn(styles.confirmation, postbackUrl && "gap-4")}
+        <section className={cn(styles.confirmation, returnUrl && "gap-4")}
           aria-label={charge ? "Pagamento aprovado" : settledAt ? "Pagamento aprovado na simulação" : "Confirmação"}>
           {method === "CREDIT_CARD" ? (
             <PixReceiptTicket label="Confirmação do pagamento com cartão">
@@ -154,14 +162,7 @@ export function CheckoutPreview({ draft, device, stage, example, simulation, sum
               embedded, light: draft.theme === "light",
             }} headingRef={charge || settledAt ? focusConfirmation : undefined} />
           </PixReceiptTicket>}
-          {postbackUrl && (
-            <div className="grid justify-items-center gap-2 text-center">
-              <p role="status" className="text-sm text-muted-foreground">Redirecionando para a loja…</p>
-              <Button asChild variant="outline">
-                <a href={postbackUrl} rel="noreferrer">Continuar para a loja</a>
-              </Button>
-            </div>
-          )}
+          {returnAction}
         </section>
       ) : (
         <CheckoutGrid draft={draft} onReorder={onReorder} elements={{
@@ -218,7 +219,7 @@ export function CheckoutPreview({ draft, device, stage, example, simulation, sum
                 {charge?.sandbox && <p className="text-sm text-muted-foreground">Checkout de teste · Sandbox</p>}
                 <p className="wrap-anywhere whitespace-pre-line text-pretty text-sm text-muted-foreground">{instructions}</p>
               </div>
-              {charge ? charge.payment : (
+              {charge ? <>{charge.payment}{returnAction}</> : (
                 <>
                   <CheckoutPayerForm key={methods.join()} buttonText={buttonText} methods={methods} previewName={example?.payerName}
                     simulation={simulation ? { onConfirm: simulation.onConfirm, disabled: example?.amountInCents === 0 } : undefined} />

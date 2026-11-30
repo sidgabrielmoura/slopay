@@ -48,11 +48,12 @@ export const hostedCheckoutResponse = z.object({
 });
 
 export const publicCheckoutStatus = z.object({
-  status: z.enum(["ready", "preparing", "pending", "paid", "refunded", "unavailable"]),
+  status: z.enum(["ready", "preparing", "pending", "paid", "failed", "refunded", "unavailable"]),
   settledAt: z.iso.datetime().nullable(),
   settledDate: z.iso.date().nullable(),
   confirmedAt: z.iso.datetime().nullish(),
-  postbackUrl: httpsRedirectUrl.nullish(),
+  successUrl: httpsRedirectUrl.nullish(),
+  failureUrl: httpsRedirectUrl.nullish(),
   resumeCardAvailable: z.boolean().optional(),
   cardCheckoutAvailable: z.boolean().optional(),
   pixSwitchAvailable: z.boolean().optional(),

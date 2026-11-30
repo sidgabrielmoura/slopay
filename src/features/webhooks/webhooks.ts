@@ -18,6 +18,7 @@ export const webhookEvents: Record<WebhookEventType, {
   group: EventGroupId;
 }> = {
   PIX_CHARGE_CREATED: { label: "Cobrança criada", description: "Uma cobrança Pix foi criada e aguarda pagamento.", group: "receipts" },
+  PIX_CHARGE_FAILED: { label: "Cobrança encerrada", description: "Uma cobrança Pix falhou ou foi cancelada antes do pagamento.", group: "receipts" },
   PIX_RECEIVED: { label: "Pix recebido", description: "Confirmação de um recebimento Pix.", group: "receipts" },
   PIX_CHARGE_EXPIRED: { label: "Cobrança expirada", description: "A validade da cobrança terminou sem confirmação de pagamento.", group: "receipts" },
   PIX_REFUNDED: { label: "Estorno Pix concluído", description: "A devolução total ou parcial de um Pix foi confirmada.", group: "receipts" },
@@ -28,6 +29,7 @@ export const webhookEvents: Record<WebhookEventType, {
   CHECKOUT_PAID: { label: "Checkout pago", description: "O pagamento do checkout foi confirmado por Pix ou cartão.", group: "checkout" },
   CHECKOUT_REFUNDED: { label: "Estorno do checkout", description: "Um estorno total ou parcial do checkout foi registrado.", group: "checkout" },
   CHECKOUT_EXPIRED: { label: "Checkout expirado", description: "O prazo do link terminou sem pagamento confirmado ou em andamento.", group: "checkout" },
+  CHECKOUT_FAILED: { label: "Pagamento recusado", description: "Uma tentativa de pagamento no checkout foi encerrada sem confirmação.", group: "checkout" },
 };
 
 const eventTypes = Object.keys(webhookEvents) as WebhookEventType[];
@@ -82,6 +84,7 @@ export function webhookError(webhook: WebhookValues) {
 
 const eventExamples = {
   PIX_CHARGE_CREATED: { paymentId: "pay_demo_0038", amountInCents: 15000, status: "PENDING" },
+  PIX_CHARGE_FAILED: { id: "pay_demo_0038", amountInCents: 15000, currency: "BRL", status: "FAILED" },
   PIX_RECEIVED: { transactionId: "tx_demo_recebimento", amountInCents: 15000, status: "COMPLETED" },
   PIX_CHARGE_EXPIRED: { paymentId: "pay_demo_0038", amountInCents: 15000, status: "EXPIRED" },
   PIX_REFUNDED: { transactionId: "tx_demo_recebimento", amountInCents: 15000, status: "REFUNDED" },
@@ -92,6 +95,7 @@ const eventExamples = {
   CHECKOUT_PAID: { checkoutId: "checkout_demo", amountInCents: 15000, status: "PAID", method: "CREDIT_CARD" },
   CHECKOUT_REFUNDED: { checkoutId: "checkout_demo", amountInCents: 15000, status: "REFUNDED", refundedInCents: 15000 },
   CHECKOUT_EXPIRED: { checkoutId: "checkout_demo", amountInCents: 15000, status: "EXPIRED" },
+  CHECKOUT_FAILED: { checkoutId: "checkout_demo", paymentId: "pay_demo_0038", method: "CREDIT_CARD", status: "FAILED", amountInCents: 15000, currency: "BRL" },
 } satisfies Record<WebhookEventType, { amountInCents: number; status: string } & Record<string, string | number>>;
 
 export function demoWebhookPayload(event: WebhookEventType) {

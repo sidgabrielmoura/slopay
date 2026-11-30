@@ -225,6 +225,7 @@ export interface ApprovalRequest {
 
 export type WebhookEventType =
   | "PIX_CHARGE_CREATED"
+  | "PIX_CHARGE_FAILED"
   | "PIX_RECEIVED"
   | "PIX_CHARGE_EXPIRED"
   | "PIX_REFUNDED"
@@ -234,7 +235,8 @@ export type WebhookEventType =
   | "WITHDRAWAL_FAILED"
   | "CHECKOUT_PAID"
   | "CHECKOUT_REFUNDED"
-  | "CHECKOUT_EXPIRED";
+  | "CHECKOUT_EXPIRED"
+  | "CHECKOUT_FAILED";
 
 export interface WebhookConfig {
   id: string;
