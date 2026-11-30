@@ -11,7 +11,7 @@ function request<T>(path: string, schema: ZodType<T>, options?: RequestInit & { 
 }
 
 function toReceipt(payment: z.infer<typeof pixPaymentSchema>): PixReceipt {
-  const { id, amountInCents, external_id: externalId, state, status, qrCodeAvailable, refund } = payment;
+  const { id, amountInCents, externalId, state, status, qrCodeAvailable, refund } = payment;
   const details = { id, amountInCents, externalId };
   if (state === "RECEIVED" && status === "PAID") {
     const refunded = refund?.completedInCents ?? 0;
@@ -38,10 +38,10 @@ export const asaasPixReceive: PixReceiveGateway = {
     const payment = await request(endpoint, pixCreatedPaymentSchema, {
       method: "POST",
       headers: { "Content-Type": "application/json", "Idempotency-Key": key },
-      body: JSON.stringify({ amountInCents, payer, external_id: externalId }),
+      body: JSON.stringify({ amountInCents, payer, externalId }),
       timeoutMs: 30_000,
     });
-    if (payment.amountInCents !== amountInCents || (payment.external_id ?? undefined) !== externalId)
+    if (payment.amountInCents !== amountInCents || (payment.externalId ?? undefined) !== externalId)
       throw new ApiError(unavailable, 503);
     const receipt = toReceipt(payment);
     return { ...receipt, qrCode: receipt.qrCodeAvailable ? payment.qrCode : undefined };

@@ -17,7 +17,7 @@ export const pixPaymentSchema = z.object({
   id: pixPaymentIdSchema,
   environment: z.enum(["sandbox", "live"]),
   amountInCents: pixAmountSchema,
-  external_id: pixExternalIdSchema.nullish(),
+  externalId: pixExternalIdSchema.nullish(),
   currency: z.literal("BRL"),
   state: z.enum(["QUEUED", "SUBMITTING", "RECONCILING", "OPEN", "RECEIVED", "REVIEW"]),
   status: z.enum(["PENDING", "PROCESSING", "PAID", "FAILED", "CANCELLED"]),

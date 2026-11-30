@@ -7,7 +7,7 @@ import { readJson, RequestBodyError } from "@/lib/server/request-json";
 export const maxDuration = 30;
 
 const bodySchema = z.strictObject({
-  amountInCents: pixAmountSchema, payer: pixPayerSchema.optional(), external_id: pixExternalIdSchema.optional(),
+  amountInCents: pixAmountSchema, payer: pixPayerSchema.optional(), externalId: pixExternalIdSchema.optional(),
 });
 
 export async function POST(request: NextRequest) {

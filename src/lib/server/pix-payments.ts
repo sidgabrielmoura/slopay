@@ -39,7 +39,7 @@ export async function forwardPixRequest(
   request: NextRequest,
   path: `/payments/pix${string}`,
   schema: ZodType<object>,
-  operation?: { amountInCents: number; idempotencyKey: string; payer?: PixPayer; external_id?: string } | "simulate" | "reconcile",
+  operation?: { amountInCents: number; idempotencyKey: string; payer?: PixPayer; externalId?: string } | "simulate" | "reconcile",
 ) {
   const accessToken = request.cookies.get(accessCookie)?.value;
   if (!accessToken) return pixResponse({ message: errors[401] }, 401);
@@ -55,7 +55,7 @@ export async function forwardPixRequest(
   try {
     const response = await requestBackend(path, {
       method: operation ? "POST" : "GET",
-      body: payload ? { amountInCents: payload.amountInCents, payer: payload.payer, external_id: payload.external_id } : undefined,
+      body: payload ? { amountInCents: payload.amountInCents, payer: payload.payer, externalId: payload.externalId } : undefined,
       idempotencyKey: payload?.idempotencyKey,
       accessToken,
       timeoutMs: payload ? 26_000 : undefined,

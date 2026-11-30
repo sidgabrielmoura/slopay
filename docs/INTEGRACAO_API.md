@@ -33,7 +33,7 @@ Os dois `POST` exigem `Content-Type: application/json`, `Idempotency-Key` e `amo
 ```json
 {
   "amountInCents": 2500,
-  "external_id": "pedido-123",
+  "externalId": "pedido-123",
   "payer": {
     "name": "Nome cadastrado do pagador",
     "document": "<CPF ou CNPJ numérico do pagador>"
@@ -41,7 +41,7 @@ Os dois `POST` exigem `Content-Type: application/json`, `Idempotency-Key` e `amo
 }
 ```
 
-Guarde o `id` da resposta. O campo opcional `external_id` vincula a cobrança à referência do pedido, com 1 a 128 caracteres ASCII sem espaços. O POST entrega em `qrCode` a imagem em Base64 (`encodedImage`), o Pix Copia e Cola (`payload`) e a validade (`expirationDate`). Se a emissão ainda estiver em andamento e `qrCode` vier nulo, repita o POST com a mesma chave de idempotência e o mesmo corpo após um intervalo.
+Guarde o `id` da resposta. O campo opcional `externalId` vincula a cobrança à referência do pedido, com 1 a 128 caracteres ASCII sem espaços. O POST entrega em `qrCode` a imagem em Base64 (`encodedImage`), o Pix Copia e Cola (`payload`) e a validade (`expirationDate`). Se a emissão ainda estiver em andamento e `qrCode` vier nulo, repita o POST com a mesma chave de idempotência e o mesmo corpo após um intervalo.
 
 O endpoint do QR Code confirma a situação no Asaas. Se devolver `409 PIX_QR_UNAVAILABLE`, atualize o detalhe da cobrança antes de oferecer pagamento. Se devolver `503 ASAAS_QR_UNAVAILABLE`, faça uma nova consulta ao mesmo identificador após um intervalo. Acompanhe cobranças em revisão pelo campo `state`. Confirme o recebimento pelo evento `PIX_RECEIVED` ou pelo estado `PAID` no detalhe da cobrança. Use `updatedAt` para acompanhar alterações e `refund` para os estornos.
 
