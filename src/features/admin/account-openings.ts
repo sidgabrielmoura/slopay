@@ -3,6 +3,7 @@ import { openingDraftSchema } from "@/features/account-validation/account-openin
 import { openingDocumentSchema } from "@/features/account-validation/opening-documents";
 import { passkeyOptionsSchema } from "@/features/auth/passkey-contract";
 import { integrationProofSchema, type IntegrationProof } from "@/features/integrations/integration-proof";
+import { providerWebhookPathSchema } from "@/lib/payment-providers";
 import { requestPixGateway } from "@/lib/pix-gateway-client";
 import { adminPaginationSchema } from "./admin-pending";
 
@@ -76,7 +77,7 @@ export const openingHistoryLabels: Record<z.infer<typeof historyAction>, string>
   APPROVE: "Cadastro aprovado",
   LINKED: "Conta Sandbox vinculada",
 };
-const webhookPath = z.string().regex(/^\/webhooks\/asaas\/accounts\/[0-9a-f-]{36}$/);
+const webhookPath = providerWebhookPathSchema("accounts");
 const version = z.int().min(0).max(2_000_000_000);
 export const accountOpeningDetailSchema = z.object({
   application: application.extend({

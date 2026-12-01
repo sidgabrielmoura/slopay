@@ -2,16 +2,17 @@ import { z } from "zod";
 import { passkeyOptionsSchema } from "@/features/auth/passkey-contract";
 import { integrationProofSchema, type IntegrationProof } from "@/features/integrations/integration-proof";
 import { requestPixGateway } from "@/lib/pix-gateway-client";
+import {
+  providersWithWithdrawalValidation, providerWebhookPathSchema, walletProviderCodes, walletProviderSchema,
+} from "@/lib/payment-providers";
 import { approvalRulesParams, approvalRulesQuery, ruleStatusFilter, type ApprovalRulesQuery } from "./admin-approval-rules";
 import { adminPaginationSchema } from "./admin-pending";
+import { efiCredentialsSchema } from "./admin-efi-credentials";
 import { poolEligibleList, poolOwnersList, poolUpdated, type PoolPolicyInput } from "./admin-pool-accounts";
 
 const endpoint = "/api/admin/live-pool-accounts";
-export const walletProviderLabels = { ASAAS: "Asaas", EFI: "Efí" } as const;
-const walletProviderCode = z.enum(["ASAAS", "EFI"]);
-export type WalletProviderCode = z.infer<typeof walletProviderCode>;
 const account = z.object({ id: z.uuid(), name: z.string(), walletId: z.uuid(),
-  providerCode: walletProviderCode.default("ASAAS"), verifiedAt: z.iso.datetime({ offset: true }) });
+  providerCode: walletProviderSchema.default("ASAAS"), verifiedAt: z.iso.datetime({ offset: true }) });
 const confirmation = z.string().max(1024).regex(/^[\w-]+\.[\w-]+\.[\w-]+$/);
 const walletIdentity = {
   name: z.string().trim().min(1).max(100).regex(/^[^\p{Cc}\p{Cf}]+$/u),
@@ -23,12 +24,7 @@ const asaasCredential = z.strictObject({
 });
 const efiCredential = z.strictObject({
   provider: z.literal("EFI"),
-  efi: z.strictObject({
-    clientId: z.string().trim().regex(/^[\x21-\x39\x3b-\x7e]{1,256}$/),
-    clientSecret: z.string().regex(/^[!-~]{1,256}$/),
-    certificate: z.string().min(4).max(32_768).regex(/^[A-Za-z0-9+/]+={0,2}$/),
-    certificatePassword: z.string().max(256).optional(),
-  }),
+  efi: efiCredentialsSchema,
 });
 const asaasWalletDraft = asaasCredential.extend(walletIdentity);
 const efiWalletDraft = efiCredential.extend(walletIdentity);
@@ -53,7 +49,7 @@ export const liveWalletPositionsQuery = approvalRulesQuery;
 export const liveWalletPositionsSchema = z.object({
   available: z.boolean().default(false),
   canRotate: z.boolean().default(false),
-  registrationProviders: z.array(walletProviderCode).max(2).default(["ASAAS"]),
+  registrationProviders: z.array(walletProviderSchema).max(walletProviderCodes.length).default(["ASAAS"]),
   pagination: adminPaginationSchema,
   items: z.array(account.extend({
     verifiedAt: account.shape.verifiedAt.optional(),
@@ -88,9 +84,11 @@ export const livePoolAccounts = {
 export const walletControlsSchema = z.object({
   receives: z.boolean(), withdraws: z.boolean(), feeLimit: z.int().nonnegative().nullable(),
   eventsConfigured: z.boolean(), validationConfigured: z.boolean(),
-  providerCode: walletProviderCode.default("ASAAS"),
-  eventsPath: z.string().regex(/^\/webhooks\/(?:asaas|efi)\/live\/[0-9a-f-]{36}$/),
-  validationPath: z.string().regex(/^\/webhooks\/asaas\/live\/[0-9a-f-]{36}\/withdrawal-authorization$/).nullable(),
+  providerCode: walletProviderSchema.default("ASAAS"),
+  eventsPath: providerWebhookPathSchema("live"),
+  validationPath: providerWebhookPathSchema("live", {
+    providers: providersWithWithdrawalValidation, suffix: "\\/withdrawal-authorization",
+  }).nullable(),
   eventsUrl: z.url({ protocol: /^https$/ }).nullish(),
   efiReceiptFixedFeeCents: z.int().nonnegative().nullish(),
   efiReceiptFeeBps: z.int().nonnegative().nullish(),

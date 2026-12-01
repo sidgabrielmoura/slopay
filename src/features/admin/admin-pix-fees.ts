@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { pixFeesSchema } from "@/features/account/pix-conditions";
+import { walletProviderSchema } from "@/lib/payment-providers";
 import { requestPixGateway } from "@/lib/pix-gateway-client";
 import { operationalAccountItemSchema, operationalPage, operationalSearch } from "./admin-operational-accounts";
 import { adminPaginationSchema } from "./admin-pending";
@@ -25,6 +26,8 @@ export const adminPixFeeDetail = wallet.extend({
   canRefresh: z.boolean(),
   feeSource: z.enum(["PROVIDER", "CONTRACT"]).default("PROVIDER"),
   withdrawalsConfigured: z.boolean(),
+  // Older backends omit the wallet provider; the screen then shows no provider help link.
+  providerCode: walletProviderSchema.optional(),
 });
 export const adminPixFeesList = z.object({
   summary: z.object({ total: z.int().nonnegative(), checked: z.int().nonnegative() }),

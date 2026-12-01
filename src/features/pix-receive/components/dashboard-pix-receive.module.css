@@ -56,3 +56,33 @@
 .qrImage {
   image-rendering: pixelated;
 }
+
+/* Transitions.dev "Text states swap": labels share one cell, so the button keeps its width. */
+.labelSwap {
+  display: inline-grid;
+  justify-items: center;
+}
+
+.labelSwap > span {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  white-space: nowrap;
+  transition: opacity 180ms cubic-bezier(0.215, 0.61, 0.355, 1), filter 180ms cubic-bezier(0.215, 0.61, 0.355, 1);
+}
+
+.labelSwap > span[data-active="false"] {
+  opacity: 0;
+  filter: blur(2px);
+}
+
+:global(:root.reduce-motion) .labelSwap > span {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .labelSwap > span {
+    transition: none;
+  }
+}

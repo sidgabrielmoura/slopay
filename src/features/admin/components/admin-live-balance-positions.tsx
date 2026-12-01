@@ -24,7 +24,8 @@ import { ApiError } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/dates";
 import { approvalRulesParams, approvalRulesQueryFrom, ruleStatusFilter, ruleStatusLabels, type ApprovalRulesQuery } from "../admin-approval-rules";
 import { walletsHref } from "../admin-balance-positions";
-import { liveWalletPositions, walletProviderLabels, type LiveWalletPosition } from "../admin-live-pool-accounts";
+import { liveWalletPositions, type LiveWalletPosition } from "../admin-live-pool-accounts";
+import { walletProviderLabels, type WalletProviderCode } from "@/lib/payment-providers";
 import { operationalSearch } from "../admin-operational-accounts";
 import { pixTransactionsPath } from "../admin-pix-transactions";
 import { retryAdminRead } from "../admin-query";
@@ -38,6 +39,9 @@ import { useAdminAccess } from "./admin-access-provider";
 const statuses = ruleStatusFilter.options.map(value => ({
   value, label: value === "ALL" ? "Todas as situações" : ruleStatusLabels[value].label,
 }));
+
+/** Each provider names its credential differently; a new provider must add its label here. */
+const credentialRotationLabels: Record<WalletProviderCode, string> = { ASAAS: "Trocar chave", EFI: "Trocar credenciais" };
 
 const balanceColumns = [
   { key: "bookedCents", label: "Saldo dos clientes" },
@@ -128,7 +132,7 @@ function WalletPositionRow({ item, writable, canRotate, refreshingId, refreshBal
                 </DropdownMenuItem>}
                 {canRotateKey && <DropdownMenuItem className="min-h-11" disabled={!writable}
                   onSelect={() => { nextDialog.current = "rotate"; }}>
-                  <KeyRound aria-hidden="true" />{item.providerCode === "EFI" ? "Trocar credenciais" : "Trocar chave"}
+                  <KeyRound aria-hidden="true" />{credentialRotationLabels[item.providerCode]}
                 </DropdownMenuItem>}
                 {canClose && <DropdownMenuItem className="min-h-11 text-destructive" disabled={!writable}
                   onSelect={() => { nextDialog.current = "close"; }}>

@@ -25,6 +25,7 @@ import { CompanyField, CompanyReadError, CompanyRowsSkeleton } from "./company-d
 import { AdminPanel, type AdminIdentity } from "./layout/admin-panel";
 import { PoolPolicyDialog, PoolRegistrationDialog, PoolStatusDialog } from "./pool-account-dialogs";
 import { livePoolControls } from "../admin-live-pool-accounts";
+import { walletProviderLabels, type WalletProviderCode } from "@/lib/payment-providers";
 import { AdminLiveBalancePositions } from "./admin-live-balance-positions";
 import { AdminPaymentProviders } from "./admin-payment-providers";
 import { AdminBalancePositionsScreen } from "./admin-balance-positions-screen";
@@ -32,7 +33,7 @@ import { AdminOperationalAccountsScreen } from "./admin-operational-accounts-scr
 import { AdminApprovalRulesScreen } from "./admin-approval-rules-screen";
 import { useAdminAccess } from "./admin-access-provider";
 
-type Dialog = { type: "register" } | { type: "status"; account: PoolAccount } | { type: "policy"; owner: PoolOwner };
+type Dialog = { type: "register"; providers: WalletProviderCode[] } | { type: "status"; account: PoolAccount } | { type: "policy"; owner: PoolOwner };
 type OpenDialog = (event: MouseEvent<HTMLButtonElement>, dialog: Dialog) => void;
 type OwnerFilter = { page: number; search: string };
 const tableHead = "border-t border-border bg-muted/50 text-xs font-medium text-muted-foreground";
@@ -110,7 +111,7 @@ export function AdminWalletsScreen({ user, development }: { user: AdminIdentity;
           {view === "validacao" && <AdminApprovalRulesScreen user={user} />}
         </TabsContent>
       </Tabs>
-      {dialog?.type === "register" && <PoolRegistrationDialog {...dialogCallbacks} />}
+      {dialog?.type === "register" && <PoolRegistrationDialog registrationProviders={dialog.providers} {...dialogCallbacks} />}
       {dialog?.type === "status" && <PoolStatusDialog account={dialog.account} {...dialogCallbacks} />}
       {dialog?.type === "policy" && <PoolPolicyDialog owner={dialog.owner} adminId={user.id} development={development} {...dialogCallbacks} />}
     </AdminPanel>
@@ -133,7 +134,7 @@ function PoolAccountList({ adminId, page, setPage, show, development }: {
   const canConfigure = can("admin.wallets.configure");
 
   function registration(event: MouseEvent<HTMLButtonElement>) {
-    show(event, { type: "register" });
+    if (data) show(event, { type: "register", providers: data.registrationProviders });
   }
 
   return (
@@ -145,7 +146,7 @@ function PoolAccountList({ adminId, page, setPage, show, development }: {
               <h2 className="text-balance text-lg font-semibold">Contas operacionais</h2>
               <p className="mt-1 text-pretty text-sm text-muted-foreground">
                 {development
-                  ? "Recebimentos Pix em ambiente de desenvolvimento. Saques e operações reais estão indisponíveis."
+                  ? "Carteiras compartilhadas para recebimentos Pix no Sandbox."
                   : "Acompanhe as contas que integram o roteamento do Slopay."}
               </p>
             </div>
@@ -180,8 +181,11 @@ function AccountRows({ items, writable, canConfigure, show }: {
   const status = (entry: PoolAccount) => <Badge variant={entry.active ? "success" : "warning"}>{entry.active ? "Ativa" : "Pausada"}</Badge>;
   const identity = (entry: PoolAccount) => <div className="grid min-w-0 gap-1">
     <span className="wrap-anywhere font-medium">{entry.name}</span>
-    <span className="text-xs tabular-nums text-muted-foreground">Carteira final {entry.walletId.slice(-8)}</span>
+    <span className="text-xs tabular-nums text-muted-foreground">{walletProviderLabels[entry.providerCode ?? "ASAAS"]} · Carteira final {entry.walletId.slice(-8)}</span>
   </div>;
+  const confirmation = (entry: PoolAccount) => entry.webhookPath
+    ? <code className="wrap-anywhere text-xs">{entry.webhookPath}</code>
+    : <span className="text-xs">Consulta ao provedor</span>;
   return (
     <>
       <table className="hidden w-full table-fixed text-left text-sm lg:table">
@@ -189,7 +193,7 @@ function AccountRows({ items, writable, canConfigure, show }: {
         <thead className={tableHead}>
           <tr>
             <th scope="col" className="w-[26%] px-5 py-3">Conta</th>
-            <th scope="col" className="w-[33%] px-3 py-3">Caminho do webhook</th>
+            <th scope="col" className="w-[33%] px-3 py-3">Confirmação</th>
             <th scope="col" className="w-[14%] px-3 py-3">Verificada em</th>
             <th scope="col" className="w-[12%] px-3 py-3">Situação</th>
             {canConfigure && <th scope="col" className="px-5 py-3 text-right">Ações</th>}
@@ -198,7 +202,7 @@ function AccountRows({ items, writable, canConfigure, show }: {
         <tbody className="divide-y divide-border">
           {items.map((entry) => <tr key={entry.id} className="hover:bg-muted/30">
             <td className="px-5 py-3">{identity(entry)}</td>
-            <td className="px-3 py-3"><code className="wrap-anywhere text-xs text-muted-foreground">{entry.webhookPath}</code></td>
+            <td className="px-3 py-3 text-muted-foreground">{confirmation(entry)}</td>
             <td className="px-3 py-3 tabular-nums text-muted-foreground">{formatDateTime(entry.verifiedAt, "date-only")}</td>
             <td className="px-3 py-3">{status(entry)}</td>
             {canConfigure && <td className="px-5 py-3 text-right">{rowAction(entry)}</td>}
@@ -209,7 +213,7 @@ function AccountRows({ items, writable, canConfigure, show }: {
         {items.map((entry) => <li key={entry.id} className="grid min-w-0 gap-4 p-4 sm:p-5">
           <div className="flex flex-wrap items-start justify-between gap-2">{identity(entry)}{status(entry)}</div>
           <dl>
-            <CompanyField label="Caminho do webhook"><code className="wrap-anywhere text-xs">{entry.webhookPath}</code></CompanyField>
+            <CompanyField label="Confirmação">{confirmation(entry)}</CompanyField>
           </dl>
           {canConfigure && <div className="justify-self-start">{rowAction(entry)}</div>}
         </li>)}

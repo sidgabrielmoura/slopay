@@ -6,7 +6,7 @@ import { CurrencyInput } from "@/components/ui/currency-input";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { LoadingConfirmation, LoadingIndicator } from "@/components/ui/loading-indicator";
-import { MAX_PIX_AMOUNT_IN_CENTS, MIN_ASAAS_PIX_AMOUNT_IN_CENTS } from "@/features/pix-receive/pix-receipt";
+import { MAX_PIX_AMOUNT_IN_CENTS, MIN_PIX_AMOUNT_IN_CENTS } from "@/features/pix-receive/pix-receipt";
 import { ApiError } from "@/lib/api-client";
 import { copyShareLink } from "@/lib/copy-share-link";
 import { formatCentsToBrl } from "@/lib/money";
@@ -40,7 +40,7 @@ export function CheckoutLinkDialog({ pixLimit, cardLimit, methods, sandbox, onCr
   });
   const terms = pricing.data;
   const limits = { PIX: pixLimit, CREDIT_CARD: cardLimit };
-  const minimums = { PIX: MIN_ASAAS_PIX_AMOUNT_IN_CENTS, CREDIT_CARD: checkoutMinimumInstallment };
+  const minimums = { PIX: terms?.minimumChargeInCents ?? MIN_PIX_AMOUNT_IN_CENTS, CREDIT_CARD: checkoutMinimumInstallment };
   const quotes = terms ? methods.map(method => {
     const quote = checkoutQuote(amount, terms, method);
     const issue = quote.discountInCents > amount ? "O valor base precisa cobrir o desconto da plataforma."

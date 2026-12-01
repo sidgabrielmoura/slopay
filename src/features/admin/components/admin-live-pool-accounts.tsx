@@ -9,7 +9,10 @@ import { OperationFailure } from "@/components/ui/loading-indicator";
 import { ToastNotice } from "@/components/ui/toast-notice";
 import { IntegrationConfirmationDialog } from "@/features/integrations/components/integration-confirmation-dialog";
 import { ApiError } from "@/lib/api-client";
-import { livePoolAccounts, livePoolDraftSchema, walletProviderLabels, type LivePoolDraft, type WalletProviderCode } from "../admin-live-pool-accounts";
+import { readEfiWalletCredentials } from "../admin-efi-credentials";
+import { livePoolAccounts, livePoolDraftSchema, type LivePoolDraft } from "../admin-live-pool-accounts";
+import { parseWalletProvider, walletProviderLabels, type WalletProviderCode } from "@/lib/payment-providers";
+import { EfiWalletFields } from "./efi-wallet-fields";
 
 type WalletIdentity = { id: string; name: string; walletId: string; providerCode: WalletProviderCode };
 
@@ -40,18 +43,11 @@ export function LiveWalletDialog({ wallet, registrationProviders, onClose, resto
     const identity = { name: wallet?.name ?? form.get("name"), walletId: wallet?.walletId ?? form.get("walletId") };
     let input: unknown = { ...identity, apiKey: form.get("apiKey") };
     if (provider === "EFI") {
-      const file = form.get("certificate");
-      if (!(file instanceof File) || !/\.(p12|pfx)$/i.test(file.name) || file.size === 0 || file.size > 24_576) {
-        setFailure("Selecione o certificado da Efí em .p12 ou .pfx, de até 24 KB.");
-        return;
-      }
       setReading(true);
       try {
-        const certificate = btoa(String.fromCharCode(...new Uint8Array(await file.arrayBuffer())));
-        input = { ...identity, provider, efi: { clientId: form.get("clientId"), clientSecret: form.get("clientSecret"),
-          certificate, certificatePassword: form.get("certificatePassword") || undefined } };
-      } catch {
-        setFailure("Não foi possível ler o certificado. Selecione o arquivo novamente.");
+        input = { ...identity, provider, efi: await readEfiWalletCredentials(form) };
+      } catch (error) {
+        setFailure(error instanceof Error ? error.message : "Confira o certificado da Efí.");
         return;
       } finally {
         setReading(false);
@@ -131,7 +127,7 @@ export function LiveWalletDialog({ wallet, registrationProviders, onClose, resto
               <label id={id + "-provider-label"} htmlFor={id + "-provider"} className="text-sm font-medium">Provedor</label>
               <GlideSelect id={id + "-provider"} aria-labelledby={id + "-provider-label"} size="lg" className="w-full"
                 options={providerOptions} value={provider} required disabled={reading}
-                onChange={value => { setProvider(value === "EFI" ? "EFI" : "ASAAS"); setFailure(""); }} />
+                onChange={value => { const next = parseWalletProvider(value); if (!next) return; setProvider(next); setFailure(""); }} />
             </div>
             <div className="grid gap-2">
               <label htmlFor={id + "-name"} className="text-sm font-medium">Nome da conta</label>
@@ -147,24 +143,7 @@ export function LiveWalletDialog({ wallet, registrationProviders, onClose, resto
           {provider === "ASAAS" ? <div className="grid gap-2">
             <label htmlFor={id + "-key"} className="text-sm font-medium">Chave de API do provedor</label>
             <Input id={id + "-key"} name="apiKey" type="password" className="h-11 font-mono" autoFocus={Boolean(wallet)} required maxLength={511} spellCheck={false} autoComplete="off" />
-          </div> : <div className="grid gap-4">
-            <div className="grid gap-2">
-              <label htmlFor={id + "-client-id"} className="text-sm font-medium">Client ID</label>
-              <Input id={id + "-client-id"} name="clientId" required maxLength={256} spellCheck={false} autoComplete="off" />
-            </div>
-            <div className="grid gap-2">
-              <label htmlFor={id + "-client-secret"} className="text-sm font-medium">Client Secret</label>
-              <Input id={id + "-client-secret"} name="clientSecret" type="password" required maxLength={256} autoComplete="new-password" />
-            </div>
-            <div className="grid gap-2">
-              <label htmlFor={id + "-certificate"} className="text-sm font-medium">Certificado Pix de produção</label>
-              <Input id={id + "-certificate"} name="certificate" type="file" accept=".p12,.pfx" required className="h-auto min-h-11" />
-            </div>
-            <div className="grid gap-2">
-              <label htmlFor={id + "-certificate-password"} className="text-sm font-medium">Senha do certificado (se houver)</label>
-              <Input id={id + "-certificate-password"} name="certificatePassword" type="password" maxLength={256} autoComplete="new-password" />
-            </div>
-          </div>}
+          </div> : <EfiWalletFields id={id} />}
           <ToastNotice message={failure} />
           <DialogFooter>
             <Button type="button" variant="ghost" className="h-11" onClick={() => setOpen(false)}>Cancelar</Button>

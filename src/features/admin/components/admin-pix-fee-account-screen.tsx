@@ -17,6 +17,7 @@ import { ToastNotice } from "@/components/ui/toast-notice";
 import { PixFeeCards } from "@/features/account/components/pix-fee-cards";
 import { ApiError } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/dates";
+import { providerLimitsHelp, walletProviderLabels } from "@/lib/payment-providers";
 import { formatCNPJ } from "@/lib/validators";
 import { balancePositionsPath } from "../admin-balance-positions";
 import { operationalAccountsPath } from "../admin-operational-accounts";
@@ -46,6 +47,7 @@ export function AdminPixFeeAccountScreen({ user, accountId }: { user: AdminIdent
   });
   const denied = result.error instanceof ApiError && [401, 403, 404].includes(result.error.status);
   const wallet = denied ? undefined : result.data;
+  const limitsHelp = wallet?.providerCode && providerLimitsHelp[wallet.providerCode];
 
   return (
     <AdminPanel user={user}>
@@ -88,6 +90,13 @@ export function AdminPixFeeAccountScreen({ user, accountId }: { user: AdminIdent
                     {wallet.feeSource === "CONTRACT" && <p className="text-pretty text-sm text-muted-foreground">Valores contratados na Efí, informados nas configurações da carteira.</p>}
                     {wallet.feeSource === "PROVIDER" && !wallet.canRefresh && <p className="text-pretty text-sm text-muted-foreground">A consulta de tarifas está indisponível nesta carteira.</p>}
                   </div>
+                  {limitsHelp && wallet.providerCode && (
+                    <Button asChild variant="ghost" className="h-11">
+                      <a href={limitsHelp} target="_blank" rel="noreferrer">
+                        Limites no {walletProviderLabels[wallet.providerCode]} <ArrowUpRight aria-hidden="true" />
+                      </a>
+                    </Button>
+                  )}
                   {refresh.isSuccess && (
                     <div role="status" className="flex items-center gap-2 text-sm font-medium">
                       <LoadingConfirmation key={refresh.submittedAt} size={32} animate /> Tarifas atualizadas

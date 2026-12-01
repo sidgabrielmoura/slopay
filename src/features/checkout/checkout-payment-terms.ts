@@ -17,6 +17,8 @@ export const checkoutPaymentTermsSchema = z.strictObject({
 
 export const checkoutPricingVersion = z.int().min(0).max(MAX_PIX_AMOUNT_IN_CENTS);
 export const checkoutPricingSchema = checkoutPaymentTermsSchema.extend({ version: checkoutPricingVersion });
+/** Merchant pricing. Older backends omit `minimumChargeInCents`; callers fall back to the platform constant. */
+export const merchantCheckoutPricingSchema = checkoutPricingSchema.extend({ minimumChargeInCents: z.int().positive().optional() });
 
 export type CheckoutPaymentTerms = z.infer<typeof checkoutPaymentTermsSchema>;
 export type CheckoutPricing = z.infer<typeof checkoutPricingSchema>;

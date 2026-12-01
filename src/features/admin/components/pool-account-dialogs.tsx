@@ -14,19 +14,18 @@ import { SkeletonReveal } from "@/components/ui/skeleton-reveal";
 import { IntegrationConfirmationDialog } from "@/features/integrations/components/integration-confirmation-dialog";
 import type { IntegrationProof } from "@/features/integrations/integration-proof";
 import { ApiError } from "@/lib/api-client";
+import { readEfiWalletCredentials } from "../admin-efi-credentials";
 import {
-  poolAccountInput, poolAccounts, poolModeLabels,
+  asaasPoolDraft, efiPoolDraft, poolAccounts, poolModeLabels,
   type PoolAccount, type PoolAccountChoice, type PoolAccountInput, type PoolCreateResult, type PoolMode, type PoolOwner, type PoolPolicyInput,
 } from "../admin-pool-accounts";
-import { livePoolControls, walletProviderLabels, type WalletProviderCode } from "../admin-live-pool-accounts";
+import { livePoolControls } from "../admin-live-pool-accounts";
+import { parseWalletProvider, walletProviderLabels, type WalletProviderCode } from "@/lib/payment-providers";
 import { retryAdminRead } from "../admin-query";
 import { CompanyField } from "./company-display";
+import { EfiWalletFields } from "./efi-wallet-fields";
 
 type DialogCallbacks = { onClose: () => void; restoreFocus: () => void; onChange: () => void };
-const sandboxProviderOptions = [
-  { value: "ASAAS", label: walletProviderLabels.ASAAS },
-  { value: "EFI", label: walletProviderLabels.EFI, tag: "Produção" },
-];
 const modes = Object.entries(poolModeLabels).map(([value, label]) => ({ value, label }));
 const descriptions: Record<PoolMode, string> = {
   RANDOM: "Participam do sorteio todas as contas elegíveis.",
@@ -80,35 +79,60 @@ function useFailure(onChange: () => void) {
   return { failure, attempt };
 }
 
-export function PoolRegistrationDialog({ onClose, restoreFocus, onChange }: DialogCallbacks) {
+export function PoolRegistrationDialog({ registrationProviders, onClose, restoreFocus, onChange }:
+  DialogCallbacks & { registrationProviders: WalletProviderCode[] }) {
   const id = useId();
   const [open, setOpen] = useState(true);
-  const [provider, setProvider] = useState<WalletProviderCode>("ASAAS");
+  const [provider, setProvider] = useState<WalletProviderCode>(registrationProviders[0] ?? "ASAAS");
+  const [reading, setReading] = useState(false);
   const [error, setError] = useState<{ field: string; message: string }>();
-  const [draft, setDraft] = useState<Omit<PoolAccountInput, "apiKey">>();
+  const [draft, setDraft] = useState<{ name: string; walletId: string; customerId?: string; provider: WalletProviderCode }>();
   const [result, setResult] = useState<PoolCreateResult>();
   const prepared = useRef<PoolAccountInput>(null);
-  const secret = useRef("");
   const { attempt, failure } = useFailure(onChange);
-  const requiresProduction = provider === "EFI";
+  const providerOptions = registrationProviders.map(value => ({ value, label: walletProviderLabels[value] }));
+  const canSubmit = registrationProviders.includes(provider);
 
-  function review(event: FormEvent<HTMLFormElement>) {
+  async function review(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (requiresProduction) return;
-    const form = new FormData(event.currentTarget);
-    const data = poolAccountInput.safeParse(Object.fromEntries(form));
+    if (reading || !canSubmit) return;
+    const element = event.currentTarget;
+    const form = new FormData(element);
+    let input: unknown = Object.fromEntries(form);
+    setError(undefined);
+    if (provider === "EFI") {
+      setReading(true);
+      try {
+        input = { provider, name: form.get("name"), walletId: form.get("walletId"), efi: await readEfiWalletCredentials(form) };
+      } catch (error) {
+        setError({ field: "certificate", message: error instanceof Error ? error.message : "Confira o certificado da Efí." });
+        (element.elements.namedItem("certificate") as HTMLInputElement | null)?.focus();
+        return;
+      } finally {
+        setReading(false);
+      }
+    }
+    const data = (provider === "EFI" ? efiPoolDraft : asaasPoolDraft).safeParse(input);
     if (!data.success) {
-      const field = String(data.error.issues[0]?.path[0] ?? "name");
-      const message = field === "walletId" ? "Informe o ID da carteira do provedor no formato UUID."
+      const [section, key] = data.error.issues[0]?.path ?? [];
+      const field = String(section === "efi" ? key ?? "clientId" : section ?? "name");
+      const message = field === "walletId" ? (provider === "EFI" ? "Informe uma chave Pix de teste no formato UUID." : "Informe o ID da carteira no formato UUID.")
         : field === "customerId" ? "Informe o ID do pagador com o prefixo cus_."
         : field === "apiKey" ? "Confira o formato da chave de API do provedor."
+        : section === "efi" ? "Confira as credenciais de Homologação da Efí."
         : "Informe um nome válido para a conta.";
       setError({ field, message });
-      (event.currentTarget.elements.namedItem(field) as HTMLInputElement | null)?.focus();
+      const input = element.elements.namedItem(field);
+      if (input instanceof HTMLInputElement) input.focus();
       return;
     }
     prepared.current = data.data;
     setOpen(false);
+  }
+
+  function reviewedInput() {
+    if (!prepared.current) throw new Error("Revise os dados da carteira novamente.");
+    return prepared.current;
   }
 
   if (draft) return (
@@ -116,16 +140,18 @@ export function PoolRegistrationDialog({ onClose, restoreFocus, onChange }: Dial
       scope={`pool-account:create:${draft.walletId}`}
       title="Confirmar cadastro da conta bolsão" description="Após a verificação no provedor, a conta será habilitada para o roteamento."
       completed="Conta bolsão cadastrada" preventOutsideClose
-      options={() => poolAccounts.registrationOptions({ ...draft, apiKey: secret.current })}
-      apply={(proof) => attempt(() => poolAccounts.register({ ...draft, apiKey: secret.current }, proof))}
-      onSuccess={(value) => { secret.current = ""; setResult(value); onChange(); }}
-      onClose={() => { secret.current = ""; onClose(); }} restoreFocus={restoreFocus}
-      resultContent={result && <WebhookCredentials result={result} />}>
+      options={() => poolAccounts.registrationOptions(reviewedInput())}
+      apply={(proof) => attempt(() => poolAccounts.register(reviewedInput(), proof))}
+      onSuccess={(value) => { prepared.current = null; setResult(value); onChange(); }}
+      onClose={() => { prepared.current = null; onClose(); }} restoreFocus={restoreFocus}
+      resultContent={result && (result.webhookToken && result.account.webhookPath
+        ? <WebhookCredentials token={result.webhookToken} path={result.account.webhookPath} />
+        : <p className="text-pretty text-sm text-muted-foreground">As cobranças desta carteira são confirmadas por consulta à Efí Homologação.</p>)}>
       <dl className="grid min-w-0 gap-3 rounded-lg border border-border bg-muted/40 p-4">
         <CompanyField label="Conta">{draft.name}</CompanyField>
-        <CompanyField label="Provedor">{walletProviderLabels.ASAAS}</CompanyField>
-        <CompanyField label="ID da carteira">{draft.walletId}</CompanyField>
-        <CompanyField label="ID do pagador">{draft.customerId}</CompanyField>
+        <CompanyField label="Provedor">{walletProviderLabels[draft.provider]}</CompanyField>
+        <CompanyField label={draft.provider === "EFI" ? "Chave Pix aleatória" : "ID da carteira"}>{draft.walletId}</CompanyField>
+        {draft.customerId && <CompanyField label="ID do pagador">{draft.customerId}</CompanyField>}
       </dl>
       {failure && <OperationFailure message={failure} />}
     </IntegrationConfirmationDialog>
@@ -136,37 +162,31 @@ export function PoolRegistrationDialog({ onClose, restoreFocus, onChange }: Dial
   }
 
   return (
-    <EditDialog open={open} close={() => setOpen(false)} title="Cadastrar conta bolsão"
+    <EditDialog open={open} close={() => { if (!reading) setOpen(false); }} title="Cadastrar conta bolsão"
       description="Selecione o provedor da conta que será usada nos recebimentos de teste."
-      disabled={requiresProduction}
+      disabled={reading || !canSubmit}
       review={review} finishClose={() => {
         const value = prepared.current;
-        prepared.current = null;
         if (!value) { restoreFocus(); onClose(); return; }
-        const { apiKey, ...data } = value;
-        secret.current = apiKey;
-        setDraft(data);
+        setDraft({ name: value.name, walletId: value.walletId, provider: "efi" in value ? "EFI" : "ASAAS",
+          customerId: "customerId" in value ? value.customerId : undefined });
       }}>
       <div className="grid gap-2">
         <label htmlFor={`${id}-provider`} className="text-sm font-medium">Provedor</label>
-        <GlideSelect id={`${id}-provider`} className="w-full" size="lg" options={sandboxProviderOptions} value={provider} required
-          aria-describedby={requiresProduction ? `${id}-provider-help` : undefined}
-          onChange={value => { setProvider(value === "EFI" ? "EFI" : "ASAAS"); setError(undefined); }} />
+        <GlideSelect id={`${id}-provider`} className="w-full" size="lg" options={providerOptions} value={provider} required disabled={reading}
+          onChange={value => { const next = parseWalletProvider(value); if (!next) return; setProvider(next); setError(undefined); }} />
       </div>
-      {requiresProduction ? (
-        <p id={`${id}-provider-help`} role="status" className="text-pretty text-sm text-muted-foreground">
-          Cadastre carteiras Efí em Carteiras → Saldos e configuração no ambiente de produção.
-        </p>
-      ) : <>
-        <div className="grid gap-2">
-          <label htmlFor={`${id}-name`} className="text-sm font-medium">Nome da conta</label>
-          <Input id={`${id}-name`} className="h-11" name="name" maxLength={100} placeholder="Ex. Operação Norte" required {...invalid("name")} />
-        </div>
-        <div className="grid gap-2">
-          <label htmlFor={`${id}-wallet`} className="text-sm font-medium">ID da carteira do provedor</label>
-          <Input id={`${id}-wallet`} className="h-11 font-mono" name="walletId" maxLength={36} autoComplete="off" spellCheck={false}
-            required {...invalid("walletId")} />
-        </div>
+      <div className="grid gap-2">
+        <label htmlFor={`${id}-name`} className="text-sm font-medium">Nome da conta</label>
+        <Input id={`${id}-name`} className="h-11" name="name" maxLength={100} placeholder="Ex. Operação Norte" required {...invalid("name")} />
+      </div>
+      <div className="grid gap-2">
+        <label htmlFor={`${id}-wallet`} className="text-sm font-medium">{provider === "EFI" ? "Chave Pix aleatória (EVP)" : "ID da carteira do provedor"}</label>
+        <Input key={provider} id={`${id}-wallet`} className="h-11 font-mono" name="walletId" maxLength={36} autoComplete="off" spellCheck={false}
+          required aria-describedby={provider === "EFI" ? `${id}-wallet-help` : undefined} {...invalid("walletId")} />
+        {provider === "EFI" && <p id={`${id}-wallet-help`} className="text-pretty text-sm text-muted-foreground">Use uma chave Pix de teste no formato UUID.</p>}
+      </div>
+      {provider === "EFI" ? <EfiWalletFields id={id} sandbox invalidField={error?.field} errorId={`${id}-error`} /> : <>
         <div className="grid gap-2">
           <label htmlFor={`${id}-customer`} className="text-sm font-medium">ID do pagador de teste</label>
           <Input id={`${id}-customer`} className="h-11 font-mono" name="customerId" maxLength={64} placeholder="cus_…" autoComplete="off" spellCheck={false}
@@ -184,12 +204,12 @@ export function PoolRegistrationDialog({ onClose, restoreFocus, onChange }: Dial
   );
 }
 
-function WebhookCredentials({ result }: { result: PoolCreateResult }) {
+function WebhookCredentials({ token, path }: { token: string; path: string }) {
   const [message, setMessage] = useState("");
 
   async function copyToken() {
     try {
-      await navigator.clipboard.writeText(result.webhookToken);
+      await navigator.clipboard.writeText(token);
       setMessage("Token copiado.");
     } catch {
       setMessage("Selecione o token para copiá-lo.");
@@ -204,9 +224,9 @@ function WebhookCredentials({ result }: { result: PoolCreateResult }) {
       </p>
       <p className="text-pretty text-sm text-muted-foreground">O provedor envia o token no cabeçalho <code>asaas-access-token</code>. Este token aparece uma única vez.</p>
       <dl className="grid min-w-0 gap-3">
-        <CompanyField label="Caminho do webhook"><code className="wrap-anywhere">{result.account.webhookPath}</code></CompanyField>
+        <CompanyField label="Caminho do webhook"><code className="wrap-anywhere">{path}</code></CompanyField>
         <CompanyField label="Token do webhook">
-          <code className="select-all wrap-anywhere">{result.webhookToken}</code>
+          <code className="select-all wrap-anywhere">{token}</code>
         </CompanyField>
       </dl>
       <Button type="button" variant="outline" className="h-11 w-fit" onClick={() => void copyToken()}>

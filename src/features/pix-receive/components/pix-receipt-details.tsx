@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type Ref } from "react";
-import { Check, Copy, QrCode } from "lucide-react";
+import { Check, Copy, FlaskConical, QrCode } from "lucide-react";
 import { PanelAmount } from "@/components/layout/panel-privacy";
 import { Button } from "@/components/ui/button";
 import { ImageLoadingSurface } from "@/components/ui/image-loading";
 import { Input } from "@/components/ui/input";
 import { ToastNotice } from "@/components/ui/toast-notice";
-import { LoadingConfirmation, OperationFailure } from "@/components/ui/loading-indicator";
+import { LoadingConfirmation, LoadingIndicator, OperationFailure } from "@/components/ui/loading-indicator";
 import { ShareReceiptButton } from "@/features/receipts/share-receipt-button";
 import { ShareCheckoutButton } from "@/features/checkout/share-checkout-button";
 import { formatDateTime } from "@/lib/dates";
@@ -23,7 +23,7 @@ function pixExpiration(value: string) {
 
 export function PixReceiptDetails({
   receipt, environment, inline, headingRef, statusUnavailable, statusFetching, code, qrError, qrFetching,
-  onRetryQr, onSimulate, simulationRequested, onReconcile, reconciling, animateOutcome, onOutcomeEnd, onClose, onNew, canShareCheckout,
+  onRetryQr, onSimulate, simulation, simulationRequested, onReconcile, reconciling, animateOutcome, onOutcomeEnd, onClose, onNew, canShareCheckout,
 }: {
   receipt: PixReceipt;
   environment: "demo" | "sandbox" | "live";
@@ -36,6 +36,8 @@ export function PixReceiptDetails({
   qrFetching: boolean;
   onRetryQr: () => void;
   onSimulate?: () => Promise<void>;
+  /** Provider guidance for the Sandbox simulation. Without `onSimulate`, the button stays visible and disabled. */
+  simulation?: string;
   simulationRequested: boolean;
   onReconcile?: () => void;
   reconciling?: boolean;
@@ -46,6 +48,7 @@ export function PixReceiptDetails({
   canShareCheckout?: boolean;
 }) {
   const codeId = useId();
+  const simulationHintId = useId();
   const qrRegion = useRef<HTMLDivElement>(null);
   const [copiedPayload, setCopiedPayload] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -202,10 +205,24 @@ export function PixReceiptDetails({
           </div>
         )
       )}
-      {!demo && waiting && onSimulate && (
-        <Button type="button" variant="outline" disabled={busy || simulationRequested} aria-busy={busy} onClick={simulate} className="h-11 w-full">
-          {busy ? "Solicitando simulação…" : "Simular pagamento"}
-        </Button>
+      {!demo && waiting && simulation && (
+        <div className="space-y-2">
+          <Button type="button" variant="outline" disabled={busy || simulationRequested || !onSimulate} aria-busy={busy}
+            aria-describedby={simulationHintId} onClick={simulate} className="h-11 w-full">
+            <span className={styles.labelSwap}>
+              <span data-active={!busy && !simulationRequested} aria-hidden={busy || simulationRequested}>
+                <FlaskConical aria-hidden="true" className="size-4" /> Simular Pix
+              </span>
+              <span data-active={busy} aria-hidden={!busy}>
+                <LoadingIndicator active={busy} /> Solicitando simulação…
+              </span>
+              <span data-active={!busy && simulationRequested} aria-hidden={busy || !simulationRequested}>
+                <Check aria-hidden="true" className="size-4" /> Simulação solicitada
+              </span>
+            </span>
+          </Button>
+          <p id={simulationHintId} className="text-pretty text-sm text-muted-foreground">{simulation}</p>
+        </div>
       )}
       {waiting && simulationError && <OperationFailure message={simulationError} />}
       <ToastNotice message={copyError} persistent />

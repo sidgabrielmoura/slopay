@@ -4,7 +4,7 @@ import { requireCheckoutAccess } from "@/features/checkout/checkout-access";
 import type { CheckoutLinkCreation } from "@/features/checkout/checkout-link-dialog";
 import { CheckoutLinksScreen } from "@/features/checkout/checkout-links-screen";
 import { checkoutMinimumInstallment } from "@/features/checkout/checkout-payment-terms";
-import { MIN_ASAAS_PIX_AMOUNT_IN_CENTS } from "@/features/pix-receive/pix-receipt";
+import { MIN_PIX_AMOUNT_IN_CENTS } from "@/features/pix-receive/pix-receipt";
 import { canActInSupport } from "@/lib/support-scope";
 
 export const metadata: Metadata = { title: checkoutLinksTitle };
@@ -15,7 +15,8 @@ export default async function CheckoutLinksPage() {
   const methods = initialDraft.paymentMethods;
   const pixLimit = linkLimitInCents ?? 0;
   const cardLimit = cardLimitInCents ?? 0;
-  const pixReady = !methods.includes("PIX") || (pixCheckoutAvailable && pixLimit >= MIN_ASAAS_PIX_AMOUNT_IN_CENTS);
+  // Coarse gate only: the dialog validates each total against `minimumChargeInCents` from the pricing response.
+  const pixReady =!methods.includes("PIX") || (pixCheckoutAvailable && pixLimit >= MIN_PIX_AMOUNT_IN_CENTS);
   const cardReady = !methods.includes("CREDIT_CARD") || (cardCheckoutAvailable && cardLimit >= checkoutMinimumInstallment);
   const canManage = canActInSupport(user.support, "payments");
   const creation: CheckoutLinkCreation | undefined = canManage && pixReady && cardReady

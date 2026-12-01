@@ -2,7 +2,7 @@ import "server-only";
 
 import type { NextRequest } from "next/server";
 import type { ZodType } from "zod";
-import { asaasPixMinimumMessage, type PixPayer } from "@/features/pix-receive/pix-receipt";
+import { pixMinimumMessage, type PixPayer } from "@/features/pix-receive/pix-receipt";
 import { developmentFeaturesEnabled } from "@/config/development";
 import { appOrigin, requestBackend } from "./auth-backend";
 import { accessCookie } from "./session";
@@ -80,7 +80,7 @@ export async function forwardPixRequest(
       if (payload && response.status === 400) {
         const data = await response.json().catch(() => null);
         if (data?.code === "PIX_AMOUNT_BELOW_MINIMUM") {
-          return pixResponse({ code: data.code, message: asaasPixMinimumMessage }, 400);
+          return pixResponse({ code: data.code, message: pixMinimumMessage }, 400);
         }
         if (["INVALID_PIX_PAYER", "PIX_PAYER_REQUIRED"].includes(data?.code))
           return pixResponse({ code: data.code, message: "Confira o nome e o CPF ou CNPJ do pagador." }, 400);

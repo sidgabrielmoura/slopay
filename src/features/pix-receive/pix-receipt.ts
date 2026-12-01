@@ -1,8 +1,12 @@
 import { z } from "zod";
+import { walletProviderSchema, type WalletProviderCode } from "@/lib/payment-providers";
 
 export const MAX_PIX_AMOUNT_IN_CENTS = 2_147_483_647;
-export const MIN_ASAAS_PIX_AMOUNT_IN_CENTS = 500;
-export const asaasPixMinimumMessage = "O valor mínimo para receber Pix no provedor é R$ 5,00.";
+/** Platform minimum for a Pix charge, used until the backend reports `minimumChargeInCents`. */
+export const MIN_PIX_AMOUNT_IN_CENTS = 500;
+/** Efí Homologação confirms charges up to this amount automatically; it has no simulation endpoint. */
+export const EFI_SANDBOX_AUTO_CONFIRM_LIMIT_IN_CENTS = 1_000;
+export const pixMinimumMessage = "O valor mínimo para receber Pix é R$ 5,00.";
 
 export const pixAmountSchema = z.int().min(1).max(MAX_PIX_AMOUNT_IN_CENTS);
 export const pixPaymentIdSchema = z.uuidv4();
@@ -16,6 +20,7 @@ export const pixReceiptDatesSchema = z.object({
 export const pixPaymentSchema = z.object({
   id: pixPaymentIdSchema,
   environment: z.enum(["sandbox", "live"]),
+  providerCode: walletProviderSchema.optional(),
   amountInCents: pixAmountSchema,
   externalId: pixExternalIdSchema.nullish(),
   currency: z.literal("BRL"),
@@ -42,6 +47,7 @@ export type PixReceipt = {
   amountInCents: number;
   status: PixReceiptStatus;
   qrCodeAvailable: boolean;
+  providerCode?: WalletProviderCode;
   externalId?: string | null;
   qrCode?: PixReceiptCode | null;
 };

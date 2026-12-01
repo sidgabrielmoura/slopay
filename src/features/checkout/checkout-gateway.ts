@@ -4,7 +4,7 @@ import { shareTokenSchema } from "@/features/receipts/pix-receipt-share";
 import { requestPixGateway } from "@/lib/pix-gateway-client";
 import { checkoutDraftSchema, checkoutPaymentMethod, checkoutPaymentMethods, pixCheckoutMethods, type CheckoutDraft } from "./checkout-draft";
 import { checkoutPayerSchema, type CheckoutPayer } from "./checkout-payer";
-import { checkoutMaximumInstallments, checkoutPaymentTermsSchema, checkoutPricingSchema, checkoutPricingVersion } from "./checkout-payment-terms";
+import { checkoutMaximumInstallments, checkoutPaymentTermsSchema, checkoutPricingVersion, merchantCheckoutPricingSchema } from "./checkout-payment-terms";
 
 export { shareTokenSchema as checkoutTokenSchema };
 export const checkoutSaveUnavailable = "Não foi possível salvar a personalização do checkout.";
@@ -93,7 +93,7 @@ export function createCheckoutLink(id: string) {
 }
 
 export function readCheckoutPricing(signal: AbortSignal) {
-  return requestPixGateway("/api/merchant/checkout/pricing", checkoutPricingSchema, checkoutPricingUnavailable, { signal });
+  return requestPixGateway("/api/merchant/checkout/pricing", merchantCheckoutPricingSchema, checkoutPricingUnavailable, { signal });
 }
 
 export function createPayableCheckoutLink(input: Omit<z.infer<typeof checkoutLinkInput>, "paymentTerms" | "pricingVersion"> & { pricingVersion: number }) {

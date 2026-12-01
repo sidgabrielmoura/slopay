@@ -2,7 +2,6 @@ import { z } from "zod";
 
 export const taxesAndLimitsPath = "/conta/taxas-e-limites";
 export const pixConditionsUnavailable = "Não foi possível consultar taxas e limites.";
-export const asaasPixLimitsHelp = "https://central.ajuda.asaas.com/hc/pt-br/articles/32013199501723-Como-consultar-meus-limites-Pix";
 
 const cents = z.int().nonnegative();
 const promotion = z.object({

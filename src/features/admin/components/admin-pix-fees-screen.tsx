@@ -15,7 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { SkeletonReveal } from "@/components/ui/skeleton-reveal";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ToastNotice } from "@/components/ui/toast-notice";
-import { asaasPixLimitsHelp } from "@/features/account/pix-conditions";
+import { providerLimitsHelp, walletProviderLabels, type WalletProviderCode } from "@/lib/payment-providers";
 import { ApiError } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/dates";
 import { formatCNPJ } from "@/lib/validators";
@@ -68,9 +68,16 @@ function AppliedLimits({ limits, loading }: { limits?: PixFeeLimits; loading: bo
           <h2 id="pix-fee-limits" className="text-balance text-lg font-semibold">Limites de operação</h2>
           <p className="text-pretty text-sm text-muted-foreground">Os valores por horário e por transação ficam em Pix → Meus limites no provedor.</p>
         </div>
-        <Button asChild variant="ghost" className="h-11">
-          <a href={asaasPixLimitsHelp} target="_blank" rel="noreferrer">Como consultar <ArrowUpRight aria-hidden="true" /></a>
-        </Button>
+        {/* This summary covers every wallet, so each provider with a help article gets its own named link. */}
+        <div className="flex flex-wrap gap-1">
+          {Object.entries(providerLimitsHelp).map(([code, href]) => (
+            <Button key={code} asChild variant="ghost" className="h-11">
+              <a href={href} target="_blank" rel="noreferrer">
+                Como consultar no {walletProviderLabels[code as WalletProviderCode]} <ArrowUpRight aria-hidden="true" />
+              </a>
+            </Button>
+          ))}
+        </div>
       </div>
       <SkeletonReveal flow revealed={!loading} skeleton={
         <div className={grid}>{[1, 2, 3].map((index) => (

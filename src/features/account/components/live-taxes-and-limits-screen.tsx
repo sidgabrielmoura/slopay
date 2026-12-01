@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { ToastNotice } from "@/components/ui/toast-notice";
 import { requestPixGateway } from "@/lib/pix-gateway-client";
-import { asaasPixLimitsHelp, pixConditionsSchema, pixConditionsUnavailable } from "../pix-conditions";
+import { pixConditionsSchema, pixConditionsUnavailable } from "../pix-conditions";
+import { providerLimitsHelp } from "@/lib/payment-providers";
 import type { z } from "zod";
 import { PixConditionsLayout, PixTermsList, PixTermsLoading, StatementFeesLink } from "./pix-conditions-layout";
 import { PixFeeCards } from "./pix-fee-cards";
@@ -93,7 +94,8 @@ function AccountLimits({ data }: { data: PixTerms }) {
           </p>
         </div>
         <Button asChild variant="outline" className="h-11">
-          <a href={asaasPixLimitsHelp} target="_blank" rel="noreferrer">Como consultar <ArrowUpRight aria-hidden="true" /></a>
+          {/* /payments/pix/conditions does not report the provider yet, so the Sandbox keeps the Asaas article. */}
+          <a href={providerLimitsHelp.ASAAS} target="_blank" rel="noreferrer">Como consultar <ArrowUpRight aria-hidden="true" /></a>
         </Button>
       </div>}
     </>

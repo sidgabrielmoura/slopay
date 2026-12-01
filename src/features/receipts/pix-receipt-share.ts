@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isOfficialReceiptUrl } from "@/lib/payment-providers";
 import { requestPixGateway } from "@/lib/pix-gateway-client";
 import type { LiveTransactionDetail } from "@/features/transactions/live-transactions";
 
@@ -14,7 +15,6 @@ export const receiptShareSchema = z.object({
   expiresAt: z.iso.datetime(),
 });
 
-const officialReceiptUrl = /^https:\/\/(?:www\.|sandbox\.)?asaas\.com(?:\/comprovantes\/[A-Za-z0-9_-]+|\/\d{3}\/comprovantes\/h\/(?:[A-Za-z0-9_+=-]|%2[BbFf]|%3[Dd])+)\/?$/;
 const maskedDocument = /^(?:\*{3}\.\d{3}\.\d{3}-\*{2}|\*{2}\.[A-Z0-9]{3}\.[A-Z0-9]{3}\/\*{4}-\*{2})$/;
 const receiptParty = z.object({
   name: z.string().min(1).max(160).nullable(),
@@ -39,7 +39,8 @@ export const sharedReceiptSchema = z.object({
     createdAt: z.iso.datetime(),
     providerId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
     endToEndId: z.string().regex(/^E[A-Za-z0-9]{31}$/).nullable(),
-    officialUrl: z.string().max(500).regex(officialReceiptUrl).nullable(),
+    // The contract has no provider, so any provider rule may match; the backend validates it too.
+    officialUrl: z.string().max(500).refine(url => isOfficialReceiptUrl(url)).nullable(),
     counterparty: receiptParty,
     payer: identifiedParty.nullish(),
     recipient: identifiedParty.nullish(),

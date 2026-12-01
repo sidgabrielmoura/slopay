@@ -13,9 +13,11 @@ import { LoadingIndicator, OperationFailure } from "@/components/ui/loading-indi
 import { ToastNotice } from "@/components/ui/toast-notice";
 import { ApiError } from "@/lib/api-client";
 import { formatCentsToBrl } from "@/lib/money";
+import { requestPixGateway } from "@/lib/pix-gateway-client";
+import { pixConditionsSchema, pixConditionsUnavailable } from "@/features/account/pix-conditions";
 import { cn } from "@/lib/utils";
 import { usePreferences } from "@/providers/preferences-provider";
-import { asaasPixMinimumMessage, MAX_PIX_AMOUNT_IN_CENTS, MIN_ASAAS_PIX_AMOUNT_IN_CENTS, pixAmountSchema, pixExternalIdSchema, pixPayerSchema, pixPaymentIdSchema, type PixReceipt, type PixReceiveGateway } from "../pix-receipt";
+import { pixMinimumMessage, EFI_SANDBOX_AUTO_CONFIRM_LIMIT_IN_CENTS, MAX_PIX_AMOUNT_IN_CENTS, MIN_PIX_AMOUNT_IN_CENTS, pixAmountSchema, pixExternalIdSchema, pixPayerSchema, pixPaymentIdSchema, type PixReceipt, type PixReceiveGateway } from "../pix-receipt";
 import { PixAmountField } from "./pix-amount-field";
 import { PixFlowTitle, PixOperationSurface } from "./pix-operation-surface";
 import { PixReceiptCard, receiptStatusLabels } from "./pix-receipt-card";
@@ -114,6 +116,18 @@ export function DashboardPixReceive({ gateway, environment, accountId, available
     }
   }, [remember, storeKey]);
 
+  // The backend reports the platform minimum; the constant only covers the time before it answers.
+  const conditions = useQuery({
+    queryKey: ["pix-conditions", accountId],
+    queryFn: ({ signal }) => requestPixGateway("/api/payments/pix/conditions", pixConditionsSchema, pixConditionsUnavailable, { signal }),
+    enabled: remember && open,
+    retry: false,
+    staleTime: 60_000,
+  });
+  const minimumCharge = conditions.data?.environment ? conditions.data.minimumChargeInCents : MIN_PIX_AMOUNT_IN_CENTS;
+  const minimumMessage = minimumCharge === MIN_PIX_AMOUNT_IN_CENTS ? pixMinimumMessage
+    : `O valor mínimo para receber Pix é ${formatCentsToBrl(minimumCharge)}.`;
+
   const status = useQuery({
     queryKey,
     enabled: Boolean(trackedReference),
@@ -208,12 +222,12 @@ export function DashboardPixReceive({ gateway, environment, accountId, available
     if (!available || submittingLock.current) return;
     const amount = pixAmountSchema.safeParse(intent?.amountInCents ?? amountInCents);
     if (!amount.success) {
-      const minimum = remember ? MIN_ASAAS_PIX_AMOUNT_IN_CENTS : 1;
+      const minimum = remember ? minimumCharge : 1;
       setAmountError(`Informe um valor entre ${formatCentsToBrl(minimum)} e ${formatCentsToBrl(MAX_PIX_AMOUNT_IN_CENTS)}.`);
       return;
     }
-    if (!intent && remember && amount.data < MIN_ASAAS_PIX_AMOUNT_IN_CENTS) {
-      setAmountError(asaasPixMinimumMessage);
+    if (!intent && remember && amount.data < minimumCharge) {
+      setAmountError(minimumMessage);
       return;
     }
 
@@ -264,8 +278,29 @@ export function DashboardPixReceive({ gateway, environment, accountId, available
     }
   }
 
+  // Each provider simulates through its own Sandbox flow; the receipt changes only after the gateway confirms it.
+  const sandboxPending = !live && development && receipt?.status === "pending";
+  const efi = receipt?.providerCode === "EFI";
+  const efiSimulable = efi && receipt.amountInCents <= EFI_SANDBOX_AUTO_CONFIRM_LIMIT_IN_CENTS;
+  const simulationGuide = !sandboxPending ? undefined
+    : efi
+      ? efiSimulable
+        ? "A Efí Homologação confirma automaticamente cobranças de até R$ 10,00. A simulação consulta essa confirmação no provedor."
+        : "A Efí Homologação confirma somente cobranças de até R$ 10,00. Gere uma nova cobrança nesse limite para simular o pagamento."
+      : gateway.requestSimulation || gateway.simulate
+        ? "O Asaas Sandbox confirma o pagamento e o gateway registra o recebimento pelo webhook."
+        : undefined;
+  const canSimulate = Boolean(simulationGuide) && (efi ? efiSimulable && Boolean(gateway.requestReconciliation) : true);
+
   async function simulate() {
     if (!receipt) return;
+    if (receipt.providerCode === "EFI") {
+      await gateway.requestReconciliation!(receipt.id);
+      setSimulationRequestedFor(receipt.id);
+      setManualCheck({ id: receipt.id, until: Date.now() + 20_000 });
+      void status.refetch({ cancelRefetch: false });
+      return;
+    }
     if (gateway.requestSimulation) {
       await gateway.requestSimulation(receipt.id);
       setSimulationRequestedFor(receipt.id);
@@ -362,9 +397,13 @@ export function DashboardPixReceive({ gateway, environment, accountId, available
                 void qrCode.refetch({ cancelRefetch: false });
               }
             }}
-            onSimulate={!live && development && (gateway.simulate || (gateway.requestSimulation && receipt.status === "pending")) ? simulate : undefined}
+            onSimulate={environment === "demo" ? (development && gateway.simulate ? simulate : undefined)
+              : canSimulate ? simulate : undefined}
+            simulation={simulationGuide}
             simulationRequested={simulationRequestedFor === receipt.id}
-            onReconcile={!live && gateway.requestReconciliation && receipt.status === "review" ? () => reconciliation.mutate(receipt.id) : undefined}
+            onReconcile={!live && gateway.requestReconciliation &&
+              (receipt.status === "review" || (efi && receipt.status === "pending" && !canSimulate))
+              ? () => reconciliation.mutate(receipt.id) : undefined}
             reconciling={reconciliation.isPending}
             animateOutcome={animateOutcome}
             onOutcomeEnd={() => setAnimateOutcome(false)}
