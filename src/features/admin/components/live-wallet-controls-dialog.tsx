@@ -10,6 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { CurrencyInput } from "@/components/ui/currency-input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { HelpTooltip } from "@/components/ui/help-tooltip";
+import { Input } from "@/components/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { OperationFailure } from "@/components/ui/loading-indicator";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -22,6 +23,7 @@ import { livePoolControls, liveWalletControlDraft, type LiveWalletControlDraft, 
 
 type Props = { poolId: string; name: string; adminId: string; onClose: () => void; restoreFocus: () => void; onChange: () => void };
 type Controls = z.infer<typeof walletControlsSchema>;
+const percent = new Intl.NumberFormat("pt-BR", { style: "percent", maximumFractionDigits: 2 });
 
 export function LiveWalletControlsDialog(props: Props) {
   const { adminId, poolId, name, onClose, restoreFocus, onChange } = props;
@@ -67,7 +69,10 @@ export function LiveWalletControlsDialog(props: Props) {
         <h3 className="wrap-anywhere font-semibold">{name}</h3>
         <p>Recebimentos {review.receives ? "habilitados" : "pausados"}</p>
         <p>Saques {review.withdraws ? "habilitados" : "pausados"}</p>
-        {review.withdraws && <p>Tarifa máxima por saque {formatCentsToBrl(review.feeLimit ?? 0)}</p>}
+        {review.withdraws && <p>Tarifa por saque {formatCentsToBrl(review.feeLimit ?? 0)}</p>}
+        {review.receives && review.efiReceiptFixedFeeCents !== undefined && (
+          <p>Tarifa da Efí por recebimento {formatCentsToBrl(review.efiReceiptFixedFeeCents)} + {percent.format((review.efiReceiptFeeBps ?? 0) / 10_000)}</p>
+        )}
       </div>
       {failure && <OperationFailure message={failure} />}
     </IntegrationConfirmationDialog>
@@ -108,17 +113,30 @@ function WalletSettingsForm({ poolId, data, onReview, onCancel }: {
   const [receives, setReceives] = useState(data.receives);
   const [withdraws, setWithdraws] = useState(data.withdraws);
   const [feeLimit, setFeeLimit] = useState(data.feeLimit ?? 0);
+  const [receiptFixedFee, setReceiptFixedFee] = useState(data.efiReceiptFixedFeeCents ?? 0);
   const [error, setError] = useState("");
+  const efi = data.providerCode === "EFI";
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const eventsToken = String(form.get("eventsToken") ?? "").trim() || undefined;
     const validationToken = String(form.get("validationToken") ?? "").trim() || undefined;
+    const percentage = String(form.get("receiptPercentage") ?? "").trim();
+    if (efi && receives && !/^\d{1,2}(?:[.,]\d{1,2})?$/.test(percentage)) {
+      setError("Informe o percentual contratado na Efí, com até duas casas decimais.");
+      return;
+    }
     const result = liveWalletControlDraft.safeParse({ poolId, receives, withdraws,
-      feeLimit: withdraws ? feeLimit : undefined, eventsToken, validationToken });
-    if (!result.success || ((receives || withdraws) && !data.eventsConfigured && !eventsToken) ||
-        (withdraws && !data.validationConfigured && !validationToken) || (eventsToken && eventsToken === validationToken)) {
+      feeLimit: withdraws ? feeLimit : undefined, eventsToken, validationToken,
+      ...(efi && receives && { efiReceiptFixedFeeCents: receiptFixedFee,
+        efiReceiptFeeBps: Math.round(Number(percentage.replace(",", ".")) * 100) }) });
+    if (efi && (receives || withdraws) && !data.eventsUrl) {
+      setError("Configure o endereço mTLS da Efí no servidor para habilitar a carteira.");
+      return;
+    }
+    if (!result.success || (!efi && (((receives || withdraws) && !data.eventsConfigured && !eventsToken) ||
+        (withdraws && !data.validationConfigured && !validationToken) || (eventsToken && eventsToken === validationToken)))) {
       setError("Confira os tokens configurados. Use tokens distintos, de 32 a 255 caracteres, para eventos e validação de saques.");
       return;
     }
@@ -134,15 +152,39 @@ function WalletSettingsForm({ poolId, data, onReview, onCancel }: {
           <label className="flex min-h-8 items-center gap-2 text-sm"><Checkbox checked={withdraws} onChange={e => setWithdraws(e.currentTarget.checked)} /> Saques Pix</label>
           {withdraws && <div className="grid gap-2">
             <div className="flex items-center gap-1">
-              <label htmlFor={id + "-fee"} className="text-sm font-medium">Tarifa máxima por saque</label>
-              <HelpTooltip label="Sobre a tarifa máxima por saque">
+              <label htmlFor={id + "-fee"} className="text-sm font-medium">{efi ? "Tarifa contratada por saque na Efí" : "Tarifa máxima por saque"}</label>
+              {!efi && <HelpTooltip label="Sobre a tarifa máxima por saque">
                 O Slopay reserva o valor do saque mais este teto. Na liquidação, desconta a tarifa efetiva do provedor e libera a diferença.
                 Se a tarifa do provedor ultrapassar o teto, o saque é recusado.
-              </HelpTooltip>
+              </HelpTooltip>}
             </div>
             <CurrencyInput id={id + "-fee"} valueInCents={feeLimit} maxInCents={100000} onValueChange={setFeeLimit} />
           </div>}
+          {efi && receives && (
+            <div className="grid gap-3">
+              <p className="text-pretty text-sm text-muted-foreground">Informe os valores da tarifa de recebimento do contrato da carteira Efí.</p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid gap-2">
+                  <label htmlFor={id + "-receipt-fixed"} className="text-sm font-medium">Tarifa fixa</label>
+                  <CurrencyInput id={id + "-receipt-fixed"} valueInCents={receiptFixedFee} maxInCents={100000}
+                    onValueChange={setReceiptFixedFee} />
+                </div>
+                <div className="grid gap-2">
+                  <label htmlFor={id + "-receipt-percent"} className="text-sm font-medium">Tarifa percentual (%)</label>
+                  <Input id={id + "-receipt-percent"} name="receiptPercentage" inputMode="decimal" required maxLength={5}
+                    defaultValue={data.efiReceiptFeeBps == null ? "" : String(data.efiReceiptFeeBps / 100).replace(".", ",")}
+                    placeholder="0,00" />
+                </div>
+              </div>
+            </div>
+          )}
         </fieldset>
+        {efi ? (
+          <div className="grid gap-1 text-sm">
+            <p className="font-medium">Webhook Pix da Efí</p>
+            <p className="wrap-anywhere text-muted-foreground">{data.eventsUrl ?? "Endereço mTLS pendente no servidor."}</p>
+          </div>
+        ) : <>
         <p className="text-pretty text-sm text-muted-foreground">Use a URL pública do backend, seguida dos caminhos abaixo, na configuração da carteira no provedor.</p>
         <WalletTokenField id={id + "-events"} name="eventsToken" label="Token do webhook de eventos" tokenLabel="do webhook de eventos"
           path={data.eventsPath} configured={data.eventsConfigured} required={(receives || withdraws) && !data.eventsConfigured} onGenerate={() => setError("")}>
@@ -150,11 +192,12 @@ function WalletSettingsForm({ poolId, data, onReview, onCancel }: {
           Cole o mesmo valor em <strong>Token de autenticação</strong>. Esse webhook avisa o Slopay sobre pagamentos, estornos e transferências.
           Para receber retenções de MED, inclua os eventos <code>BALANCE_VALUE_BLOCKED</code> e <code>BALANCE_VALUE_UNBLOCKED</code>.
         </WalletTokenField>
-        <WalletTokenField id={id + "-validation"} name="validationToken" label="Token da validação de saques" tokenLabel="da validação de saques"
+        {data.validationPath && <WalletTokenField id={id + "-validation"} name="validationToken" label="Token da validação de saques" tokenLabel="da validação de saques"
           path={data.validationPath} configured={data.validationConfigured} required={withdraws && !data.validationConfigured} onGenerate={() => setError("")}>
           No provedor, abra <strong>Integrações → Mecanismos de segurança</strong> e configure a validação de saques.
           Use o caminho deste campo e cole o mesmo valor em <strong>Token de autenticação</strong>. Use um token diferente do webhook de eventos.
-        </WalletTokenField>
+        </WalletTokenField>}
+        </>}
         <ToastNotice message={error} />
         <DialogFooter>
           <Button type="button" variant="ghost" className="h-11" onClick={onCancel}>Cancelar</Button>

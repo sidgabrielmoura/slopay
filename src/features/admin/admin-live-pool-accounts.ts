@@ -7,22 +7,42 @@ import { adminPaginationSchema } from "./admin-pending";
 import { poolEligibleList, poolOwnersList, poolUpdated, type PoolPolicyInput } from "./admin-pool-accounts";
 
 const endpoint = "/api/admin/live-pool-accounts";
-const account = z.object({ id: z.uuid(), name: z.string(), walletId: z.uuid(), verifiedAt: z.iso.datetime({ offset: true }) });
+export const walletProviderLabels = { ASAAS: "Asaas", EFI: "Efí" } as const;
+const walletProviderCode = z.enum(["ASAAS", "EFI"]);
+export type WalletProviderCode = z.infer<typeof walletProviderCode>;
+const account = z.object({ id: z.uuid(), name: z.string(), walletId: z.uuid(),
+  providerCode: walletProviderCode.default("ASAAS"), verifiedAt: z.iso.datetime({ offset: true }) });
 const confirmation = z.string().max(1024).regex(/^[\w-]+\.[\w-]+\.[\w-]+$/);
-export const livePoolDraftSchema = z.strictObject({
+const walletIdentity = {
   name: z.string().trim().min(1).max(100).regex(/^[^\p{Cc}\p{Cf}]+$/u),
   walletId: z.uuid(),
+};
+const asaasCredential = z.strictObject({
+  provider: z.literal("ASAAS").optional(),
   apiKey: z.string().trim().regex(/^\$aact_prod_[!-~]{10,500}$/),
 });
+const efiCredential = z.strictObject({
+  provider: z.literal("EFI"),
+  efi: z.strictObject({
+    clientId: z.string().trim().regex(/^[\x21-\x39\x3b-\x7e]{1,256}$/),
+    clientSecret: z.string().regex(/^[!-~]{1,256}$/),
+    certificate: z.string().min(4).max(32_768).regex(/^[A-Za-z0-9+/]+={0,2}$/),
+    certificatePassword: z.string().max(256).optional(),
+  }),
+});
+const asaasWalletDraft = asaasCredential.extend(walletIdentity);
+const efiWalletDraft = efiCredential.extend(walletIdentity);
+export const livePoolDraftSchema = z.union([asaasWalletDraft, efiWalletDraft]);
 export const livePoolConfirmationSchema = passkeyOptionsSchema.extend({ confirmation });
-export const livePoolKeyDraft = livePoolDraftSchema.pick({ apiKey: true });
-export const livePoolKeyProof = livePoolKeyDraft.extend({ confirmation, proof: integrationProofSchema });
+export const livePoolKeyDraft = z.union([asaasCredential, efiCredential]);
+const confirmationFields = { confirmation, proof: integrationProofSchema };
+export const livePoolKeyProof = z.union([asaasCredential.extend(confirmationFields), efiCredential.extend(confirmationFields)]);
 export const liveWalletCloseDraft = z.strictObject({
   reason: z.string().trim().min(1).max(600).regex(/^(?:[^\p{Cc}\p{Cf}]|[\r\n])*$/u),
 });
 export const liveWalletCloseProof = liveWalletCloseDraft.extend({ proof: integrationProofSchema });
 export const liveWalletClosed = z.object({ closed: z.literal(true) });
-export const livePoolRegisterSchema = livePoolDraftSchema.extend({ confirmation, proof: integrationProofSchema });
+export const livePoolRegisterSchema = z.union([asaasWalletDraft.extend(confirmationFields), efiWalletDraft.extend(confirmationFields)]);
 export const livePoolCreatedSchema = z.object({ account });
 export const livePoolListSchema = z.object({ available: z.boolean(), canRotate: z.boolean().default(false),
   items: z.array(account.extend({ receives: z.boolean().default(false), withdraws: z.boolean().default(false) })).max(8),
@@ -33,6 +53,7 @@ export const liveWalletPositionsQuery = approvalRulesQuery;
 export const liveWalletPositionsSchema = z.object({
   available: z.boolean().default(false),
   canRotate: z.boolean().default(false),
+  registrationProviders: z.array(walletProviderCode).max(2).default(["ASAAS"]),
   pagination: adminPaginationSchema,
   items: z.array(account.extend({
     verifiedAt: account.shape.verifiedAt.optional(),
@@ -47,6 +68,7 @@ export const liveWalletPositionsSchema = z.object({
 export type LiveWalletPosition = z.infer<typeof liveWalletPositionsSchema>["items"][number];
 export const livePoolUnavailable = "Cadastro de carteiras de produção indisponível.";
 export type LivePoolDraft = z.infer<typeof livePoolDraftSchema>;
+export type LivePoolCredential = z.infer<typeof livePoolKeyDraft>;
 
 function post(body: object, timeoutMs?: number) {
   return { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), timeoutMs };
@@ -57,22 +79,28 @@ export const livePoolAccounts = {
     requestPixGateway(endpoint + "/options", livePoolConfirmationSchema, livePoolUnavailable, post(draft)),
   register: (draft: LivePoolDraft, confirmation: string, proof: IntegrationProof) =>
     requestPixGateway(endpoint, livePoolCreatedSchema, livePoolUnavailable, post({ ...draft, confirmation, proof }, 18_000)),
-  rotationOptions: (id: string, apiKey: string) =>
-    requestPixGateway(endpoint + `/${id}/key/options`, livePoolConfirmationSchema, livePoolUnavailable, post({ apiKey })),
-  rotate: (id: string, apiKey: string, confirmation: string, proof: IntegrationProof) =>
-    requestPixGateway(endpoint + `/${id}/key`, poolUpdated, livePoolUnavailable, post({ apiKey, confirmation, proof }, 18_000)),
+  rotationOptions: (id: string, credential: LivePoolCredential) =>
+    requestPixGateway(endpoint + '/' + id + '/key/options', livePoolConfirmationSchema, livePoolUnavailable, post(credential)),
+  rotate: (id: string, credential: LivePoolCredential, confirmation: string, proof: IntegrationProof) =>
+    requestPixGateway(endpoint + '/' + id + '/key', poolUpdated, livePoolUnavailable, post({ ...credential, confirmation, proof }, 18_000)),
 };
 
 export const walletControlsSchema = z.object({
   receives: z.boolean(), withdraws: z.boolean(), feeLimit: z.int().nonnegative().nullable(),
   eventsConfigured: z.boolean(), validationConfigured: z.boolean(),
-  eventsPath: z.string().regex(/^\/webhooks\/asaas\/live\/[0-9a-f-]{36}$/),
-  validationPath: z.string().regex(/^\/webhooks\/asaas\/live\/[0-9a-f-]{36}\/withdrawal-authorization$/),
+  providerCode: walletProviderCode.default("ASAAS"),
+  eventsPath: z.string().regex(/^\/webhooks\/(?:asaas|efi)\/live\/[0-9a-f-]{36}$/),
+  validationPath: z.string().regex(/^\/webhooks\/asaas\/live\/[0-9a-f-]{36}\/withdrawal-authorization$/).nullable(),
+  eventsUrl: z.url({ protocol: /^https$/ }).nullish(),
+  efiReceiptFixedFeeCents: z.int().nonnegative().nullish(),
+  efiReceiptFeeBps: z.int().nonnegative().nullish(),
 });
 const callbackToken = z.string().regex(/^(?!\$aact_)[!-~]{32,255}$/).optional();
 export const liveWalletControlDraft = z.strictObject({
   poolId: z.uuidv4(), receives: z.boolean(), withdraws: z.boolean(), feeLimit: z.int().min(0).max(100000).optional(),
   eventsToken: callbackToken, validationToken: callbackToken,
+  efiReceiptFixedFeeCents: z.int().min(0).max(100000).optional(),
+  efiReceiptFeeBps: z.int().min(0).max(9999).optional(),
 });
 export const liveWalletControlProof = liveWalletControlDraft.extend({ confirmation, proof: integrationProofSchema });
 export const liveRoutingDraft = z.strictObject({

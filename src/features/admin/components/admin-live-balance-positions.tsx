@@ -24,7 +24,7 @@ import { ApiError } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/dates";
 import { approvalRulesParams, approvalRulesQueryFrom, ruleStatusFilter, ruleStatusLabels, type ApprovalRulesQuery } from "../admin-approval-rules";
 import { walletsHref } from "../admin-balance-positions";
-import { liveWalletPositions, type LiveWalletPosition } from "../admin-live-pool-accounts";
+import { liveWalletPositions, walletProviderLabels, type LiveWalletPosition } from "../admin-live-pool-accounts";
 import { operationalSearch } from "../admin-operational-accounts";
 import { pixTransactionsPath } from "../admin-pix-transactions";
 import { retryAdminRead } from "../admin-query";
@@ -75,6 +75,7 @@ function WalletPositionRow({ item, writable, canRotate, refreshingId, refreshBal
   return (
     <TableRow>
       <th scope="row" className="px-4 py-3 text-left font-semibold">{item.name}</th>
+      <TableCell className="py-3 text-muted-foreground">{walletProviderLabels[item.providerCode]}</TableCell>
       <TableCell className="py-3 font-mono text-xs text-muted-foreground">{item.walletId.slice(-8)}</TableCell>
       <TableCell className="py-3 text-muted-foreground">
         {item.verifiedAt ? <time dateTime={item.verifiedAt}>{formatDateTime(item.verifiedAt, "date-only")}</time> : "—"}
@@ -127,7 +128,7 @@ function WalletPositionRow({ item, writable, canRotate, refreshingId, refreshBal
                 </DropdownMenuItem>}
                 {canRotateKey && <DropdownMenuItem className="min-h-11" disabled={!writable}
                   onSelect={() => { nextDialog.current = "rotate"; }}>
-                  <KeyRound aria-hidden="true" />Trocar chave
+                  <KeyRound aria-hidden="true" />{item.providerCode === "EFI" ? "Trocar credenciais" : "Trocar chave"}
                 </DropdownMenuItem>}
                 {canClose && <DropdownMenuItem className="min-h-11 text-destructive" disabled={!writable}
                   onSelect={() => { nextDialog.current = "close"; }}>
@@ -230,6 +231,7 @@ export function AdminLiveBalancePositions({ adminId }: { adminId: string }) {
                 <TableHeader className="bg-secondary/20">
                   <TableRow className="hover:bg-transparent">
                     <TableHead scope="col">Carteira</TableHead>
+                    <TableHead scope="col">Provedor</TableHead>
                     <TableHead scope="col">Final da carteira</TableHead>
                     <TableHead scope="col">Verificada em</TableHead>
                     <TableHead scope="col">Situação</TableHead>
@@ -260,7 +262,7 @@ export function AdminLiveBalancePositions({ adminId }: { adminId: string }) {
       {action?.type === "close" && <AdminWalletCloseDialog wallet={action.wallet}
         onClose={() => setAction(null)} restoreFocus={restoreFocus} onSuccess={changed} />}
       {(action?.type === "register" || action?.type === "rotate") && (
-        <LiveWalletDialog wallet={action.type === "rotate" ? action.wallet : null}
+        <LiveWalletDialog wallet={action.type === "rotate" ? action.wallet : null} registrationProviders={data?.registrationProviders ?? []}
           onClose={() => setAction(null)} restoreFocus={restoreFocus} onCreated={changed} />
       )}
     </Card>

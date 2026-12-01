@@ -53,7 +53,7 @@ export async function POST(request: NextRequest, context: Context) {
     });
   if (action === "key" && z.uuidv4().safeParse(section).success && (operation.length === 2 || rotationOptions))
     return forwardIntegrationRequest(request, { path: `${base}/${section.toLowerCase()}/key${rotationOptions ? "/options" : ""}`,
-      input: rotationOptions ? livePoolKeyDraft : livePoolKeyProof,
+      input: rotationOptions ? livePoolKeyDraft : livePoolKeyProof, inputMaxBytes: 36_000,
       output: rotationOptions ? livePoolConfirmationSchema : poolUpdated, unavailable });
   const options = operation.length === 2 && action === "options";
   if ((operation.length !== 1 && !options) || (section !== "controls" && section !== "routing"))

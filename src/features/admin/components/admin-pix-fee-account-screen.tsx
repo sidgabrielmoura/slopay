@@ -18,6 +18,7 @@ import { PixFeeCards } from "@/features/account/components/pix-fee-cards";
 import { ApiError } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/dates";
 import { formatCNPJ } from "@/lib/validators";
+import { balancePositionsPath } from "../admin-balance-positions";
 import { operationalAccountsPath } from "../admin-operational-accounts";
 import { adminPixFeeDetailKey, adminPixFees, adminPixFeesListKey, adminPixFeesPath, pixFeesParams, pixFeesQueryFrom } from "../admin-pix-fees";
 import { retryAdminRead } from "../admin-query";
@@ -70,7 +71,7 @@ export function AdminPixFeeAccountScreen({ user, accountId }: { user: AdminIdent
                   </div>
                   <p className="text-sm text-muted-foreground tabular-nums">{wallet.cnpj ? formatCNPJ(wallet.cnpj) + " · " : ""}Carteira final {wallet.walletSuffix}</p>
                 </div>
-                {can("admin.fees.refresh") && <Button type="button" className="h-11" disabled={!wallet.canRefresh || refresh.isPending}
+                {wallet.feeSource === "PROVIDER" && can("admin.fees.refresh") && <Button type="button" className="h-11" disabled={!wallet.canRefresh || refresh.isPending}
                   aria-busy={refresh.isPending} onClick={() => refresh.mutate()}>
                   {refresh.isPending ? <LoadingIndicator /> : <RotateCw aria-hidden="true" />}
                   {refresh.isPending ? "Consultando tarifas…" : wallet.checkedAt ? "Atualizar tarifas" : "Consultar tarifas"}
@@ -79,12 +80,13 @@ export function AdminPixFeeAccountScreen({ user, accountId }: { user: AdminIdent
               <Card className="grid min-w-0 gap-4 p-4 sm:p-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-0 space-y-1">
-                    <h2 className="text-balance font-semibold">Consulta de tarifas</h2>
+                    <h2 className="text-balance font-semibold">{wallet.feeSource === "CONTRACT" ? "Tarifas da carteira" : "Consulta de tarifas"}</h2>
                     <p className="text-pretty text-sm text-muted-foreground">
                       {wallet.checkedAt ? <>Registrada em <time dateTime={wallet.checkedAt} className="tabular-nums">{formatDateTime(wallet.checkedAt)}</time></>
-                        : "Esta carteira ainda aguarda a primeira consulta."}
+                        : wallet.feeSource === "CONTRACT" ? "Aguardando o cadastro das tarifas contratadas." : "Esta carteira ainda aguarda a primeira consulta."}
                     </p>
-                    {!wallet.canRefresh && <p className="text-pretty text-sm text-muted-foreground">A consulta de tarifas está indisponível nesta carteira.</p>}
+                    {wallet.feeSource === "CONTRACT" && <p className="text-pretty text-sm text-muted-foreground">Valores contratados na Efí, informados nas configurações da carteira.</p>}
+                    {wallet.feeSource === "PROVIDER" && !wallet.canRefresh && <p className="text-pretty text-sm text-muted-foreground">A consulta de tarifas está indisponível nesta carteira.</p>}
                   </div>
                   {refresh.isSuccess && (
                     <div role="status" className="flex items-center gap-2 text-sm font-medium">
@@ -108,7 +110,7 @@ export function AdminPixFeeAccountScreen({ user, accountId }: { user: AdminIdent
                     : "A carteira aguarda configuração da aprovação de saques via API."}</p>
                 </div>
                 <Button asChild variant="outline" className="h-11">
-                  <Link href={operationalAccountsPath + "/" + wallet.id} prefetch={false}>Ver conta <ArrowUpRight aria-hidden="true" /></Link>
+                  <Link href={wallet.feeSource === "CONTRACT" ? balancePositionsPath : operationalAccountsPath + "/" + wallet.id} prefetch={false}>Ver conta <ArrowUpRight aria-hidden="true" /></Link>
                 </Button>
               </Card>
             </div>

@@ -15,7 +15,10 @@ export const providerRegistration = providerDraftSchema.extend({
   confirmation: livePoolConfirmationSchema.shape.confirmation,
   proof: integrationProofSchema,
 });
-export const providerRecord = providerDraftSchema.extend({ integrated: z.boolean() });
+export const providerRecord = providerDraftSchema.extend({
+  integrated: z.boolean(),
+  supportedInEnvironment: z.boolean().optional(),
+});
 export const providerReport = z.object({ pagination: adminPaginationSchema, items: z.array(providerRecord).max(8) });
 export const providerUnavailable = "Não foi possível consultar ou cadastrar o provedor.";
 export type ProviderDraft = z.infer<typeof providerDraftSchema>;

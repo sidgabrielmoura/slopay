@@ -19,7 +19,7 @@ export const poolOwnerSearch = z.string().trim().max(120).regex(/^[^\p{Cc}\p{Cf}
 export const poolAccountsQuery = z.strictObject({ page: poolPage.default(1) });
 export const poolOwnersQuery = poolAccountsQuery.extend({ search: poolOwnerSearch.default("") });
 
-const poolAccountChoice = z.object({ id, name, walletId: id, active: z.boolean() });
+const poolAccountChoice = z.object({ id, name, walletId: id, active: z.boolean(), providerCode: z.enum(["ASAAS", "EFI"]).optional() });
 const poolAccount = poolAccountChoice.extend({ verifiedAt: z.iso.datetime({ offset: true }), webhookPath });
 const poolMode = z.enum(["RANDOM", "FIXED", "RESTRICTED"]);
 const owner = z.object({

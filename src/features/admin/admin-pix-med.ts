@@ -84,6 +84,13 @@ export const medCaseDetails = medCase.extend({
       status: z.enum(["PENDING", "CANCELLED", "DONE"]), amountInCents: cents,
       requestedAt: instant.nullable(), endToEndId: z.string().nullable(),
     })),
+    efiMed: z.object({
+      complete: z.boolean(),
+      records: z.array(z.object({
+        id: medId, protocol: z.string(), status: z.string(), reason: z.string().nullable(),
+        openedAt: instant, responseDueOn: z.iso.date().nullable(), tickets: z.array(z.int().nonnegative()),
+      })).max(200),
+    }).optional(),
   }).nullable(),
   eventPagination: adminPaginationSchema,
   events: z.array(z.object({

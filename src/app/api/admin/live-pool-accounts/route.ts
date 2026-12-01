@@ -17,7 +17,7 @@ export function GET(request: NextRequest) {
 
 export function POST(request: NextRequest) {
   return forwardIntegrationRequest(request, {
-    path: "/admin/live-pool-accounts", input: livePoolRegisterSchema, output: livePoolCreatedSchema,
+    path: "/admin/live-pool-accounts", input: livePoolRegisterSchema, inputMaxBytes: 36_000, output: livePoolCreatedSchema,
     unavailable: livePoolUnavailable, timeoutMs: 15_000,
   });
 }

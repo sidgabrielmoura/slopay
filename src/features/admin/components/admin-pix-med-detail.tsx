@@ -37,6 +37,9 @@ const reviewOptions = Object.entries(medStateLabels).map(([value, label]) => ({ 
 const requesterOptions = Object.entries(medRequesterLabels).map(([value, label]) => ({ value, label }));
 const outcomeOptions = Object.entries(medProviderOutcomeLabels).map(([value, label]) => ({ value, label }));
 const refundLabels = { PENDING: "Pendente", CANCELLED: "Cancelado", DONE: "Concluído" };
+const efiMedStatus: Record<string, string> = {
+  ABERTA: "Aberta", EM_DEFESA: "Em defesa", ACEITA: "Aceita", REJEITADA: "Rejeitada", CANCELADA_EFI: "Cancelada pela Efí",
+};
 const missing = "Sem registro";
 
 export function MedBalanceBadge({ state }: { state: MedItem["balanceState"] }) {
@@ -197,10 +200,11 @@ function ProviderFacts({ detail, canReview, onRefresh }: { detail: MedDetail; ca
         <h3 className="text-balance text-sm font-semibold">Dados do provedor</h3>
         <p className="text-pretty text-sm text-muted-foreground">{detail.providerCheckedAt
           ? `Operação consultada em ${formatDateTime(detail.providerCheckedAt)}.`
-          : "A consulta atualiza os dados do Pix original e dos estornos que o provedor disponibiliza."}</p>
+          : detail.provider.code === "EFI" ? "Consulte o Pix e os registros de MED vinculados ao End-to-End."
+            : "A consulta atualiza os dados do Pix original e dos estornos que o provedor disponibiliza."}</p>
         {newerEvent && <p className="text-sm text-muted-foreground">Há notificações posteriores à última consulta.</p>}
       </div>
-      {canReview && detail.providerReference && detail.provider.code === "ASAAS" &&
+      {canReview && detail.providerReference && (detail.provider.code === "ASAAS" || (detail.provider.code === "EFI" && detail.endToEndId)) &&
         <Button type="button" variant="outline" disabled={sync.isPending} onClick={() => sync.mutate()}>
           <RefreshCw aria-hidden="true" />{sync.isPending ? "Consultando…" : "Conferir no provedor"}
         </Button>}
@@ -233,6 +237,19 @@ function ProviderFacts({ detail, canReview, onRefresh }: { detail: MedDetail; ca
         {refund.endToEndId && <span className="block font-mono text-xs">{refund.endToEndId}</span>}
       </CompanyField>)}
     </dl>}
+    {snapshot?.efiMed && <div className="grid gap-3">
+      <h4 className="text-sm font-semibold">Registros MED na Efí</h4>
+      {!snapshot.efiMed.complete && <p className="text-sm text-muted-foreground">A consulta exibiu os resultados das duas primeiras páginas da Efí.</p>}
+      {snapshot.efiMed.complete && snapshot.efiMed.records.length === 0 && <p className="text-sm text-muted-foreground">A Efí não retornou uma infração para este Pix.</p>}
+      {snapshot.efiMed.records.map(record => <dl key={record.id} className="grid min-w-0 gap-4 rounded-lg border border-border p-3 sm:grid-cols-2">
+        <CompanyField label="Protocolo">{record.protocol}</CompanyField>
+        <CompanyField label="Situação na Efí">{efiMedStatus[record.status] ?? record.status}</CompanyField>
+        <CompanyField label="Abertura">{formatDateTime(record.openedAt)}</CompanyField>
+        <CompanyField label="Prazo da Efí">{record.responseDueOn ? formatDateTime(record.responseDueOn, "date-only") : missing}</CompanyField>
+        {record.reason && <CompanyField label="Motivo">{record.reason}</CompanyField>}
+        {record.tickets.length > 0 && <CompanyField label="Tickets">{record.tickets.join(", ")}</CompanyField>}
+      </dl>)}
+    </div>}
   </section>;
 }
 

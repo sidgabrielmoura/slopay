@@ -18,11 +18,15 @@ import {
   poolAccountInput, poolAccounts, poolModeLabels,
   type PoolAccount, type PoolAccountChoice, type PoolAccountInput, type PoolCreateResult, type PoolMode, type PoolOwner, type PoolPolicyInput,
 } from "../admin-pool-accounts";
-import { livePoolControls } from "../admin-live-pool-accounts";
+import { livePoolControls, walletProviderLabels, type WalletProviderCode } from "../admin-live-pool-accounts";
 import { retryAdminRead } from "../admin-query";
 import { CompanyField } from "./company-display";
 
 type DialogCallbacks = { onClose: () => void; restoreFocus: () => void; onChange: () => void };
+const sandboxProviderOptions = [
+  { value: "ASAAS", label: walletProviderLabels.ASAAS },
+  { value: "EFI", label: walletProviderLabels.EFI, tag: "Produção" },
+];
 const modes = Object.entries(poolModeLabels).map(([value, label]) => ({ value, label }));
 const descriptions: Record<PoolMode, string> = {
   RANDOM: "Participam do sorteio todas as contas elegíveis.",
@@ -79,15 +83,18 @@ function useFailure(onChange: () => void) {
 export function PoolRegistrationDialog({ onClose, restoreFocus, onChange }: DialogCallbacks) {
   const id = useId();
   const [open, setOpen] = useState(true);
+  const [provider, setProvider] = useState<WalletProviderCode>("ASAAS");
   const [error, setError] = useState<{ field: string; message: string }>();
   const [draft, setDraft] = useState<Omit<PoolAccountInput, "apiKey">>();
   const [result, setResult] = useState<PoolCreateResult>();
   const prepared = useRef<PoolAccountInput>(null);
   const secret = useRef("");
   const { attempt, failure } = useFailure(onChange);
+  const requiresProduction = provider === "EFI";
 
   function review(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (requiresProduction) return;
     const form = new FormData(event.currentTarget);
     const data = poolAccountInput.safeParse(Object.fromEntries(form));
     if (!data.success) {
@@ -116,6 +123,7 @@ export function PoolRegistrationDialog({ onClose, restoreFocus, onChange }: Dial
       resultContent={result && <WebhookCredentials result={result} />}>
       <dl className="grid min-w-0 gap-3 rounded-lg border border-border bg-muted/40 p-4">
         <CompanyField label="Conta">{draft.name}</CompanyField>
+        <CompanyField label="Provedor">{walletProviderLabels.ASAAS}</CompanyField>
         <CompanyField label="ID da carteira">{draft.walletId}</CompanyField>
         <CompanyField label="ID do pagador">{draft.customerId}</CompanyField>
       </dl>
@@ -129,7 +137,8 @@ export function PoolRegistrationDialog({ onClose, restoreFocus, onChange }: Dial
 
   return (
     <EditDialog open={open} close={() => setOpen(false)} title="Cadastrar conta bolsão"
-      description="Informe a carteira, o pagador de teste e a chave de API da conta operacional do Slopay."
+      description="Selecione o provedor da conta que será usada nos recebimentos de teste."
+      disabled={requiresProduction}
       review={review} finishClose={() => {
         const value = prepared.current;
         prepared.current = null;
@@ -139,25 +148,37 @@ export function PoolRegistrationDialog({ onClose, restoreFocus, onChange }: Dial
         setDraft(data);
       }}>
       <div className="grid gap-2">
-        <label htmlFor={`${id}-name`} className="text-sm font-medium">Nome da conta</label>
-        <Input id={`${id}-name`} className="h-11" name="name" maxLength={100} placeholder="Ex. Operação Norte" required {...invalid("name")} />
+        <label htmlFor={`${id}-provider`} className="text-sm font-medium">Provedor</label>
+        <GlideSelect id={`${id}-provider`} className="w-full" size="lg" options={sandboxProviderOptions} value={provider} required
+          aria-describedby={requiresProduction ? `${id}-provider-help` : undefined}
+          onChange={value => { setProvider(value === "EFI" ? "EFI" : "ASAAS"); setError(undefined); }} />
       </div>
-      <div className="grid gap-2">
-        <label htmlFor={`${id}-wallet`} className="text-sm font-medium">ID da carteira do provedor</label>
-        <Input id={`${id}-wallet`} className="h-11 font-mono" name="walletId" maxLength={36} autoComplete="off" spellCheck={false}
-          required {...invalid("walletId")} />
-      </div>
-      <div className="grid gap-2">
-        <label htmlFor={`${id}-customer`} className="text-sm font-medium">ID do pagador de teste</label>
-        <Input id={`${id}-customer`} className="h-11 font-mono" name="customerId" maxLength={64} placeholder="cus_…" autoComplete="off" spellCheck={false}
-          required aria-describedby={`${id}-payer-help`} {...invalid("customerId")} />
-        <p id={`${id}-payer-help`} className="text-pretty text-sm text-muted-foreground">Use um pagador fictício desta conta do provedor com notificações desativadas.</p>
-      </div>
-      <div className="grid gap-2">
-        <label htmlFor={`${id}-key`} className="text-sm font-medium">Chave de API Sandbox</label>
-        <Input id={`${id}-key`} className="h-11 font-mono" name="apiKey" type="password" maxLength={512} autoComplete="off" spellCheck={false}
-          required {...invalid("apiKey")} />
-      </div>
+      {requiresProduction ? (
+        <p id={`${id}-provider-help`} role="status" className="text-pretty text-sm text-muted-foreground">
+          Cadastre carteiras Efí em Carteiras → Saldos e configuração no ambiente de produção.
+        </p>
+      ) : <>
+        <div className="grid gap-2">
+          <label htmlFor={`${id}-name`} className="text-sm font-medium">Nome da conta</label>
+          <Input id={`${id}-name`} className="h-11" name="name" maxLength={100} placeholder="Ex. Operação Norte" required {...invalid("name")} />
+        </div>
+        <div className="grid gap-2">
+          <label htmlFor={`${id}-wallet`} className="text-sm font-medium">ID da carteira do provedor</label>
+          <Input id={`${id}-wallet`} className="h-11 font-mono" name="walletId" maxLength={36} autoComplete="off" spellCheck={false}
+            required {...invalid("walletId")} />
+        </div>
+        <div className="grid gap-2">
+          <label htmlFor={`${id}-customer`} className="text-sm font-medium">ID do pagador de teste</label>
+          <Input id={`${id}-customer`} className="h-11 font-mono" name="customerId" maxLength={64} placeholder="cus_…" autoComplete="off" spellCheck={false}
+            required aria-describedby={`${id}-payer-help`} {...invalid("customerId")} />
+          <p id={`${id}-payer-help`} className="text-pretty text-sm text-muted-foreground">Use um pagador fictício desta conta do provedor com notificações desativadas.</p>
+        </div>
+        <div className="grid gap-2">
+          <label htmlFor={`${id}-key`} className="text-sm font-medium">Chave de API Sandbox</label>
+          <Input id={`${id}-key`} className="h-11 font-mono" name="apiKey" type="password" maxLength={512} autoComplete="off" spellCheck={false}
+            required {...invalid("apiKey")} />
+        </div>
+      </>}
       {error && <p id={`${id}-error`} role="alert" className="text-pretty text-sm text-destructive">{error.message}</p>}
     </EditDialog>
   );
@@ -347,5 +368,6 @@ export function PoolPolicyDialog({ owner, adminId, development, onClose, restore
 }
 
 function poolAccountTag(account: PoolAccountChoice) {
-  return account.active ? `Final ${account.walletId.slice(-8)}` : "Pausada";
+  const status = account.active ? `Final ${account.walletId.slice(-8)}` : "Pausada";
+  return account.providerCode ? `${walletProviderLabels[account.providerCode]} · ${status}` : status;
 }

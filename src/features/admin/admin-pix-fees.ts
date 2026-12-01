@@ -23,6 +23,7 @@ const wallet = operationalAccountItemSchema.pick({ id: true, companyName: true, 
 export const adminPixFeeDetail = wallet.extend({
   status: operationalAccountItemSchema.shape.status,
   canRefresh: z.boolean(),
+  feeSource: z.enum(["PROVIDER", "CONTRACT"]).default("PROVIDER"),
   withdrawalsConfigured: z.boolean(),
 });
 export const adminPixFeesList = z.object({

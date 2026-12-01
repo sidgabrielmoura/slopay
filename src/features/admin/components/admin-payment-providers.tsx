@@ -44,13 +44,19 @@ export function AdminPaymentProviders({ adminId, page, onPage }: {
       {result.isError && <CompanyReadError title="Cadastro de provedores indisponível" retry={() => void result.refetch()} />}
       {report && <>
         <ul className="divide-y divide-border" aria-label="Provedores cadastrados" aria-busy={result.isPlaceholderData}>
-          {report.items.map(provider => <li key={provider.code} className="flex flex-wrap items-center justify-between gap-2 px-5 py-4">
-            <div className="min-w-0">
-              <p className="wrap-anywhere font-medium">{provider.name}</p>
-              <p className="wrap-anywhere font-mono text-xs text-muted-foreground">{provider.code}</p>
-            </div>
-            <Badge variant={provider.integrated ? "success" : "secondary"}>{provider.integrated ? "Integrado" : "Aguardando integração"}</Badge>
-          </li>)}
+          {report.items.map(provider => {
+            const productionOnly = provider.integrated && provider.supportedInEnvironment === false;
+            const status = productionOnly ? "Integrado em produção" : provider.integrated ? "Integrado" : "Aguardando integração";
+            return (
+              <li key={provider.code} className="flex flex-wrap items-center justify-between gap-2 px-5 py-4">
+                <div className="min-w-0">
+                  <p className="wrap-anywhere font-medium">{provider.name}</p>
+                  <p className="wrap-anywhere font-mono text-xs text-muted-foreground">{provider.code}</p>
+                </div>
+                <Badge variant={provider.integrated && !productionOnly ? "success" : "secondary"}>{status}</Badge>
+              </li>
+            );
+          })}
         </ul>
         <TablePagination {...report.pagination} busy={result.isPlaceholderData} label="Paginação dos provedores" onPageChange={onPage} />
       </>}
