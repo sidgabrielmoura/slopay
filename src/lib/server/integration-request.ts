@@ -18,6 +18,7 @@ export async function forwardIntegrationRequest(request: NextRequest, operation:
   searchParams?: URLSearchParams;
   timeoutMs?: number;
   unavailable: string;
+  unavailableError?: { code: string; message: string };
 }) {
   if (operation.input) {
     try {
@@ -53,7 +54,14 @@ export async function forwardIntegrationRequest(request: NextRequest, operation:
       timeoutMs: operation.timeoutMs, signal: request.signal,
     });
     if (response.status >= 500) {
-      await response.body?.cancel();
+      if (response.status === 503 && operation.unavailableError) {
+        const body: unknown = await response.json().catch(() => null);
+        if (body && typeof body === "object" && "code" in body && body.code === operation.unavailableError.code) {
+          return integrationResponse(operation.unavailableError, 503);
+        }
+      } else {
+        await response.body?.cancel();
+      }
       return integrationResponse({ message: operation.unavailable }, 503);
     }
     const body: unknown = await response.json().catch(() => null);

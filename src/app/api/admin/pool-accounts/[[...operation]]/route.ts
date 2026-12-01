@@ -40,12 +40,16 @@ export async function POST(request: NextRequest, context: Context) {
   const [first, second, third] = operation;
   if (operation.length === 0) {
     return forwardIntegrationRequest(request, {
-      path: base, input: poolCreateInput, output: poolCreateResult, unavailable: poolWriteUnavailable, timeoutMs: 22_000,
+      path: base, input: poolCreateInput, inputMaxBytes: 36_000, output: poolCreateResult, unavailable: poolWriteUnavailable, timeoutMs: 22_000,
+      unavailableError: {
+        code: "EFI_VERIFICATION_UNAVAILABLE",
+        message: "A verificação da carteira com a Efí em Homologação está temporariamente indisponível. Tente novamente em instantes.",
+      },
     });
   }
   if (operation.length === 1 && first === "options") {
     return forwardIntegrationRequest(request, {
-      path: `${base}/options`, input: poolAccountInput, output: passkeyOptionsSchema, unavailable: poolOptionsUnavailable,
+      path: `${base}/options`, input: poolAccountInput, inputMaxBytes: 36_000, output: passkeyOptionsSchema, unavailable: poolOptionsUnavailable,
     });
   }
   if (operation.length === 2 || (operation.length === 3 && third === "options")) {

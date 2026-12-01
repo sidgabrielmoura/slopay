@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, CircleAlert, Clock3, LogOut } from "lucide-react";
 import { toast } from "sonner";
@@ -23,6 +23,7 @@ import { AccountOpeningLayout } from "./account-opening-layout";
 import { AccountOpeningDocuments } from "./account-opening-documents";
 import { openingDocumentsComplete, type OpeningDocument } from "../opening-documents";
 import { AccountAddressFields, AccountIdentityFields, AccountReview, AccountTypeChoices } from "./account-opening-fields";
+import { applyOpeningLookup, editOpeningField, type ApplyOpeningLookup, type OpeningForm } from "../account-opening-lookups";
 
 const content = [
   { title: "Como você quer abrir sua conta?", description: "Escolha o tipo de conta para começar." },
@@ -54,7 +55,8 @@ type Save = (input: SaveOpeningApplication) => Promise<OpeningApplication>;
 
 function DraftWizard({ snapshot, save, demo, onExit }: { snapshot: OpeningApplication; save: Save; demo?: boolean; onExit: () => void }) {
   const router = useRouter();
-  const [draft, setDraft] = useState(snapshot.draft);
+  const [form, setForm] = useState<OpeningForm>({ draft: snapshot.draft, filledBy: {} });
+  const { draft } = form;
   const [version, setVersion] = useState(snapshot.version);
   const documentsRequired = snapshot.identityDocumentsRequired === true;
   const finalStep = documentsRequired ? 5 : 4;
@@ -76,10 +78,14 @@ function DraftWizard({ snapshot, save, demo, onExit }: { snapshot: OpeningApplic
   }
 
   function update<K extends keyof OpeningDraft>(field: K, value: OpeningDraft[K]) {
-    setDraft((previous) => previous ? { ...previous, [field]: value } : previous);
+    setForm((previous) => editOpeningField(previous, field, value));
     if (fieldIssue?.field === field) setFieldIssue(undefined);
     setSubmitError(null);
   }
+
+  const fill: ApplyOpeningLookup = useCallback((source, id, patch) => {
+    if (!saving.current) setForm((previous) => applyOpeningLookup(previous, source, id, patch));
+  }, []);
 
   async function persist(next: OpeningDraft | null, nextStep: number, intent: "save" | "submit" | "exit") {
     if (saving.current) return;
@@ -92,7 +98,7 @@ function DraftWizard({ snapshot, save, demo, onExit }: { snapshot: OpeningApplic
           draft: next, nextStep, version, action: intent === "submit" ? "SUBMIT" : "SAVE",
           ...(intent === "submit" && { confirmed: true }),
         });
-        setDraft(result.draft);
+        setForm((previous) => ({ draft: result.draft, filledBy: previous.draft?.accountType === result.draft?.accountType ? previous.filledBy : {} }));
         if (result.documents) setDocuments(result.documents);
         setVersion(result.version);
         setStep(result.nextStep);
@@ -142,7 +148,7 @@ function DraftWizard({ snapshot, save, demo, onExit }: { snapshot: OpeningApplic
     const issue = validateOpeningStep(step, draft);
     if (issue) {
       setFieldIssue(issue);
-      document.getElementById(issue.field)?.focus();
+      (document.getElementById(issue.field + "-other") ?? document.getElementById(issue.field))?.focus();
       return;
     }
     if (step >= 4 && !documentsReady) {
@@ -187,8 +193,10 @@ function DraftWizard({ snapshot, save, demo, onExit }: { snapshot: OpeningApplic
           <form noValidate onSubmit={next} aria-busy={Boolean(busy)} className="grid gap-5">
             <fieldset className="grid min-w-0 gap-4" disabled={Boolean(busy)}>
               <legend className="sr-only">{progress.title}</legend>
-              {step === 2 && <AccountIdentityFields owner={snapshot.owner} draft={draft} issue={fieldIssue} update={update} />}
-              {step === 3 && <AccountAddressFields draft={draft} issue={fieldIssue} update={update} />}
+              {step === 2 && <AccountIdentityFields owner={snapshot.owner} draft={draft} issue={fieldIssue} update={update}
+                onLookup={fill} lookupEnabled={!demo && !busy} />}
+              {step === 3 && <AccountAddressFields draft={draft} issue={fieldIssue} update={update}
+                onLookup={fill} lookupEnabled={!demo && !busy} />}
               {documentsRequired && step === 4 && (
                 <AccountOpeningDocuments documents={documents} representative={draft.accountType === "PJ"}
                   correctionReason={snapshot.state === "CHANGES_REQUESTED" ? snapshot.reason : undefined} disabled={Boolean(busy)}

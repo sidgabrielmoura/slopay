@@ -16,9 +16,8 @@ import { SkeletonReveal } from "@/components/ui/skeleton-reveal";
 import { ToastNotice } from "@/components/ui/toast-notice";
 import { ApiError } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/dates";
-import { formatCentsToBrl } from "@/lib/money";
 import { formatBrazilianInput, formatCNPJ } from "@/lib/validators";
-import { accountTypeLabels, companyTypes, formatOpeningDate, formatPostalCode, openingCompanySections } from "@/features/account-validation/account-opening-application";
+import { accountTypeLabels, companyTypes, formatOpeningDate, formatOpeningIncome, formatPostalCode, openingCompanySections } from "@/features/account-validation/account-opening-application";
 import {
   accountOpenings, openingHistoryLabels, openingParams, openingQueryFrom, openingsPath,
   type OpeningDetail, type OpeningReview, type OpeningStatus,
@@ -220,8 +219,8 @@ function ApplicationSubmission({ data, submittedAt }: {
           {data.companyType && <Data label="Tipo de empresa">{companyTypes.find((entry) => entry.value === data.companyType)?.label}</Data>}
           {data.representativeRole && <Data label="Vínculo com a empresa">{data.representativeRole}</Data>}
           <Data label="Atividade">{data.activity}</Data>
-          {data.incomeInCents !== undefined && (
-            <Data label={data.accountType === "PJ" ? "Faturamento mensal" : "Renda mensal"}>{formatCentsToBrl(data.incomeInCents)}</Data>
+          {(data.incomeBand || data.incomeInCents !== undefined) && (
+            <Data label={data.accountType === "PJ" ? "Faturamento mensal" : "Renda mensal"}>{formatOpeningIncome(data)}</Data>
           )}
           <Data label="Endereço" className="sm:col-span-2">
             {[data.address, data.addressNumber, data.complement, data.province].filter(Boolean).join(", ")}

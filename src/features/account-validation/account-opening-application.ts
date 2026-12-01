@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { companyProfileSchema, companySegmentSchema, companySegments, companySizeSchema, companySizes } from "@/features/account/company-profile";
 import { normalizeProfilePhone } from "@/features/account/profile";
+import { formatCentsToBrl } from "@/lib/money";
 import { requestPixGateway } from "@/lib/pix-gateway-client";
 import { formatBrazilianInput, isValidCNPJ } from "@/lib/validators";
 import { openingDocumentSchema } from "./opening-documents";
@@ -17,6 +18,16 @@ const states = ["AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT"
   "PA", "PB", "PR", "PE", "PI", "RJ", "RN", "RS", "RO", "RR", "SC", "SP", "SE", "TO"] as const;
 export const stateOptions = states.map((state) => ({ value: state, label: state }));
 export const maxDeclaredIncome = 2_000_000_000;
+export const incomeBandOptions = [
+  { value: "UP_TO_500", label: "Até R$ 500", maxInCents: 50_000 },
+  { value: "UP_TO_5000", label: "R$ 500,01 a R$ 5.000", maxInCents: 500_000 },
+  { value: "UP_TO_15000", label: "R$ 5.000,01 a R$ 15.000", maxInCents: 1_500_000 },
+  { value: "UP_TO_50000", label: "R$ 15.000,01 a R$ 50.000", maxInCents: 5_000_000 },
+  { value: "UP_TO_250000", label: "R$ 50.000,01 a R$ 250.000", maxInCents: 25_000_000 },
+  { value: "UP_TO_700000", label: "R$ 250.000,01 a R$ 700.000", maxInCents: 70_000_000 },
+  { value: "UP_TO_1000000", label: "R$ 700.000,01 a R$ 1.000.000", maxInCents: 100_000_000 },
+  { value: "OVER_1000000", label: "Acima de R$ 1.000.000", maxInCents: Infinity },
+] as const;
 const draftText = (max: number) => z.string().max(max).regex(/^[^\p{Cc}\p{Cf}]*$/u);
 
 export const openingDraftSchema = z.strictObject({
@@ -42,10 +53,21 @@ export const openingDraftSchema = z.strictObject({
   province: z.string().max(80).optional(),
   city: z.string().max(80).optional(),
   state: z.enum(states).optional(),
-  activity: z.string().max(100).optional(),
+  activity: draftText(250).optional(),
+  incomeBand: z.enum(incomeBandOptions.map(({ value }) => value)).optional(),
   incomeInCents: z.int().min(0).max(maxDeclaredIncome).optional(),
 });
 export type OpeningDraft = z.infer<typeof openingDraftSchema>;
+
+export function openingIncomeBand(draft: OpeningDraft) {
+  const amount = draft.incomeInCents;
+  return draft.incomeBand ?? (amount === undefined ? undefined : incomeBandOptions.find(({ maxInCents }) => amount <= maxInCents)?.value);
+}
+
+export function formatOpeningIncome(draft: OpeningDraft) {
+  return incomeBandOptions.find(({ value }) => value === draft.incomeBand)?.label ??
+    (draft.incomeInCents === undefined ? "—" : formatCentsToBrl(draft.incomeInCents));
+}
 
 const version = z.int().min(0).max(2_000_000_000);
 const stepNumber = z.int().min(1).max(identityOpeningSteps.length);
@@ -102,7 +124,7 @@ const companyFieldMessages = {
   tradeName: "Informe o nome fantasia ou indique que a empresa não possui.",
   segment: "Selecione o segmento da empresa.",
   companySize: "Selecione o porte da empresa.",
-  website: "Informe um site válido com http ou https, ou indique que a empresa não possui.",
+  website: "Informe um endereço válido que comece com https:// ou indique que a empresa não possui site.",
   contactName: "Informe o nome do contato comercial.",
   contactRole: "Informe o cargo do contato comercial.",
   contactEmail: "Informe um e-mail comercial válido.",
@@ -144,6 +166,10 @@ export function validateOpeningStep(
       if (!draft.legalName?.trim()) return { field: "legalName", message: "Informe a razão social." };
       if (!draft.companyType) return { field: "companyType", message: "Selecione o tipo de empresa." };
       if (!draft.representativeRole?.trim()) return { field: "representativeRole", message: "Informe seu vínculo com a empresa." };
+      const website = draft.website?.trim() ?? "";
+      if (draft.website !== null && (!/^https:\/\/[^/?#]/i.test(website) || /[\s\\]/u.test(website))) {
+        return { field: "website", message: companyFieldMessages.website };
+      }
       const profile = companyProfileSchema.safeParse({
         legalName: draft.legalName, tradeName: draft.tradeName, segment: draft.segment, companySize: draft.companySize,
         website: draft.website, contactName: draft.contactName, contactRole: draft.contactRole, contactEmail: draft.contactEmail?.trim(),
@@ -164,8 +190,11 @@ export function validateOpeningStep(
     for (const [field, message] of required) {
       if (!draft[field]?.trim()) return { field, message };
     }
-    if (draft.incomeInCents === undefined) return {
-      field: "incomeInCents", message: "Informe o valor mensal estimado. Use R$ 0,00 se ainda não houver renda ou faturamento.",
+    if (draft.accountType === "PJ" && !openingIncomeBand(draft)) return {
+      field: "incomeBand", message: "Selecione a faixa de faturamento mensal estimado.",
+    };
+    if (draft.accountType === "PF" && draft.incomeInCents === undefined) return {
+      field: "incomeInCents", message: "Informe a renda mensal estimada. Use R$ 0,00 se ainda não houver renda.",
     };
   }
   return null;

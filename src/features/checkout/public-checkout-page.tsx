@@ -3,15 +3,15 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import Image from "next/image";
 import { useQuery } from "@tanstack/react-query";
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, RotateCw } from "lucide-react";
 import { BrandImage } from "@/components/shared/brand-image";
 import { Button } from "@/components/ui/button";
 import { ImageLoadingSurface } from "@/components/ui/image-loading";
 import { Input } from "@/components/ui/input";
-import { LoadingIndicator, OperationFailure } from "@/components/ui/loading-indicator";
+import { LoadingConfirmation, LoadingIndicator, OperationFailure } from "@/components/ui/loading-indicator";
 import type { PixReceiptCode } from "@/features/pix-receive/pix-receipt";
 import { ApiError } from "@/lib/api-client";
-import { checkoutLinkUnavailable, checkoutQueryUnavailable, checkoutTokenSchema,
+import { checkoutLinkUnavailable, checkoutTokenSchema,
   checkoutCardUnavailable, checkoutStartUnavailable, resolveCheckout, resolveCheckoutStatus, startCheckout,
   startCheckoutCard, type PublicCheckout } from "./checkout-gateway";
 import { defaultCheckoutDraft, type CheckoutPaymentMethod } from "./checkout-draft";
@@ -31,8 +31,13 @@ export function PublicCheckoutPage() {
   }, []);
 
   if (token === undefined) return <CheckoutLoading />;
-  if (!token) return <CheckoutUnavailable message={new URLSearchParams(window.location.search).has("retorno")
-    ? "Abra o link original para consultar a confirmação do cartão." : checkoutLinkUnavailable} />;
+  if (!token) {
+    if (new URLSearchParams(window.location.search).has("retorno")) {
+      return <CheckoutUnavailable title="Volte ao link original"
+        message="Abra o link que você recebeu para consultar o status do pagamento com cartão." />;
+    }
+    return <CheckoutUnavailable />;
+  }
   return <PublicCheckoutLoader key={token} token={token} />;
 }
 
@@ -44,11 +49,11 @@ function PublicCheckoutLoader({ token }: { token: string }) {
     gcTime: 0,
     retry: false,
   });
-  if (checkout.isPending) return <CheckoutLoading />;
+  if (checkout.isPending && !checkout.isFetched) return <CheckoutLoading />;
   if (!checkout.data) {
-    const expired = checkout.error instanceof ApiError && checkout.error.status === 404;
-    return <CheckoutUnavailable message={expired ? checkoutLinkUnavailable : checkoutQueryUnavailable}
-      retry={expired ? undefined : () => void checkout.refetch()} fetching={checkout.isFetching} />;
+    if (checkout.error instanceof ApiError && checkout.error.status === 404) return <CheckoutUnavailable />;
+    return <CheckoutUnavailable title="Checkout indisponível" message="Não foi possível carregar esta cobrança agora."
+      onRetry={() => void checkout.refetch({ cancelRefetch: false })} fetching={checkout.isFetching} />;
   }
   return <PublicCheckoutPayment token={token} checkout={checkout.data} />;
 }
@@ -312,7 +317,7 @@ function CheckoutCode({ code, statusUnavailable }: { code: PixReceiptCode; statu
 function CheckoutLoading() {
   return (
     <main className="flex min-h-dvh flex-col">
-      <CheckoutNoticeStrip />
+      <CheckoutNoticeStrip pixOnly={false} />
       <div className="grid flex-1 place-content-center justify-items-center gap-4 px-5">
         <BrandImage />
         <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -323,17 +328,52 @@ function CheckoutLoading() {
   );
 }
 
-function CheckoutUnavailable({ message = checkoutLinkUnavailable, retry, fetching }: {
-  message?: string; retry?: () => void; fetching?: boolean;
+function CheckoutUnavailable({
+  title = "Link de pagamento indisponível",
+  message = "Confira o endereço ou peça um novo link a quem enviou a cobrança.",
+  onRetry,
+  fetching = false,
+}: {
+  title?: string;
+  message?: string;
+  onRetry?: () => void;
+  fetching?: boolean;
 }) {
+  const titleId = useId();
+
   return (
     <main className="flex min-h-dvh flex-col">
-      <CheckoutNoticeStrip />
-      <div className="grid flex-1 place-content-center justify-items-center gap-4 px-5">
-        <BrandImage />
-        <h1 className="text-balance text-center text-xl font-semibold">Checkout indisponível</h1>
-        <OperationFailure message={message} />
-        {retry && <Button type="button" variant="outline" className="h-11" onClick={retry} disabled={fetching}>Tentar novamente</Button>}
+      <CheckoutNoticeStrip pixOnly={false} />
+      <div className="grid flex-1 place-items-center px-4 py-8 sm:px-6">
+        <section aria-labelledby={titleId} className="w-full max-w-sm rounded-xl border border-border bg-card text-center">
+          <div className="flex justify-center border-b border-border px-5 py-4">
+            <BrandImage />
+          </div>
+          <div className="grid justify-items-center gap-5 px-5 py-6 sm:px-8 sm:py-8">
+            <div role="alert" className="grid justify-items-center gap-4">
+              <LoadingConfirmation size={44} outcome="failure" />
+              <div className="grid gap-2">
+                <h1 id={titleId} className="text-balance text-xl font-semibold sm:text-2xl">{title}</h1>
+                <p className="text-pretty text-sm leading-relaxed text-muted-foreground">{message}</p>
+              </div>
+            </div>
+            {onRetry && (
+              <Button
+                type="button"
+                size="lg"
+                className="w-full px-4 text-sm shadow-none aria-disabled:cursor-wait aria-disabled:hover:bg-primary sm:w-auto sm:min-w-48"
+                aria-busy={fetching || undefined}
+                aria-disabled={fetching || undefined}
+                onClick={() => {
+                  if (!fetching) onRetry();
+                }}
+              >
+                {fetching ? <LoadingIndicator /> : <RotateCw aria-hidden="true" />}
+                {fetching ? "Consultando…" : "Tentar novamente"}
+              </Button>
+            )}
+          </div>
+        </section>
       </div>
     </main>
   );
