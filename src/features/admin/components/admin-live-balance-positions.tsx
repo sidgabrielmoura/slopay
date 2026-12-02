@@ -41,7 +41,9 @@ const statuses = ruleStatusFilter.options.map(value => ({
 }));
 
 /** Each provider names its credential differently; a new provider must add its label here. */
-const credentialRotationLabels: Record<WalletProviderCode, string> = { ASAAS: "Trocar chave", EFI: "Trocar credenciais" };
+const credentialRotationLabels: Record<WalletProviderCode, string> = {
+  ASAAS: "Trocar chave", EFI: "Trocar credenciais", INTER: "Trocar credenciais",
+};
 
 const balanceColumns = [
   { key: "bookedCents", label: "Saldo dos clientes" },

@@ -6,6 +6,17 @@ import { appOrigin, requestBackend } from "./auth-backend";
 import { readJson, RequestBodyError } from "./request-json";
 import { accessCookie } from "./session";
 
+type UnavailableError = { code: string; message: string };
+
+/** Provider verification outages that keep their own message instead of the generic one. */
+export const providerVerificationUnavailable = {
+  efi: {
+    code: "EFI_VERIFICATION_UNAVAILABLE",
+    message: "A verificação da carteira com a Efí em Homologação está temporariamente indisponível. Tente novamente em instantes.",
+  },
+  inter: { code: "INTER_VERIFICATION_UNAVAILABLE", message: "O Inter está indisponível para verificar a carteira. Tente novamente em instantes." },
+} satisfies Record<string, UnavailableError>;
+
 export function integrationResponse(body: object, status = 200) {
   return Response.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
 }
@@ -18,7 +29,7 @@ export async function forwardIntegrationRequest(request: NextRequest, operation:
   searchParams?: URLSearchParams;
   timeoutMs?: number;
   unavailable: string;
-  unavailableError?: { code: string; message: string };
+  unavailableError?: UnavailableError | UnavailableError[];
 }) {
   if (operation.input) {
     try {
@@ -56,9 +67,9 @@ export async function forwardIntegrationRequest(request: NextRequest, operation:
     if (response.status >= 500) {
       if (response.status === 503 && operation.unavailableError) {
         const body: unknown = await response.json().catch(() => null);
-        if (body && typeof body === "object" && "code" in body && body.code === operation.unavailableError.code) {
-          return integrationResponse(operation.unavailableError, 503);
-        }
+        const code = body && typeof body === "object" && "code" in body ? body.code : undefined;
+        const known = [operation.unavailableError].flat().find(error => error.code === code);
+        if (known) return integrationResponse(known, 503);
       } else {
         await response.body?.cancel();
       }

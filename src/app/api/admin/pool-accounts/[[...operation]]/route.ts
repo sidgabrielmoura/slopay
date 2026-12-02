@@ -7,7 +7,8 @@ import {
   poolPolicyProof, poolStatusInput, poolStatusProof, poolUpdated, poolWriteUnavailable,
 } from "@/features/admin/admin-pool-accounts";
 import { passkeyOptionsSchema } from "@/features/auth/passkey-contract";
-import { forwardIntegrationRequest, integrationResponse } from "@/lib/server/integration-request";
+import { poolCredentialBodyMaxBytes } from "@/features/admin/admin-inter-credentials";
+import { forwardIntegrationRequest, integrationResponse, providerVerificationUnavailable } from "@/lib/server/integration-request";
 
 type Context = { params: Promise<{ operation?: string[] }> };
 const base = "/admin/pool-accounts";
@@ -40,16 +41,13 @@ export async function POST(request: NextRequest, context: Context) {
   const [first, second, third] = operation;
   if (operation.length === 0) {
     return forwardIntegrationRequest(request, {
-      path: base, input: poolCreateInput, inputMaxBytes: 36_000, output: poolCreateResult, unavailable: poolWriteUnavailable, timeoutMs: 22_000,
-      unavailableError: {
-        code: "EFI_VERIFICATION_UNAVAILABLE",
-        message: "A verificação da carteira com a Efí em Homologação está temporariamente indisponível. Tente novamente em instantes.",
-      },
+      path: base, input: poolCreateInput, inputMaxBytes: poolCredentialBodyMaxBytes, output: poolCreateResult, unavailable: poolWriteUnavailable, timeoutMs: 22_000,
+      unavailableError: [providerVerificationUnavailable.efi, providerVerificationUnavailable.inter],
     });
   }
   if (operation.length === 1 && first === "options") {
     return forwardIntegrationRequest(request, {
-      path: `${base}/options`, input: poolAccountInput, inputMaxBytes: 36_000, output: passkeyOptionsSchema, unavailable: poolOptionsUnavailable,
+      path: `${base}/options`, input: poolAccountInput, inputMaxBytes: poolCredentialBodyMaxBytes, output: passkeyOptionsSchema, unavailable: poolOptionsUnavailable,
     });
   }
   if (operation.length === 2 || (operation.length === 3 && third === "options")) {

@@ -5,11 +5,21 @@ import { z } from "zod";
  * the code, its label and, when they apply, its receipt, limits and webhook rules.
  * Credential fields stay in each provider's own form module.
  */
-export const walletProviderCodes = ["ASAAS", "EFI"] as const;
+export const walletProviderCodes = ["ASAAS", "EFI", "INTER"] as const;
 export const walletProviderSchema = z.enum(walletProviderCodes);
 export type WalletProviderCode = z.infer<typeof walletProviderSchema>;
 
-export const walletProviderLabels: Record<WalletProviderCode, string> = { ASAAS: "Asaas", EFI: "Efí" };
+export const walletProviderLabels: Record<WalletProviderCode, string> = { ASAAS: "Asaas", EFI: "Efí", INTER: "Inter" };
+
+/** Providers whose receipt and withdrawal fees come from the contract typed in the wallet controls. */
+export const contractFeeProviders = ["EFI", "INTER"] as const satisfies readonly WalletProviderCode[];
+
+/** Providers whose webhooks arrive through the mTLS proxy configured on the server. */
+export const mtlsWebhookProviders = ["EFI", "INTER"] as const satisfies readonly WalletProviderCode[];
+
+export function providerIn(list: readonly WalletProviderCode[], provider: WalletProviderCode | undefined) {
+  return provider !== undefined && list.includes(provider);
+}
 
 /** Returns the provider for a known code and `undefined` for anything else, never a default provider. */
 export function parseWalletProvider(value: unknown): WalletProviderCode | undefined {

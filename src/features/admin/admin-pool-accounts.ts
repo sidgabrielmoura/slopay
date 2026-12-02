@@ -1,10 +1,11 @@
 import { z } from "zod";
 import { passkeyOptionsSchema } from "@/features/auth/passkey-contract";
 import { integrationProofSchema, type IntegrationProof } from "@/features/integrations/integration-proof";
-import { providerWebhookPathSchema, walletProviderCodes, walletProviderSchema } from "@/lib/payment-providers";
+import { providerWebhookPathSchema, walletProviderCodes, walletProviderSchema, type WalletProviderCode } from "@/lib/payment-providers";
 import { requestPixGateway } from "@/lib/pix-gateway-client";
 import { adminPaginationSchema } from "./admin-pending";
 import { efiCredentialsSchema } from "./admin-efi-credentials";
+import { interCredentialsSchema } from "./admin-inter-credentials";
 
 export const poolAccountsUnavailable = "Não foi possível consultar as contas bolsão.";
 export const poolOwnersUnavailable = "Não foi possível consultar o roteamento dos titulares.";
@@ -41,8 +42,15 @@ export const asaasPoolDraft = z.strictObject({
   name, walletId: id, customerId: z.string().trim().regex(/^cus_[A-Za-z0-9]{1,60}$/), apiKey,
 });
 export const efiPoolDraft = z.strictObject({ name, walletId: id, provider: z.literal("EFI"), efi: efiCredentialsSchema });
-export const poolAccountInput = z.union([asaasPoolDraft, efiPoolDraft]);
-export const poolCreateInput = z.union([asaasPoolDraft.extend({ proof: integrationProofSchema }), efiPoolDraft.extend({ proof: integrationProofSchema })]);
+export const interPoolDraft = z.strictObject({ name, walletId: id, provider: z.literal("INTER"), inter: interCredentialsSchema });
+export const poolAccountInput = z.union([asaasPoolDraft, efiPoolDraft, interPoolDraft]);
+export const poolCreateInput = z.union([asaasPoolDraft.extend({ proof: integrationProofSchema }),
+  efiPoolDraft.extend({ proof: integrationProofSchema }), interPoolDraft.extend({ proof: integrationProofSchema })]);
+
+/** Provider of a validated draft. Asaas drafts carry no `provider` field in the backend contract. */
+export function poolDraftProvider(draft: PoolAccountInput): WalletProviderCode {
+  return "provider" in draft ? draft.provider : "ASAAS";
+}
 export const poolCreateResult = z.object({
   account: poolAccount,
   webhookToken: z.string().regex(/^[a-f0-9]{64}$/).nullable(),

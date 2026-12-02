@@ -15,8 +15,9 @@ import { IntegrationConfirmationDialog } from "@/features/integrations/component
 import type { IntegrationProof } from "@/features/integrations/integration-proof";
 import { ApiError } from "@/lib/api-client";
 import { readEfiWalletCredentials } from "../admin-efi-credentials";
+import { InterFieldError, interFieldFromIssue, interFieldMessages, readInterWalletCredentials } from "../admin-inter-credentials";
 import {
-  asaasPoolDraft, efiPoolDraft, poolAccounts, poolModeLabels,
+  asaasPoolDraft, efiPoolDraft, interPoolDraft, poolAccounts, poolDraftProvider, poolModeLabels,
   type PoolAccount, type PoolAccountChoice, type PoolAccountInput, type PoolCreateResult, type PoolMode, type PoolOwner, type PoolPolicyInput,
 } from "../admin-pool-accounts";
 import { livePoolControls } from "../admin-live-pool-accounts";
@@ -24,6 +25,18 @@ import { parseWalletProvider, walletProviderLabels, type WalletProviderCode } fr
 import { retryAdminRead } from "../admin-query";
 import { CompanyField } from "./company-display";
 import { EfiWalletFields } from "./efi-wallet-fields";
+import { walletIdentifierCopy } from "./admin-live-pool-accounts";
+import { InterWalletFields } from "./inter-wallet-fields";
+import { TextSoft } from "@/components/ui/transitions";
+
+const poolDrafts = { ASAAS: asaasPoolDraft, EFI: efiPoolDraft, INTER: interPoolDraft } satisfies Record<WalletProviderCode, unknown>;
+
+/** Result line of a sandbox registration whose provider has no webhook token. */
+const pollingNotice: Record<WalletProviderCode, string> = {
+  ASAAS: "As cobranças desta carteira são confirmadas por consulta ao provedor.",
+  EFI: "As cobranças desta carteira são confirmadas por consulta à Efí Homologação.",
+  INTER: "As cobranças desta carteira são confirmadas por consulta ao sandbox do Inter.",
+};
 
 type DialogCallbacks = { onClose: () => void; restoreFocus: () => void; onChange: () => void };
 const modes = Object.entries(poolModeLabels).map(([value, label]) => ({ value, label }));
@@ -85,7 +98,9 @@ export function PoolRegistrationDialog({ registrationProviders, onClose, restore
   const [open, setOpen] = useState(true);
   const [provider, setProvider] = useState<WalletProviderCode>(registrationProviders[0] ?? "ASAAS");
   const [reading, setReading] = useState(false);
-  const [error, setError] = useState<{ field: string; message: string }>();
+  const [error, setError] = useState<{ field: string; message: string; attempt: number }>();
+  const attempts = useRef(0);
+  const fail = (field: string, message: string) => setError({ field, message, attempt: ++attempts.current });
   const [draft, setDraft] = useState<{ name: string; walletId: string; customerId?: string; provider: WalletProviderCode }>();
   const [result, setResult] = useState<PoolCreateResult>();
   const prepared = useRef<PoolAccountInput>(null);
@@ -100,28 +115,32 @@ export function PoolRegistrationDialog({ registrationProviders, onClose, restore
     const form = new FormData(element);
     let input: unknown = Object.fromEntries(form);
     setError(undefined);
-    if (provider === "EFI") {
+    if (provider === "EFI" || provider === "INTER") {
       setReading(true);
       try {
-        input = { provider, name: form.get("name"), walletId: form.get("walletId"), efi: await readEfiWalletCredentials(form) };
+        const identity = { provider, name: form.get("name"), walletId: form.get("walletId") };
+        input = provider === "EFI" ? { ...identity, efi: await readEfiWalletCredentials(form) }
+          : { ...identity, inter: await readInterWalletCredentials(form) };
       } catch (error) {
-        setError({ field: "certificate", message: error instanceof Error ? error.message : "Confira o certificado da Efí." });
-        (element.elements.namedItem("certificate") as HTMLInputElement | null)?.focus();
+        const field = error instanceof InterFieldError ? error.field : "certificate";
+        fail(field, error instanceof Error ? error.message : "Confira o certificado da Efí.");
+        (element.elements.namedItem(field) as HTMLInputElement | null)?.focus();
         return;
       } finally {
         setReading(false);
       }
     }
-    const data = (provider === "EFI" ? efiPoolDraft : asaasPoolDraft).safeParse(input);
+    const data = poolDrafts[provider].safeParse(input);
     if (!data.success) {
       const [section, key] = data.error.issues[0]?.path ?? [];
-      const field = String(section === "efi" ? key ?? "clientId" : section ?? "name");
-      const message = field === "walletId" ? (provider === "EFI" ? "Informe uma chave Pix de teste no formato UUID." : "Informe o ID da carteira no formato UUID.")
+      const field = String(section === "efi" ? key ?? "clientId" : section === "inter" ? interFieldFromIssue(key) : section ?? "name");
+      const message = section === "inter" ? interFieldMessages[interFieldFromIssue(key)]
+        : field === "walletId" ? (provider === "ASAAS" ? "Informe o ID da carteira no formato UUID." : "Informe uma chave Pix de teste no formato UUID.")
         : field === "customerId" ? "Informe o ID do pagador com o prefixo cus_."
         : field === "apiKey" ? "Confira o formato da chave de API do provedor."
         : section === "efi" ? "Confira as credenciais de Homologação da Efí."
         : "Informe um nome válido para a conta.";
-      setError({ field, message });
+      fail(field, message);
       const input = element.elements.namedItem(field);
       if (input instanceof HTMLInputElement) input.focus();
       return;
@@ -146,11 +165,11 @@ export function PoolRegistrationDialog({ registrationProviders, onClose, restore
       onClose={() => { prepared.current = null; onClose(); }} restoreFocus={restoreFocus}
       resultContent={result && (result.webhookToken && result.account.webhookPath
         ? <WebhookCredentials token={result.webhookToken} path={result.account.webhookPath} />
-        : <p className="text-pretty text-sm text-muted-foreground">As cobranças desta carteira são confirmadas por consulta à Efí Homologação.</p>)}>
+        : <p className="text-pretty text-sm text-muted-foreground">{pollingNotice[draft.provider]}</p>)}>
       <dl className="grid min-w-0 gap-3 rounded-lg border border-border bg-muted/40 p-4">
         <CompanyField label="Conta">{draft.name}</CompanyField>
         <CompanyField label="Provedor">{walletProviderLabels[draft.provider]}</CompanyField>
-        <CompanyField label={draft.provider === "EFI" ? "Chave Pix aleatória" : "ID da carteira"}>{draft.walletId}</CompanyField>
+        <CompanyField label={walletIdentifierCopy[draft.provider].label}>{draft.walletId}</CompanyField>
         {draft.customerId && <CompanyField label="ID do pagador">{draft.customerId}</CompanyField>}
       </dl>
       {failure && <OperationFailure message={failure} />}
@@ -168,7 +187,7 @@ export function PoolRegistrationDialog({ registrationProviders, onClose, restore
       review={review} finishClose={() => {
         const value = prepared.current;
         if (!value) { restoreFocus(); onClose(); return; }
-        setDraft({ name: value.name, walletId: value.walletId, provider: "efi" in value ? "EFI" : "ASAAS",
+        setDraft({ name: value.name, walletId: value.walletId, provider: poolDraftProvider(value),
           customerId: "customerId" in value ? value.customerId : undefined });
       }}>
       <div className="grid gap-2">
@@ -181,12 +200,18 @@ export function PoolRegistrationDialog({ registrationProviders, onClose, restore
         <Input id={`${id}-name`} className="h-11" name="name" maxLength={100} placeholder="Ex. Operação Norte" required {...invalid("name")} />
       </div>
       <div className="grid gap-2">
-        <label htmlFor={`${id}-wallet`} className="text-sm font-medium">{provider === "EFI" ? "Chave Pix aleatória (EVP)" : "ID da carteira do provedor"}</label>
+        <label htmlFor={`${id}-wallet`} className="text-sm font-medium">
+          <TextSoft text={provider === "ASAAS" ? "ID da carteira do provedor" : walletIdentifierCopy[provider].label} />
+        </label>
         <Input key={provider} id={`${id}-wallet`} className="h-11 font-mono" name="walletId" maxLength={36} autoComplete="off" spellCheck={false}
-          required aria-describedby={provider === "EFI" ? `${id}-wallet-help` : undefined} {...invalid("walletId")} />
-        {provider === "EFI" && <p id={`${id}-wallet-help`} className="text-pretty text-sm text-muted-foreground">Use uma chave Pix de teste no formato UUID.</p>}
+          required aria-describedby={provider === "ASAAS" ? undefined : `${id}-wallet-help`} {...invalid("walletId")} />
+        {provider !== "ASAAS" && <p id={`${id}-wallet-help`} className="text-pretty text-sm text-muted-foreground">
+          <TextSoft text={provider === "INTER" ? "Use uma chave Pix aleatória da conta de sandbox do Inter, no formato UUID." : "Use uma chave Pix de teste no formato UUID."} />
+        </p>}
       </div>
-      {provider === "EFI" ? <EfiWalletFields id={id} sandbox invalidField={error?.field} errorId={`${id}-error`} /> : <>
+      {provider === "INTER" && <InterWalletFields id={id} sandbox error={error} />}
+      {provider === "EFI" && <EfiWalletFields id={id} sandbox invalidField={error?.field} errorId={`${id}-error`} />}
+      {provider === "ASAAS" && <>
         <div className="grid gap-2">
           <label htmlFor={`${id}-customer`} className="text-sm font-medium">ID do pagador de teste</label>
           <Input id={`${id}-customer`} className="h-11 font-mono" name="customerId" maxLength={64} placeholder="cus_…" autoComplete="off" spellCheck={false}
@@ -199,7 +224,9 @@ export function PoolRegistrationDialog({ registrationProviders, onClose, restore
             required {...invalid("apiKey")} />
         </div>
       </>}
-      {error && <p id={`${id}-error`} role="alert" className="text-pretty text-sm text-destructive">{error.message}</p>}
+      {/* Inter credential errors are shown next to their own field. */}
+      {error && !(provider === "INTER" && error.field !== "walletId" && error.field !== "name") &&
+        <p id={`${id}-error`} role="alert" className="text-pretty text-sm text-destructive">{error.message}</p>}
     </EditDialog>
   );
 }

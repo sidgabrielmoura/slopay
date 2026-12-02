@@ -1,9 +1,10 @@
 import type { NextRequest } from "next/server";
+import { poolCredentialBodyMaxBytes } from "@/features/admin/admin-inter-credentials";
 import {
   livePoolCreatedSchema, livePoolListSchema, livePoolRegisterSchema, livePoolUnavailable,
 } from "@/features/admin/admin-live-pool-accounts";
 import { poolAccountsQuery } from "@/features/admin/admin-pool-accounts";
-import { forwardIntegrationRequest, integrationResponse } from "@/lib/server/integration-request";
+import { forwardIntegrationRequest, integrationResponse, providerVerificationUnavailable } from "@/lib/server/integration-request";
 
 export function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
@@ -17,7 +18,7 @@ export function GET(request: NextRequest) {
 
 export function POST(request: NextRequest) {
   return forwardIntegrationRequest(request, {
-    path: "/admin/live-pool-accounts", input: livePoolRegisterSchema, inputMaxBytes: 36_000, output: livePoolCreatedSchema,
-    unavailable: livePoolUnavailable, timeoutMs: 15_000,
+    path: "/admin/live-pool-accounts", input: livePoolRegisterSchema, inputMaxBytes: poolCredentialBodyMaxBytes, output: livePoolCreatedSchema,
+    unavailable: livePoolUnavailable, timeoutMs: 22_000, unavailableError: providerVerificationUnavailable.inter,
   });
 }

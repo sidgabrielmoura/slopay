@@ -1,11 +1,12 @@
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { passkeyOptionsSchema } from "@/features/auth/passkey-contract";
+import { poolCredentialBodyMaxBytes } from "@/features/admin/admin-inter-credentials";
 import {
   livePoolConfirmationSchema, livePoolKeyDraft, livePoolKeyProof, liveRoutingDraft, liveRoutingProof, liveWalletCloseDraft, liveWalletCloseProof, liveWalletClosed, liveWalletControlDraft, liveWalletControlProof, liveWalletPositionsQuery, liveWalletPositionsSchema, walletControlsSchema,
 } from "@/features/admin/admin-live-pool-accounts";
 import { poolEligibleList, poolOwnersList, poolOwnersQuery, poolUpdated } from "@/features/admin/admin-pool-accounts";
-import { forwardIntegrationRequest, integrationResponse } from "@/lib/server/integration-request";
+import { forwardIntegrationRequest, integrationResponse, providerVerificationUnavailable } from "@/lib/server/integration-request";
 
 type Context = { params: Promise<{ operation: string[] }> };
 const base = "/admin/live-pool-accounts";
@@ -53,8 +54,9 @@ export async function POST(request: NextRequest, context: Context) {
     });
   if (action === "key" && z.uuidv4().safeParse(section).success && (operation.length === 2 || rotationOptions))
     return forwardIntegrationRequest(request, { path: `${base}/${section.toLowerCase()}/key${rotationOptions ? "/options" : ""}`,
-      input: rotationOptions ? livePoolKeyDraft : livePoolKeyProof, inputMaxBytes: 36_000,
-      output: rotationOptions ? livePoolConfirmationSchema : poolUpdated, unavailable });
+      input: rotationOptions ? livePoolKeyDraft : livePoolKeyProof, inputMaxBytes: poolCredentialBodyMaxBytes,
+      output: rotationOptions ? livePoolConfirmationSchema : poolUpdated, unavailable,
+      timeoutMs: rotationOptions ? undefined : 22_000, unavailableError: providerVerificationUnavailable.inter });
   const options = operation.length === 2 && action === "options";
   if ((operation.length !== 1 && !options) || (section !== "controls" && section !== "routing"))
     return integrationResponse({ message: "Operação não encontrada." }, 404);
@@ -64,5 +66,8 @@ export async function POST(request: NextRequest, context: Context) {
   return forwardIntegrationRequest(request, { path: `${base}/${section}${options ? "/options" : ""}`,
     input, output: options ? livePoolConfirmationSchema : poolUpdated, unavailable,
     ...(section === "controls" && !options && { timeoutMs: 40_000,
-      unavailableError: { code: "EFI_WEBHOOK_UNAVAILABLE", message: "A Efí está indisponível para configurar o webhook." } }) });
+      unavailableError: [
+        { code: "EFI_WEBHOOK_UNAVAILABLE", message: "A Efí está indisponível para configurar o webhook." },
+        { code: "INTER_WEBHOOK_UNAVAILABLE", message: "O Inter está indisponível para configurar o webhook." },
+      ] }) });
 }

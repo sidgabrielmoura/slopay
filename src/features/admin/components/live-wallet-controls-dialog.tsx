@@ -1,6 +1,6 @@
 "use client";
 
-import { Copy, Shuffle } from "lucide-react";
+import { Check, Copy, Shuffle } from "lucide-react";
 import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -20,11 +20,28 @@ import { isExpiredOperationConfirmation } from "@/features/auth/components/passk
 import { IntegrationConfirmationDialog } from "@/features/integrations/components/integration-confirmation-dialog";
 import { ApiError } from "@/lib/api-client";
 import { formatCentsToBrl } from "@/lib/money";
+import { IconSwap, TextMorph } from "@/components/ui/transitions";
+import { contractFeeProviders, mtlsWebhookProviders, providerIn, walletProviderLabels, type WalletProviderCode } from "@/lib/payment-providers";
+import { interErrorMessages } from "../admin-inter-credentials";
 import { livePoolControls, liveWalletControlDraft, type LiveWalletControlDraft, type walletControlsSchema } from "../admin-live-pool-accounts";
 
 type Props = { poolId: string; name: string; adminId: string; onClose: () => void; restoreFocus: () => void; onChange: () => void };
 type Controls = z.infer<typeof walletControlsSchema>;
 const percent = new Intl.NumberFormat("pt-BR", { style: "percent", maximumFractionDigits: 2 });
+
+/** Contract receipt fees: neutral fields first, the older efiReceipt* fields as fallback. */
+function contractFees(data: Controls) {
+  return {
+    fixed: data.contractReceiptFixedFeeCents ?? data.efiReceiptFixedFeeCents ?? null,
+    bps: data.contractReceiptFeeBps ?? data.efiReceiptFeeBps ?? null,
+  };
+}
+
+/** The published backend only knows efiReceipt*, so Efí keeps them; newer providers use the neutral fields. */
+function contractFeeFields(provider: WalletProviderCode, fixed: number, bps: number) {
+  return provider === "EFI" ? { efiReceiptFixedFeeCents: fixed, efiReceiptFeeBps: bps }
+    : { contractReceiptFixedFeeCents: fixed, contractReceiptFeeBps: bps };
+}
 
 export function LiveWalletControlsDialog(props: Props) {
   const { adminId, poolId, name, onClose, restoreFocus, onChange } = props;
@@ -56,7 +73,8 @@ export function LiveWalletControlsDialog(props: Props) {
         } catch (error) {
           if (!("sessionConfirmation" in proof && isExpiredOperationConfirmation(error)) &&
               (!(error instanceof ApiError) || !["INTEGRATION_CODE_REJECTED", "INTEGRATION_PASSKEY_REJECTED"].includes(error.code ?? ""))) {
-            setFailure(error instanceof Error ? error.message : "Não foi possível salvar.");
+            setFailure(error instanceof ApiError ? error.message || interErrorMessages[error.code ?? ""] || "Não foi possível salvar."
+              : error instanceof Error ? error.message : "Não foi possível salvar.");
           }
           throw error;
         }
@@ -66,9 +84,9 @@ export function LiveWalletControlsDialog(props: Props) {
         <h3 className="wrap-anywhere font-semibold">{name}</h3>
         <p>Recebimentos {review.receives ? "habilitados" : "pausados"}</p>
         <p>Saques {review.withdraws ? "habilitados" : "pausados"}</p>
-        {review.withdraws && <p>Tarifa por saque {formatCentsToBrl(review.feeLimit ?? 0)}</p>}
-        {review.receives && review.efiReceiptFixedFeeCents !== undefined && (
-          <p>Tarifa da Efí por recebimento {formatCentsToBrl(review.efiReceiptFixedFeeCents)} + {percent.format((review.efiReceiptFeeBps ?? 0) / 10_000)}</p>
+        {review.withdraws && <p className="tabular-nums">Tarifa por saque {formatCentsToBrl(review.feeLimit ?? 0)}</p>}
+        {review.receives && (review.contractReceiptFixedFeeCents ?? review.efiReceiptFixedFeeCents) !== undefined && (
+          <p className="tabular-nums">Tarifa contratada por recebimento {formatCentsToBrl(review.contractReceiptFixedFeeCents ?? review.efiReceiptFixedFeeCents ?? 0)} + {percent.format((review.contractReceiptFeeBps ?? review.efiReceiptFeeBps ?? 0) / 10_000)}</p>
         )}
       </div>
       {failure && <OperationFailure message={failure} />}
@@ -108,11 +126,18 @@ function WalletSettingsForm({ poolId, data, onReview, onCancel }: {
 }) {
   const id = useId();
   const [receives, setReceives] = useState(data.receives);
-  const [withdraws, setWithdraws] = useState(data.withdraws);
+  const provider = data.providerCode;
+  const providerLabel = walletProviderLabels[provider];
+  const efi = provider === "EFI";
+  const inter = provider === "INTER";
+  const contract = providerIn(contractFeeProviders, provider);
+  const mtls = providerIn(mtlsWebhookProviders, provider);
+  const withdrawalsSupported = data.withdrawalsSupported !== false;
+  const fees = contractFees(data);
+  const [withdraws, setWithdraws] = useState(withdrawalsSupported && data.withdraws);
   const [feeLimit, setFeeLimit] = useState(data.feeLimit ?? 0);
-  const [receiptFixedFee, setReceiptFixedFee] = useState(data.efiReceiptFixedFeeCents ?? 0);
+  const [receiptFixedFee, setReceiptFixedFee] = useState(fees.fixed ?? 0);
   const [error, setError] = useState("");
-  const efi = data.providerCode === "EFI";
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -120,19 +145,18 @@ function WalletSettingsForm({ poolId, data, onReview, onCancel }: {
     const eventsToken = String(form.get("eventsToken") ?? "").trim() || undefined;
     const validationToken = String(form.get("validationToken") ?? "").trim() || undefined;
     const percentage = String(form.get("receiptPercentage") ?? "").trim();
-    if (efi && receives && !/^\d{1,2}(?:[.,]\d{1,2})?$/.test(percentage)) {
-      setError("Informe o percentual contratado na Efí, com até duas casas decimais.");
+    if (contract && receives && !/^\d{1,2}(?:[.,]\d{1,2})?$/.test(percentage)) {
+      setError(`Informe o percentual contratado ${efi ? "na Efí" : "no " + providerLabel}, com até duas casas decimais.`);
       return;
     }
-    const result = liveWalletControlDraft.safeParse({ poolId, receives, withdraws,
+    const result = liveWalletControlDraft.safeParse({ poolId, receives, withdraws: withdrawalsSupported && withdraws,
       feeLimit: withdraws ? feeLimit : undefined, eventsToken, validationToken,
-      ...(efi && receives && { efiReceiptFixedFeeCents: receiptFixedFee,
-        efiReceiptFeeBps: Math.round(Number(percentage.replace(",", ".")) * 100) }) });
-    if (efi && (receives || withdraws) && !data.eventsUrl) {
-      setError("Configure o endereço mTLS da Efí no servidor para habilitar a carteira.");
+      ...(contract && receives && contractFeeFields(provider, receiptFixedFee, Math.round(Number(percentage.replace(",", ".")) * 100))) });
+    if (mtls && (receives || withdraws) && !data.eventsUrl) {
+      setError(`Configure o endereço mTLS ${efi ? "da Efí" : "do " + providerLabel} no servidor para habilitar a carteira.`);
       return;
     }
-    if (!result.success || (!efi && (((receives || withdraws) && !data.eventsConfigured && !eventsToken) ||
+    if (!result.success || (!contract && (((receives || withdraws) && !data.eventsConfigured && !eventsToken) ||
         (withdraws && !data.validationConfigured && !validationToken) || (eventsToken && eventsToken === validationToken)))) {
       setError("Confira os tokens configurados. Use tokens distintos, de 32 a 255 caracteres, para eventos e validação de saques.");
       return;
@@ -146,20 +170,28 @@ function WalletSettingsForm({ poolId, data, onReview, onCancel }: {
         <fieldset className="grid gap-3 rounded-lg border border-border p-4">
           <legend className="px-1 text-sm font-semibold">Permissões</legend>
           <label className="flex min-h-8 items-center gap-2 text-sm"><Checkbox checked={receives} onChange={e => setReceives(e.currentTarget.checked)} /> Receber Pix</label>
-          <label className="flex min-h-8 items-center gap-2 text-sm"><Checkbox checked={withdraws} onChange={e => setWithdraws(e.currentTarget.checked)} /> Saques Pix</label>
+          <label className="flex min-h-8 items-center gap-2 text-sm">
+            <Checkbox checked={withdraws} disabled={!withdrawalsSupported} aria-describedby={withdrawalsSupported ? undefined : id + "-withdraw-help"}
+              onChange={e => setWithdraws(e.currentTarget.checked)} /> Saques Pix
+          </label>
+          {!withdrawalsSupported && <p id={id + "-withdraw-help"} className="text-pretty text-sm text-muted-foreground">
+            Esta carteira não oferece saque via API.
+          </p>}
           {withdraws && <div className="grid gap-2">
             <div className="flex items-center gap-1">
-              <label htmlFor={id + "-fee"} className="text-sm font-medium">{efi ? "Tarifa contratada por saque na Efí" : "Tarifa máxima por saque"}</label>
-              {!efi && <HelpTooltip label="Sobre a tarifa máxima por saque">
+              <label htmlFor={id + "-fee"} className="text-sm font-medium">
+                {efi ? "Tarifa contratada por saque na Efí" : contract ? `Tarifa contratada por saque no ${providerLabel}` : "Tarifa máxima por saque"}
+              </label>
+              {!contract && <HelpTooltip label="Sobre a tarifa máxima por saque">
                 O Slopay reserva o valor do saque mais este teto. Na liquidação, desconta a tarifa efetiva do provedor e libera a diferença.
                 Se a tarifa do provedor ultrapassar o teto, o saque é recusado.
               </HelpTooltip>}
             </div>
             <CurrencyInput id={id + "-fee"} valueInCents={feeLimit} maxInCents={100000} onValueChange={setFeeLimit} />
           </div>}
-          {efi && receives && (
+          {contract && receives && (
             <div className="grid gap-3">
-              <p className="text-pretty text-sm text-muted-foreground">Informe os valores da tarifa de recebimento do contrato da carteira Efí.</p>
+              <p className="text-pretty text-sm text-muted-foreground">Informe os valores da tarifa de recebimento do contrato da carteira {providerLabel}.</p>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="grid gap-2">
                   <label htmlFor={id + "-receipt-fixed"} className="text-sm font-medium">Tarifa fixa</label>
@@ -168,15 +200,17 @@ function WalletSettingsForm({ poolId, data, onReview, onCancel }: {
                 </div>
                 <div className="grid gap-2">
                   <label htmlFor={id + "-receipt-percent"} className="text-sm font-medium">Tarifa percentual (%)</label>
-                  <Input id={id + "-receipt-percent"} name="receiptPercentage" inputMode="decimal" required maxLength={5}
-                    defaultValue={data.efiReceiptFeeBps == null ? "" : String(data.efiReceiptFeeBps / 100).replace(".", ",")}
+                  <Input id={id + "-receipt-percent"} name="receiptPercentage" inputMode="decimal" required maxLength={5} className="tabular-nums"
+                    defaultValue={fees.bps == null ? "" : String(fees.bps / 100).replace(".", ",")}
                     placeholder="0,00" />
                 </div>
               </div>
             </div>
           )}
         </fieldset>
-        {efi ? (
+        {inter ? (
+          <MtlsWebhook id={id + "-inter-webhook"} provider={providerLabel} url={data.eventsUrl ?? null} path={data.eventsPath} />
+        ) : efi ? (
           <div className="grid gap-1 text-sm">
             <p className="font-medium">Webhook Pix da Efí</p>
             <p className="wrap-anywhere text-muted-foreground">{data.eventsUrl ?? "Endereço mTLS pendente no servidor."}</p>
@@ -267,6 +301,48 @@ function WalletTokenField({ id, name, label, tokenLabel, path, configured, requi
           </Tooltip>
         </InputGroupAddon>
       </InputGroup>
+    </div>
+  );
+}
+
+function MtlsWebhook({ id, provider, url, path }: { id: string; provider: string; url: string | null; path: string }) {
+  const [copied, setCopied] = useState(false);
+  const [copyError, setCopyError] = useState("");
+  const timer = useRef<number>(undefined);
+  const address = url ?? path;
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(address);
+      setCopyError("");
+      setCopied(true);
+      window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+      setCopyError("O navegador bloqueou a cópia. Selecione o endereço e copie manualmente.");
+    }
+  }
+
+  return (
+    <div className="grid min-w-0 gap-2 text-sm">
+      <div className="flex min-w-0 items-center gap-1">
+        <p className="font-medium">Webhook Pix do {provider}</p>
+        <HelpTooltip label={"Como funciona o webhook do " + provider}>
+          Ao salvar com recebimentos ou saques habilitados, o Slopay registra este endereço na chave Pix e no webhook de pagamentos do {provider}.
+          O servidor precisa aceitar o certificado de cliente do {provider} (mTLS) neste endereço.
+        </HelpTooltip>
+      </div>
+      {!url && <p className="text-pretty text-muted-foreground">Endereço mTLS pendente no servidor. Sem ele, a carteira não pode ser habilitada.</p>}
+      <div className="flex min-w-0 items-center gap-2">
+        <code id={id} className="min-w-0 flex-1 select-all wrap-anywhere rounded-md border border-border bg-muted/40 px-3 py-2 text-xs">{address}</code>
+        <Button type="button" variant="outline" className="h-11 shrink-0" aria-describedby={id} onClick={() => void copy()}>
+          <IconSwap showSecond={copied} first={<Copy className="size-4" />} second={<Check className="size-4" />} />
+          <TextMorph text={copied ? "Copiado" : "Copiar"} />
+        </Button>
+      </div>
+      <p role="status" className="sr-only">{copied ? "Endereço do webhook copiado." : ""}</p>
+      {copyError && <p role="alert" className="text-pretty text-destructive">{copyError}</p>}
     </div>
   );
 }
