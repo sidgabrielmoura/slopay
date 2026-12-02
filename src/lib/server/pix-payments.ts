@@ -72,6 +72,8 @@ export async function forwardPixRequest(
         const data = await response.json().catch(() => null);
         const message = data?.code === "ASAAS_WEBHOOK_NOT_CONFIGURED"
           ? "Configure o token do webhook do provedor no backend para simular o pagamento."
+          : data?.code === "PIX_SIMULATION_UNAVAILABLE"
+            ? "O Mercado Pago aprova automaticamente as cobranças de teste."
           : data?.code === "ASAAS_SIMULATION_REJECTED" || data?.code === "INTER_SIMULATION_REJECTED"
             ? "O provedor recusou a simulação desta cobrança. Confira a situação no painel do provedor."
             : "A cobrança não está disponível para simulação.";

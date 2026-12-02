@@ -147,7 +147,8 @@ export const withdrawalSchema = z.object({
   state: z.enum(Object.keys(withdrawalStatusLabels) as Array<keyof typeof withdrawalStatusLabels>),
   amountInCents: pixAmountSchema,
   currency: z.literal("BRL"),
-  asaasTransferId: z.uuid().nullable(),
+  // Provider transfer ID: an Asaas UUID or a Mercado Pago payout item (TOP…). Shown as "ID no provedor".
+  asaasTransferId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).nullable(),
   feeInCents: z.int().nonnegative().nullable(),
   expenseCategory: expenseCategorySchema.nullable().optional(),
   destination: z.string().max(80),
