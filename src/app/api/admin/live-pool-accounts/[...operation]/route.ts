@@ -57,7 +57,9 @@ export async function POST(request: NextRequest, context: Context) {
     return forwardIntegrationRequest(request, { path: `${base}/${section.toLowerCase()}/key${rotationOptions ? "/options" : ""}`,
       input: rotationOptions ? livePoolKeyDraft : livePoolKeyProof, inputMaxBytes: poolCredentialBodyMaxBytes,
       output: rotationOptions ? livePoolConfirmationSchema : poolUpdated, unavailable,
-      timeoutMs: rotationOptions ? undefined : 35_000, unavailableError: [walletCredentialStorageUnavailable, providerVerificationUnavailable.inter] });
+      timeoutMs: rotationOptions ? undefined : 35_000, unavailableError: [
+        walletCredentialStorageUnavailable, providerVerificationUnavailable.inter, providerVerificationUnavailable.mercadoPagoLive,
+      ] });
   const options = operation.length === 2 && action === "options";
   if ((operation.length !== 1 && !options) || (section !== "controls" && section !== "routing"))
     return integrationResponse({ message: "Operação não encontrada." }, 404);

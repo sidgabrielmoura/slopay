@@ -71,10 +71,10 @@ function WalletPositionRow({ item, writable, canRotate, refreshingId, refreshBal
 }) {
   const menuTrigger = useRef<HTMLButtonElement>(null);
   const { can } = useAdminAccess();
-  const canRefresh = !item.closedAt && can("admin.wallets.refresh");
+  const canRefresh = !item.closedAt && item.providerCode !== "MERCADO_PAGO" && can("admin.wallets.refresh");
   const canConfigure = !item.closedAt && can("admin.wallets.configure");
   const canRotateKey = !item.closedAt && canRotate && can("admin.wallets.rotate");
-  const canClose = !item.closedAt && can("admin.wallets.close");
+  const canClose = !item.closedAt && item.providerCode !== "MERCADO_PAGO" && can("admin.wallets.close");
   const canDelete = Boolean(item.closedAt) && can("admin.wallets.delete");
   const nextDialog = useRef<WalletChange["type"] | null>(null);
   const withdrawalStatus = item.withdrawalStatus && ruleStatusLabels[item.withdrawalStatus];

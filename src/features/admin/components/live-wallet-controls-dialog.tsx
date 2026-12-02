@@ -130,6 +130,7 @@ function WalletSettingsForm({ poolId, data, onReview, onCancel }: {
   const providerLabel = walletProviderLabels[provider];
   const efi = provider === "EFI";
   const inter = provider === "INTER";
+  const mercadoPago = provider === "MERCADO_PAGO";
   const contract = providerIn(contractFeeProviders, provider);
   const mtls = providerIn(mtlsWebhookProviders, provider);
   const withdrawalsSupported = data.withdrawalsSupported !== false;
@@ -145,12 +146,20 @@ function WalletSettingsForm({ poolId, data, onReview, onCancel }: {
     const eventsToken = String(form.get("eventsToken") ?? "").trim() || undefined;
     const validationToken = String(form.get("validationToken") ?? "").trim() || undefined;
     const percentage = String(form.get("receiptPercentage") ?? "").trim();
+    const webhookConfirmed = form.get("mercadoPagoWebhookConfirmed") === "on";
+    const signatureConfirmed = form.get("mercadoPagoSignatureConfirmed") === "on";
+    if (mercadoPago && (receives || withdraws) && (!data.eventsUrl || !webhookConfirmed || (withdraws && !signatureConfirmed))) {
+      setError("Confirme o webhook de Pedidos comerciais e, para saques, a aceitação da chave pública pelo Mercado Pago.");
+      return;
+    }
     if (contract && receives && !/^\d{1,2}(?:[.,]\d{1,2})?$/.test(percentage)) {
       setError(`Informe o percentual contratado ${efi ? "na Efí" : "no " + providerLabel}, com até duas casas decimais.`);
       return;
     }
     const result = liveWalletControlDraft.safeParse({ poolId, receives, withdraws: withdrawalsSupported && withdraws,
       feeLimit: withdraws ? feeLimit : undefined, eventsToken, validationToken,
+      ...(mercadoPago && { mercadoPagoWebhookConfirmed: webhookConfirmed, mercadoPagoSignatureConfirmed: signatureConfirmed,
+        mercadoPagoCredentialVersion: data.credentialVersion }),
       ...(contract && receives && contractFeeFields(provider, receiptFixedFee, Math.round(Number(percentage.replace(",", ".")) * 100))) });
     if (mtls && (receives || withdraws) && !data.eventsUrl) {
       setError(`Configure o endereço mTLS ${efi ? "da Efí" : "do " + providerLabel} no servidor para habilitar a carteira.`);
@@ -208,7 +217,27 @@ function WalletSettingsForm({ poolId, data, onReview, onCancel }: {
             </div>
           )}
         </fieldset>
-        {inter ? (
+        {mercadoPago ? (
+          <div className="grid min-w-0 gap-3 text-sm">
+            <p className="font-medium">Webhook de Pedidos comerciais</p>
+            {data.eventsUrl ? <CopyableAddress id={id + "-mp-webhook"} value={data.eventsUrl} /> :
+              <p className="text-muted-foreground">Endereço HTTPS pendente no servidor.</p>}
+            <label className="flex min-h-8 items-center gap-2">
+              <Checkbox name="mercadoPagoWebhookConfirmed" defaultChecked={data.eventsConfigured} />
+              Cadastrei o webhook em produção e salvei a assinatura secreta nas credenciais da carteira.
+            </label>
+            {data.mercadoPagoPublicKey && <>
+              <div className="grid gap-2">
+                <p className="font-medium">Chave pública de saques (Ed25519)</p>
+                <CopyableAddress id={id + "-mp-key"} value={data.mercadoPagoPublicKey} copiedMessage="Chave pública copiada." />
+              </div>
+              <label className="flex min-h-8 items-center gap-2">
+                <Checkbox name="mercadoPagoSignatureConfirmed" defaultChecked={data.mercadoPagoSignatureConfirmed} />
+                O Mercado Pago liberou Payouts e confirmou a chave pública.
+              </label>
+            </>}
+          </div>
+        ) : inter ? (
           <MtlsWebhook id={id + "-inter-webhook"} provider={providerLabel} url={data.eventsUrl ?? null} path={data.eventsPath} />
         ) : efi ? (
           <div className="grid gap-1 text-sm">

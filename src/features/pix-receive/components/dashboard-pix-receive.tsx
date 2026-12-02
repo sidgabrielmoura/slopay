@@ -69,6 +69,7 @@ export function DashboardPixReceive({ gateway, environment, accountId, available
   const [amountInCents, setAmountInCents] = useState(0);
   const [payerName, setPayerName] = useState("");
   const [payerDocument, setPayerDocument] = useState("");
+  const [payerEmail, setPayerEmail] = useState("");
   const [externalId, setExternalId] = useState("");
   const [externalIdError, setExternalIdError] = useState("");
   const live = environment === "live";
@@ -125,6 +126,7 @@ export function DashboardPixReceive({ gateway, environment, accountId, available
     staleTime: 60_000,
   });
   const minimumCharge = conditions.data?.environment ? conditions.data.minimumChargeInCents : MIN_PIX_AMOUNT_IN_CENTS;
+  const payerEmailSupported = live && conditions.data?.environment === "live" && conditions.data.payerEmailSupported;
   const minimumMessage = minimumCharge === MIN_PIX_AMOUNT_IN_CENTS ? pixMinimumMessage
     : `O valor mínimo para receber Pix é ${formatCentsToBrl(minimumCharge)}.`;
 
@@ -231,9 +233,10 @@ export function DashboardPixReceive({ gateway, environment, accountId, available
       return;
     }
 
-    const payer = live ? pixPayerSchema.safeParse({ name: payerName, document: payerDocument.replace(/[./-]/g, "") }) : undefined;
+    const payer = live ? pixPayerSchema.safeParse({ name: payerName, document: payerDocument.replace(/[./-]/g, ""),
+      email: payerEmailSupported ? payerEmail.trim() || undefined : undefined }) : undefined;
     if (payer && !payer.success) {
-      toast.error("Confira o nome e o CPF ou CNPJ do pagador.");
+      toast.error("Confira os dados do pagador.");
       return;
     }
 
@@ -255,6 +258,7 @@ export function DashboardPixReceive({ gateway, environment, accountId, available
       setIntent(null);
       setPayerName("");
       setPayerDocument("");
+      setPayerEmail("");
       setExternalId("");
       setAnimateOutcome((result.status === "paid" || result.status === "failed") &&
         !reduceMotion && !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -445,6 +449,11 @@ export function DashboardPixReceive({ gateway, environment, accountId, available
                   <BrazilianInput mask="CPF_OR_CNPJ" inputMode="numeric" value={payerDocument}
                     onChange={event => setPayerDocument(event.currentTarget.value)} required className="h-11" />
                 </label>
+                {payerEmailSupported && <label className="grid gap-1.5 text-sm font-medium">
+                  E-mail <span className="font-normal text-muted-foreground">Obrigatório para Mercado Pago</span>
+                  <Input type="email" autoComplete="email" value={payerEmail} maxLength={254}
+                    onChange={event => setPayerEmail(event.currentTarget.value)} className="h-11" />
+                </label>}
               </fieldset>}
               {externalIdAvailable && <div className="grid gap-1.5">
                 <label htmlFor={amountId + "-external-id"} className="text-sm font-medium">

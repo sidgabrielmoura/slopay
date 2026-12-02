@@ -57,6 +57,7 @@ export type PixReceiptCode = z.infer<typeof pixQrCodeSchema>;
 export const pixPayerSchema = z.strictObject({
   name: z.string().trim().min(3).max(100),
   document: z.string().regex(/^\d{11}(?:\d{3})?$/),
+  email: z.email().max(254).optional(),
 });
 export type PixPayer = z.infer<typeof pixPayerSchema>;
 

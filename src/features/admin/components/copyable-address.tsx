@@ -31,7 +31,7 @@ export function CopyableAddress({ id, value, copiedMessage = "Endereço do webho
   return (
     <div className="grid min-w-0 gap-2 text-sm">
       <div className="flex min-w-0 items-center gap-2">
-        <code id={id} className={cn("min-w-0 flex-1 select-all wrap-anywhere rounded-md border border-border bg-muted/40 text-xs",
+        <code id={id} className={cn("min-w-0 flex-1 select-all whitespace-pre-wrap wrap-anywhere rounded-md border border-border bg-muted/40 text-xs",
           compact ? "px-2 py-1.5" : "px-3 py-2")}>{value}</code>
         <Button type="button" variant="outline" className="h-11 shrink-0" aria-describedby={id} onClick={() => void copy()}>
           <IconSwap showSecond={copied} first={<Copy className="size-4" />} second={<Check className="size-4" />} />

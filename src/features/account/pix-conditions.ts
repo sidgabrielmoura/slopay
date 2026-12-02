@@ -32,6 +32,7 @@ export const pixConditionsSchema = z.union([
   z.object({
     environment: z.enum(["sandbox", "live"]),
     minimumChargeInCents: cents.positive(),
+    payerEmailSupported: z.boolean().optional(),
     batchLimits: z.object({ minimum: z.int().positive(), maximum: z.int().positive() })
       .refine(({ minimum, maximum }) => minimum <= maximum).nullable(),
     fees: pixFeesSchema.nullable(),

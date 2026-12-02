@@ -2,6 +2,7 @@
 
 import { useId, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { GlideSelect } from "@/components/ui/glide-select";
 import { Input } from "@/components/ui/input";
@@ -11,6 +12,7 @@ import { TextSoft, TextStatesSwap } from "@/components/ui/transitions";
 import { IntegrationConfirmationDialog } from "@/features/integrations/components/integration-confirmation-dialog";
 import { ApiError } from "@/lib/api-client";
 import { readEfiWalletCredentials } from "../admin-efi-credentials";
+import { readMercadoPagoCredentials } from "../admin-mercado-pago-credentials";
 import {
   InterFieldError, interErrorMessages, interFieldFromIssue, interFieldMessages, readInterWalletCredentials, type InterField,
 } from "../admin-inter-credentials";
@@ -18,6 +20,7 @@ import { livePoolAccounts, livePoolDraftSchema, type LivePoolDraft } from "../ad
 import { parseWalletProvider, walletProviderLabels, type WalletProviderCode } from "@/lib/payment-providers";
 import { EfiWalletFields } from "./efi-wallet-fields";
 import { InterWalletFields, type ShakeableFieldError } from "./inter-wallet-fields";
+import { CopyableAddress } from "./copyable-address";
 
 type WalletIdentity = { id: string; name: string; walletId: string; providerCode: WalletProviderCode };
 
@@ -26,7 +29,6 @@ export const walletIdentifierCopy: Record<WalletProviderCode, { label: string; h
   ASAAS: { label: "ID da carteira" },
   EFI: { label: "Chave Pix aleatória (EVP)", help: "Use uma chave aleatória cadastrada na conta Efí." },
   INTER: { label: "Chave Pix aleatória (EVP)", help: "Use uma chave aleatória cadastrada na conta Inter. Ela recebe as cobranças desta carteira." },
-  // Sandbox only: the production pool refuses Mercado Pago wallets.
   MERCADO_PAGO: { label: "ID da conta vendedora de teste", help: "Use o ID numérico da conta vendedora de teste do Mercado Pago." },
 };
 
@@ -46,13 +48,16 @@ export function LiveWalletDialog({ wallet, registrationProviders, onClose, resto
   const attempts = useRef(0);
   const [review, setReview] = useState<LivePoolDraft | null>(null);
   const [failure, setFailure] = useState("");
+  const [publicKey, setPublicKey] = useState<string | null>(null);
   const [fieldError, setFieldError] = useState<ShakeableFieldError<InterField>>();
   const [verifying, setVerifying] = useState(false);
   const [provider, setProvider] = useState<WalletProviderCode>(wallet?.providerCode ?? registrationProviders[0] ?? "ASAAS");
   const [reading, setReading] = useState(false);
   const providerOptions = registrationProviders.map(value => ({ value, label: walletProviderLabels[value] }));
   const canSubmit = Boolean(wallet) || registrationProviders.includes(provider);
-  const identifier = walletIdentifierCopy[provider];
+  const identifier = provider === "MERCADO_PAGO" ? {
+    label: "ID da conta vendedora", help: "Use o ID numérico da conta vendedora de produção.",
+  } : walletIdentifierCopy[provider];
 
   function showFieldError(field: InterField) {
     setFieldError({ field, message: interFieldMessages[field], attempt: ++attempts.current });
@@ -64,6 +69,11 @@ export function LiveWalletDialog({ wallet, registrationProviders, onClose, resto
     const form = new FormData(event.currentTarget);
     const identity = { name: wallet?.name ?? form.get("name"), walletId: wallet?.walletId ?? form.get("walletId") };
     let input: unknown = { ...identity, apiKey: form.get("apiKey") };
+    if (provider === "MERCADO_PAGO") {
+      const payoutAccessToken = String(form.get("payoutAccessToken") ?? "").trim() || undefined;
+      input = { ...identity, provider, mercadoPago: { ...readMercadoPagoCredentials(form), payoutAccessToken,
+        ...(wallet && { regenerateSigningKey: form.get("regenerateSigningKey") === "on" }) } };
+    }
     if (provider === "EFI" || provider === "INTER") {
       setReading(true);
       try {
@@ -86,6 +96,7 @@ export function LiveWalletDialog({ wallet, registrationProviders, onClose, resto
         return;
       }
       setFailure(provider === "EFI" ? "Confira a chave Pix aleatória e as credenciais da Efí."
+        : provider === "MERCADO_PAGO" ? "Confira o ID da conta vendedora e os tokens de produção do Mercado Pago."
         : section === "name" ? "Confira o nome da carteira."
         : "Confira o ID da carteira e a chave de API de produção.");
       return;
@@ -116,7 +127,10 @@ export function LiveWalletDialog({ wallet, registrationProviders, onClose, resto
           const confirmation = "verificationCode" in proof ? (await options(review)).confirmation : latestProof.current;
           if (!confirmation) throw new Error("Prepare a confirmação novamente.");
           if (wallet) await livePoolAccounts.rotate(wallet.id, credential(review), confirmation, proof);
-          else await livePoolAccounts.register(review, confirmation, proof);
+          else {
+            const { account } = await livePoolAccounts.register(review, confirmation, proof);
+            setPublicKey(account.mercadoPagoPublicKey ?? null);
+          }
         } catch (error) {
           if (error instanceof ApiError && !["INTEGRATION_CODE_REJECTED", "INTEGRATION_PASSKEY_REJECTED"].includes(error.code ?? "")) {
             setFailure(error.message || interErrorMessages[error.code ?? ""] || "Não foi possível verificar a carteira.");
@@ -127,7 +141,10 @@ export function LiveWalletDialog({ wallet, registrationProviders, onClose, resto
         }
       }}
       onClose={onClose} restoreFocus={restoreFocus} onSuccess={onCreated}
-      resultContent={<p className="text-pretty text-sm text-muted-foreground">
+      resultContent={publicKey ? <div className="grid gap-2 text-sm">
+        <p className="text-pretty text-muted-foreground">Envie a chave pública à equipe de Integrações do Mercado Pago para liberar saques.</p>
+        <CopyableAddress id={id + "-public-key"} value={publicKey} copiedMessage="Chave pública copiada." />
+      </div> : <p className="text-pretty text-sm text-muted-foreground">
         {wallet ? "As novas credenciais já estão registradas para esta carteira."
           : provider === "INTER" ? "Carteira verificada. Em Configurar, informe as tarifas contratadas e habilite recebimentos e saques."
           : "As credenciais foram verificadas. A carteira aguarda habilitação para movimentar valores."}
@@ -136,6 +153,8 @@ export function LiveWalletDialog({ wallet, registrationProviders, onClose, resto
         <p className="wrap-anywhere text-sm font-semibold">{review.name}</p>
         <p className="mt-1 text-sm text-muted-foreground">{walletProviderLabels[provider]}</p>
         <p className="mt-1 wrap-anywhere text-xs tabular-nums text-muted-foreground">{review.walletId}</p>
+        {review.provider === "MERCADO_PAGO" && review.mercadoPago.regenerateSigningKey &&
+          <p className="mt-2 text-sm">Os saques serão pausados até o Mercado Pago aceitar a nova chave.</p>}
       </div>
       <p role="status" className="text-pretty text-sm text-muted-foreground">
         <TextStatesSwap text={verifying ? `Verificando no ${walletProviderLabels[provider]}…`
@@ -184,6 +203,7 @@ export function LiveWalletDialog({ wallet, registrationProviders, onClose, resto
             <div className="grid gap-2">
               <label htmlFor={id + "-wallet"} className="text-sm font-medium"><TextSoft text={identifier.label} /></label>
               <Input key={provider} id={id + "-wallet"} name="walletId" className="h-11 font-mono" required maxLength={36} spellCheck={false} autoComplete="off"
+                inputMode={provider === "MERCADO_PAGO" ? "numeric" : undefined}
                 aria-invalid={walletInvalid || undefined}
                 aria-describedby={[identifier.help && id + "-wallet-help", walletInvalid && id + "-wallet-error"].filter(Boolean).join(" ") || undefined} />
               {identifier.help && <p id={id + "-wallet-help"} className="text-pretty text-sm text-muted-foreground"><TextSoft text={identifier.help} /></p>}
@@ -196,6 +216,30 @@ export function LiveWalletDialog({ wallet, registrationProviders, onClose, resto
           </div>}
           {provider === "EFI" && <EfiWalletFields id={id} />}
           {provider === "INTER" && <InterWalletFields id={id} error={fieldError} />}
+          {provider === "MERCADO_PAGO" && <>
+            <div className="grid gap-2">
+              <label htmlFor={id + "-mp-token"} className="text-sm font-medium">Access Token de produção</label>
+              <Input id={id + "-mp-token"} name="accessToken" type="password" required maxLength={488}
+                className="h-11 font-mono" spellCheck={false} autoComplete="new-password" />
+            </div>
+            <div className="grid gap-2">
+              <label htmlFor={id + "-mp-payout"} className="text-sm font-medium">Access Token de Payouts (opcional)</label>
+              <Input id={id + "-mp-payout"} name="payoutAccessToken" type="password" maxLength={488}
+                className="h-11 font-mono" spellCheck={false} autoComplete="new-password" aria-describedby={id + "-mp-payout-help"} />
+              <p id={id + "-mp-payout-help"} className="text-sm text-muted-foreground">Preencha se os saques usam outra aplicação do mesmo vendedor.</p>
+            </div>
+            <div className="grid gap-2">
+              <label htmlFor={id + "-mp-secret"} className="text-sm font-medium">Assinatura secreta do webhook</label>
+              <Input id={id + "-mp-secret"} name="webhookSecret" type="password" maxLength={256}
+                className="h-11 font-mono" spellCheck={false} autoComplete="new-password" aria-describedby={id + "-mp-secret-help"} />
+              <p id={id + "-mp-secret-help"} className="text-sm text-muted-foreground">
+                {wallet ? "Deixe em branco para manter a assinatura salva." : "Você pode informar depois de cadastrar o webhook de Pedidos comerciais."}
+              </p>
+            </div>
+            {wallet && <label className="flex min-h-8 items-center gap-2 text-sm">
+              <Checkbox name="regenerateSigningKey" /> Gerar nova chave de assinatura de saques
+            </label>}
+          </>}
           <ToastNotice message={failure} />
           <DialogFooter>
             <Button type="button" variant="ghost" className="h-11" onClick={() => setOpen(false)}>Cancelar</Button>

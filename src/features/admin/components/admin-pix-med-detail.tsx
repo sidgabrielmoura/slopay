@@ -202,6 +202,7 @@ function ProviderFacts({ detail, canReview, onRefresh }: { detail: MedDetail; ca
           ? `Operação consultada em ${formatDateTime(detail.providerCheckedAt)}.`
           : detail.provider.code === "EFI" ? "Consulte o Pix e os registros de MED vinculados ao End-to-End."
             : detail.provider.code === "INTER" ? "O Inter não disponibiliza infrações MED pela API. Registre o protocolo e o resultado informados pelo banco."
+            : detail.provider.code === "MERCADO_PAGO" ? "Consulte a contestação no Mercado Pago e registre aqui o protocolo e o resultado."
             : "A consulta atualiza os dados do Pix original e dos estornos que o provedor disponibiliza."}</p>
         {newerEvent && <p className="text-sm text-muted-foreground">Há notificações posteriores à última consulta.</p>}
       </div>

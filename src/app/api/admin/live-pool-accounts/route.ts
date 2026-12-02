@@ -19,6 +19,8 @@ export function GET(request: NextRequest) {
 export function POST(request: NextRequest) {
   return forwardIntegrationRequest(request, {
     path: "/admin/live-pool-accounts", input: livePoolRegisterSchema, inputMaxBytes: poolCredentialBodyMaxBytes, output: livePoolCreatedSchema,
-    unavailable: livePoolUnavailable, timeoutMs: 35_000, unavailableError: [walletCredentialStorageUnavailable, providerVerificationUnavailable.inter],
+    unavailable: livePoolUnavailable, timeoutMs: 35_000, unavailableError: [
+      walletCredentialStorageUnavailable, providerVerificationUnavailable.inter, providerVerificationUnavailable.mercadoPagoLive,
+    ],
   });
 }

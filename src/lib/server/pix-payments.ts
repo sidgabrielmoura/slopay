@@ -89,6 +89,11 @@ export async function forwardPixRequest(
         if (data?.code === "INTER_SIMULATION_UNAVAILABLE")
           return pixResponse({ message: "O sandbox do Inter está indisponível para simular o pagamento." }, 503);
       }
+      if (payload && response.status === 422) {
+        const data = await response.clone().json().catch(() => null);
+        if (data?.code === "PIX_PAYER_EMAIL_REQUIRED")
+          return pixResponse({ code: data.code, message: "Informe o e-mail do pagador para emitir Pix pelo Mercado Pago." }, 422);
+      }
       if (payload && response.status === 400) {
         const data = await response.json().catch(() => null);
         if (data?.code === "PIX_AMOUNT_BELOW_MINIMUM") {

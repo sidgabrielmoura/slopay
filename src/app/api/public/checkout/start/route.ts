@@ -27,6 +27,13 @@ export async function POST(request: NextRequest) {
         return pixResponse({ message: "Não foi possível encerrar o link de cartão. Aguarde um instante e tente gerar o Pix novamente." }, 503);
       }
     } else {
+      if (response.status === 409 || response.status === 422) {
+        const error = await response.clone().json().catch(() => null);
+        if (error?.code === "PIX_CHECKOUT_EXPIRATION_TOO_SHORT")
+          return pixResponse({ message: "O prazo deste link é insuficiente para gerar um Pix. Peça um novo link ao vendedor." }, 409);
+        if (error?.code === "PIX_PAYER_EMAIL_REQUIRED")
+          return pixResponse({ message: "Informe o e-mail do pagador." }, 422);
+      }
       await response.body?.cancel().catch(() => undefined);
       if (response.status === 404) return pixResponse({ message: checkoutLinkUnavailable }, 404);
       if (response.status === 400) return pixResponse({ message: "Confira os dados do pagador." }, 400);

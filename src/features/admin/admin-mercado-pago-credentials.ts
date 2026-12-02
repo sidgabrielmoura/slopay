@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-/** Sandbox only: production refuses Mercado Pago wallets. */
 /** Webhook secret of a Mercado Pago application. */
 export const mercadoPagoWebhookSecret = z.string().trim().regex(/^[A-Za-z0-9_-]{16,256}$/);
 
@@ -8,6 +7,11 @@ export const mercadoPagoCredentialsSchema = z.strictObject({
   accessToken: z.string().trim().regex(/^APP_USR-[A-Za-z0-9_-]{20,480}$/),
   // Optional: without it the wallet confirms payments only by polling.
   webhookSecret: mercadoPagoWebhookSecret.optional(),
+});
+
+export const mercadoPagoLiveCredentialsSchema = mercadoPagoCredentialsSchema.extend({
+  payoutAccessToken: mercadoPagoCredentialsSchema.shape.accessToken.optional(),
+  regenerateSigningKey: z.boolean().optional(),
 });
 
 /** ID of the Mercado Pago test seller account: 1 to 19 digits, no leading zero. */
