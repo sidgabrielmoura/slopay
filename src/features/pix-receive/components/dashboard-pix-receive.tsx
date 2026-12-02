@@ -288,7 +288,9 @@ export function DashboardPixReceive({ gateway, environment, accountId, available
         ? "A Efí Homologação confirma automaticamente cobranças de até R$ 10,00. A simulação consulta essa confirmação no provedor."
         : "A Efí Homologação confirma somente cobranças de até R$ 10,00. Gere uma nova cobrança nesse limite para simular o pagamento."
       : gateway.requestSimulation || gateway.simulate
-        ? "O Asaas Sandbox confirma o pagamento e o gateway registra o recebimento pelo webhook."
+        ? receipt?.providerCode === "INTER"
+          ? "O sandbox do Inter paga a cobrança e o gateway confirma o recebimento na consulta seguinte."
+          : "O Asaas Sandbox confirma o pagamento e o gateway registra o recebimento pelo webhook."
         : undefined;
   const canSimulate = Boolean(simulationGuide) && (efi ? efiSimulable && Boolean(gateway.requestReconciliation) : true);
 

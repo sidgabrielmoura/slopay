@@ -54,6 +54,6 @@ export const asaasPixReceive: PixReceiveGateway = {
   qrCode: (id, signal) => request(endpoint + "/" + encodeURIComponent(id) + "/qr-code", pixQrCodeSchema, { signal }),
   requestReconciliation: (id) => request(endpoint + "/" + encodeURIComponent(id) + "/reconcile", pixSimulationSchema, { method: "POST" }),
   requestSimulation: process.env.NODE_ENV === "development" ? async (id) => {
-    await request(endpoint + "/" + encodeURIComponent(id) + "/simulate", pixSimulationSchema, { method: "POST" });
+    await request(endpoint + "/" + encodeURIComponent(id) + "/simulate", pixSimulationSchema, { method: "POST", timeoutMs: 30_000 });
   } : undefined,
 };

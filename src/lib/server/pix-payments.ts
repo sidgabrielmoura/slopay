@@ -58,7 +58,7 @@ export async function forwardPixRequest(
       body: payload ? { amountInCents: payload.amountInCents, payer: payload.payer, externalId: payload.externalId } : undefined,
       idempotencyKey: payload?.idempotencyKey,
       accessToken,
-      timeoutMs: payload ? 26_000 : undefined,
+      timeoutMs: payload || simulation ? 26_000 : undefined,
     });
     upstreamStatus = response.status;
     upstreamCorrelationId = response.headers.get("x-correlation-id");
@@ -72,10 +72,20 @@ export async function forwardPixRequest(
         const data = await response.json().catch(() => null);
         const message = data?.code === "ASAAS_WEBHOOK_NOT_CONFIGURED"
           ? "Configure o token do webhook do provedor no backend para simular o pagamento."
-          : data?.code === "ASAAS_SIMULATION_REJECTED"
+          : data?.code === "ASAAS_SIMULATION_REJECTED" || data?.code === "INTER_SIMULATION_REJECTED"
             ? "O provedor recusou a simulação desta cobrança. Confira a situação no painel do provedor."
             : "A cobrança não está disponível para simulação.";
         return pixResponse({ message }, 409);
+      }
+      if (lookup === "qr-code" && response.status === 503) {
+        const data = await response.clone().json().catch(() => null);
+        if (data?.code === "INTER_SANDBOX_QR_UNAVAILABLE")
+          return pixResponse({ message: "O sandbox do Inter não respondeu à consulta do QR Code. Tente novamente em instantes." }, 503);
+      }
+      if (simulation && response.status === 503) {
+        const data = await response.json().catch(() => null);
+        if (data?.code === "INTER_SIMULATION_UNAVAILABLE")
+          return pixResponse({ message: "O sandbox do Inter está indisponível para simular o pagamento." }, 503);
       }
       if (payload && response.status === 400) {
         const data = await response.json().catch(() => null);
