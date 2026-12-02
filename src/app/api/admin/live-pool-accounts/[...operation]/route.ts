@@ -3,10 +3,10 @@ import { z } from "zod";
 import { passkeyOptionsSchema } from "@/features/auth/passkey-contract";
 import { poolCredentialBodyMaxBytes } from "@/features/admin/admin-inter-credentials";
 import {
-  livePoolConfirmationSchema, livePoolKeyDraft, livePoolKeyProof, liveRoutingDraft, liveRoutingProof, liveWalletCloseDraft, liveWalletCloseProof, liveWalletClosed, liveWalletControlDraft, liveWalletControlProof, liveWalletPositionsQuery, liveWalletPositionsSchema, walletControlsSchema,
+  livePoolConfirmationSchema, livePoolKeyDraft, livePoolKeyProof, liveRoutingDraft, liveRoutingProof, liveWalletCloseDraft, liveWalletCloseProof, liveWalletClosed, liveWalletControlDraft, liveWalletControlProof, liveWalletDeleted, liveWalletPositionsQuery, liveWalletPositionsSchema, walletControlsSchema,
 } from "@/features/admin/admin-live-pool-accounts";
 import { poolEligibleList, poolOwnersList, poolOwnersQuery, poolUpdated } from "@/features/admin/admin-pool-accounts";
-import { forwardIntegrationRequest, integrationResponse, providerVerificationUnavailable } from "@/lib/server/integration-request";
+import { forwardIntegrationRequest, integrationResponse, providerVerificationUnavailable, walletCredentialStorageUnavailable } from "@/lib/server/integration-request";
 
 type Context = { params: Promise<{ operation: string[] }> };
 const base = "/admin/live-pool-accounts";
@@ -46,17 +46,18 @@ export async function POST(request: NextRequest, context: Context) {
   if (operation.length === 3 && section === "positions" && operation[2] === "refresh" && z.uuidv4().safeParse(action).success)
     return forwardIntegrationRequest(request, { path: `${base}/positions/${action.toLowerCase()}/refresh`, input: z.strictObject({}), output: poolUpdated, unavailable });
   const rotationOptions = operation.length === 3 && operation[2] === "options";
-  if (action === "close" && z.uuidv4().safeParse(section).success && (operation.length === 2 || rotationOptions))
+  if ((action === "close" || action === "delete") && z.uuidv4().safeParse(section).success && (operation.length === 2 || rotationOptions))
     return forwardIntegrationRequest(request, {
-      path: `${base}/${section.toLowerCase()}/close${rotationOptions ? "/options" : ""}`,
+      path: `${base}/${section.toLowerCase()}/${action}${rotationOptions ? "/options" : ""}`,
       input: rotationOptions ? liveWalletCloseDraft : liveWalletCloseProof,
-      output: rotationOptions ? passkeyOptionsSchema : liveWalletClosed, unavailable: "Não foi possível encerrar esta carteira.",
+      output: rotationOptions ? passkeyOptionsSchema : action === "close" ? liveWalletClosed : liveWalletDeleted,
+      unavailable: action === "close" ? "Não foi possível encerrar esta carteira." : "Não foi possível excluir esta carteira.",
     });
   if (action === "key" && z.uuidv4().safeParse(section).success && (operation.length === 2 || rotationOptions))
     return forwardIntegrationRequest(request, { path: `${base}/${section.toLowerCase()}/key${rotationOptions ? "/options" : ""}`,
       input: rotationOptions ? livePoolKeyDraft : livePoolKeyProof, inputMaxBytes: poolCredentialBodyMaxBytes,
       output: rotationOptions ? livePoolConfirmationSchema : poolUpdated, unavailable,
-      timeoutMs: rotationOptions ? undefined : 22_000, unavailableError: providerVerificationUnavailable.inter });
+      timeoutMs: rotationOptions ? undefined : 35_000, unavailableError: [walletCredentialStorageUnavailable, providerVerificationUnavailable.inter] });
   const options = operation.length === 2 && action === "options";
   if ((operation.length !== 1 && !options) || (section !== "controls" && section !== "routing"))
     return integrationResponse({ message: "Operação não encontrada." }, 404);
@@ -67,6 +68,7 @@ export async function POST(request: NextRequest, context: Context) {
     input, output: options ? livePoolConfirmationSchema : poolUpdated, unavailable,
     ...(section === "controls" && !options && { timeoutMs: 40_000,
       unavailableError: [
+        walletCredentialStorageUnavailable,
         { code: "EFI_WEBHOOK_UNAVAILABLE", message: "A Efí está indisponível para configurar o webhook." },
         { code: "INTER_WEBHOOK_UNAVAILABLE", message: "O Inter está indisponível para configurar o webhook." },
       ] }) });

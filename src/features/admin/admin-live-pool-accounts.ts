@@ -45,6 +45,7 @@ export const liveWalletCloseDraft = z.strictObject({
 });
 export const liveWalletCloseProof = liveWalletCloseDraft.extend({ proof: integrationProofSchema });
 export const liveWalletClosed = z.object({ closed: z.literal(true) });
+export const liveWalletDeleted = z.object({ deleted: z.literal(true) });
 export const livePoolRegisterSchema = z.union([asaasWalletDraft.extend(confirmationFields), efiWalletDraft.extend(confirmationFields),
   interWalletDraft.extend(confirmationFields)]);
 export const livePoolCreatedSchema = z.object({ account });
@@ -82,11 +83,11 @@ export const livePoolAccounts = {
   options: (draft: LivePoolDraft) =>
     requestPixGateway(endpoint + "/options", livePoolConfirmationSchema, livePoolUnavailable, post(draft)),
   register: (draft: LivePoolDraft, confirmation: string, proof: IntegrationProof) =>
-    requestPixGateway(endpoint, livePoolCreatedSchema, livePoolUnavailable, post({ ...draft, confirmation, proof }, 18_000)),
+    requestPixGateway(endpoint, livePoolCreatedSchema, livePoolUnavailable, post({ ...draft, confirmation, proof }, 40_000)),
   rotationOptions: (id: string, credential: LivePoolCredential) =>
     requestPixGateway(endpoint + '/' + id + '/key/options', livePoolConfirmationSchema, livePoolUnavailable, post(credential)),
   rotate: (id: string, credential: LivePoolCredential, confirmation: string, proof: IntegrationProof) =>
-    requestPixGateway(endpoint + '/' + id + '/key', poolUpdated, livePoolUnavailable, post({ ...credential, confirmation, proof }, 18_000)),
+    requestPixGateway(endpoint + '/' + id + '/key', poolUpdated, livePoolUnavailable, post({ ...credential, confirmation, proof }, 40_000)),
 };
 
 export const walletControlsSchema = z.object({
@@ -132,6 +133,10 @@ export const liveWalletPositions = {
     requestPixGateway(endpoint + `/${id}/close/options`, passkeyOptionsSchema, "Não foi possível preparar o encerramento.", post({ reason })),
   close: (id: string, reason: string, proof: IntegrationProof) =>
     requestPixGateway(endpoint + `/${id}/close`, liveWalletClosed, "Não foi possível confirmar o encerramento.", post({ reason, proof }, 18_000)),
+  deleteOptions: (id: string, reason: string) =>
+    requestPixGateway(endpoint + `/${id}/delete/options`, passkeyOptionsSchema, "Não foi possível preparar a exclusão.", post({ reason })),
+  delete: (id: string, reason: string, proof: IntegrationProof) =>
+    requestPixGateway(endpoint + `/${id}/delete`, liveWalletDeleted, "Não foi possível excluir a carteira.", post({ reason, proof })),
 };
 
 const liveOptions = (section: "controls" | "routing", draft: object) =>

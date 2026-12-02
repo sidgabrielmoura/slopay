@@ -95,7 +95,7 @@ export const poolAccounts = {
   registrationOptions: (data: PoolAccountInput) =>
     requestPixGateway(`${api}/options`, passkeyOptionsSchema, poolOptionsUnavailable, post(data)),
   register: (data: PoolAccountInput, proof: IntegrationProof) =>
-    requestPixGateway(api, poolCreateResult, poolWriteUnavailable, post({ ...data, proof }, 25_000)),
+    requestPixGateway(api, poolCreateResult, poolWriteUnavailable, post({ ...data, proof }, 40_000)),
   statusOptions: (id: string, active: boolean) =>
     requestPixGateway(`${api}/${id}/status/options`, passkeyOptionsSchema, poolOptionsUnavailable, post({ active })),
   setStatus: (id: string, active: boolean, proof: IntegrationProof) =>

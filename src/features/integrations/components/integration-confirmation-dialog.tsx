@@ -11,7 +11,8 @@ import { ApiError } from "@/lib/api-client";
 import type { IntegrationProof } from "../integration-proof";
 
 export function IntegrationConfirmationDialog<Result, Options extends PasskeyOptions>({ scope, title, description, completed,
-  children, options, apply, retryExpiredConfirmation, onSuccess, onClose, restoreFocus, resultContent, preventOutsideClose }: {
+  children, options, apply, retryExpiredConfirmation, onSuccess, onClose, restoreFocus, resultContent, preventOutsideClose,
+  confirmationLabel }: {
   scope: string;
   title: string;
   description: string;
@@ -25,6 +26,7 @@ export function IntegrationConfirmationDialog<Result, Options extends PasskeyOpt
   restoreFocus?: () => void;
   resultContent?: ReactNode;
   preventOutsideClose?: boolean;
+  confirmationLabel?: string;
 }) {
   const fieldId = useId();
   const [finished, setFinished] = useState(false);
@@ -74,7 +76,7 @@ export function IntegrationConfirmationDialog<Result, Options extends PasskeyOpt
         ) : (
           <div className="grid min-w-0 gap-4">
             {children}
-            <OperationFactorActions prompt={passkey}>
+            <OperationFactorActions prompt={passkey} label={confirmationLabel}>
               <CodeSlots {...code.field} id={fieldId} format="totp" label="Código do autenticador"
                 autoFocus successLabel="Identidade confirmada." />
               {passkey.available && <Button type="button" variant="outline" disabled={busy}

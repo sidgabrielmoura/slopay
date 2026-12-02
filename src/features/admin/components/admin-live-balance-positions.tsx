@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { ArrowDownUp, Ellipsis, KeyRound, LockKeyhole, Percent, Plus, RefreshCw, Settings2, Wallet } from "lucide-react";
+import { ArrowDownUp, Ellipsis, KeyRound, LockKeyhole, Percent, Plus, RefreshCw, Settings2, Trash2, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { PanelAmount } from "@/components/layout/panel-privacy";
 import { FilterInput, FilterSelect, FilterSheet, applySearchFilters } from "@/components/shared/filter-sheet";
@@ -33,7 +33,7 @@ import { adminPixFeesPath } from "../admin-pix-fees";
 import { CompanyReadError, CompanyRowsSkeleton } from "./company-display";
 import { LiveWalletDialog } from "./admin-live-pool-accounts";
 import { LiveWalletControlsDialog } from "./live-wallet-controls-dialog";
-import { AdminWalletCloseDialog } from "./admin-wallet-close-dialog";
+import { AdminWalletRemovalDialog } from "./admin-wallet-removal-dialog";
 import { useAdminAccess } from "./admin-access-provider";
 
 const statuses = ruleStatusFilter.options.map(value => ({
@@ -58,7 +58,7 @@ function Balance({ value }: { value: string | null }) {
     : <PanelAmount cents={BigInt(value)} />;
 }
 
-type WalletChange = { type: "configure" | "rotate" | "close"; wallet: LiveWalletPosition };
+type WalletChange = { type: "configure" | "rotate" | "close" | "delete"; wallet: LiveWalletPosition };
 type WalletAction = { type: "register" } | WalletChange;
 
 function WalletPositionRow({ item, writable, canRotate, refreshingId, refreshBalance, openAction }: {
@@ -75,6 +75,7 @@ function WalletPositionRow({ item, writable, canRotate, refreshingId, refreshBal
   const canConfigure = !item.closedAt && can("admin.wallets.configure");
   const canRotateKey = !item.closedAt && canRotate && can("admin.wallets.rotate");
   const canClose = !item.closedAt && can("admin.wallets.close");
+  const canDelete = Boolean(item.closedAt) && can("admin.wallets.delete");
   const nextDialog = useRef<WalletChange["type"] | null>(null);
   const withdrawalStatus = item.withdrawalStatus && ruleStatusLabels[item.withdrawalStatus];
 
@@ -122,7 +123,7 @@ function WalletPositionRow({ item, writable, canRotate, refreshingId, refreshBal
               event.preventDefault();
               openAction({ type, wallet: item }, menuTrigger.current);
             }}>
-            {(canRefresh || canConfigure || canRotateKey || canClose) && <>
+            {(canRefresh || canConfigure || canRotateKey || canClose || canDelete) && <>
               <DropdownMenuGroup>
                 {canRefresh && <DropdownMenuItem className="min-h-11" disabled={!writable || refreshingId !== undefined}
                   onSelect={() => refreshBalance(item.id)}>
@@ -139,6 +140,10 @@ function WalletPositionRow({ item, writable, canRotate, refreshingId, refreshBal
                 {canClose && <DropdownMenuItem className="min-h-11 text-destructive" disabled={!writable}
                   onSelect={() => { nextDialog.current = "close"; }}>
                   <LockKeyhole aria-hidden="true" />Encerrar carteira
+                </DropdownMenuItem>}
+                {canDelete && <DropdownMenuItem className="min-h-11 text-destructive" disabled={!writable}
+                  onSelect={() => { nextDialog.current = "delete"; }}>
+                  <Trash2 aria-hidden="true" />Excluir permanentemente
                 </DropdownMenuItem>}
               </DropdownMenuGroup>
               <DropdownMenuSeparator />
@@ -265,7 +270,7 @@ export function AdminLiveBalancePositions({ adminId }: { adminId: string }) {
       </SkeletonReveal>
       {action?.type === "configure" && <LiveWalletControlsDialog poolId={action.wallet.id} name={action.wallet.name} adminId={adminId}
         onClose={() => setAction(null)} restoreFocus={restoreFocus} onChange={changed} />}
-      {action?.type === "close" && <AdminWalletCloseDialog wallet={action.wallet}
+      {(action?.type === "close" || action?.type === "delete") && <AdminWalletRemovalDialog operation={action.type} wallet={action.wallet}
         onClose={() => setAction(null)} restoreFocus={restoreFocus} onSuccess={changed} />}
       {(action?.type === "register" || action?.type === "rotate") && (
         <LiveWalletDialog wallet={action.type === "rotate" ? action.wallet : null} registrationProviders={data?.registrationProviders ?? []}

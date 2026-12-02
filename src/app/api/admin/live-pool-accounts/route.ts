@@ -4,7 +4,7 @@ import {
   livePoolCreatedSchema, livePoolListSchema, livePoolRegisterSchema, livePoolUnavailable,
 } from "@/features/admin/admin-live-pool-accounts";
 import { poolAccountsQuery } from "@/features/admin/admin-pool-accounts";
-import { forwardIntegrationRequest, integrationResponse, providerVerificationUnavailable } from "@/lib/server/integration-request";
+import { forwardIntegrationRequest, integrationResponse, providerVerificationUnavailable, walletCredentialStorageUnavailable } from "@/lib/server/integration-request";
 
 export function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
@@ -19,6 +19,6 @@ export function GET(request: NextRequest) {
 export function POST(request: NextRequest) {
   return forwardIntegrationRequest(request, {
     path: "/admin/live-pool-accounts", input: livePoolRegisterSchema, inputMaxBytes: poolCredentialBodyMaxBytes, output: livePoolCreatedSchema,
-    unavailable: livePoolUnavailable, timeoutMs: 22_000, unavailableError: providerVerificationUnavailable.inter,
+    unavailable: livePoolUnavailable, timeoutMs: 35_000, unavailableError: [walletCredentialStorageUnavailable, providerVerificationUnavailable.inter],
   });
 }

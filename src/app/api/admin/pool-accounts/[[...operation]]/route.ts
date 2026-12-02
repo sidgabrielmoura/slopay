@@ -8,7 +8,7 @@ import {
 } from "@/features/admin/admin-pool-accounts";
 import { passkeyOptionsSchema } from "@/features/auth/passkey-contract";
 import { poolCredentialBodyMaxBytes } from "@/features/admin/admin-inter-credentials";
-import { forwardIntegrationRequest, integrationResponse, providerVerificationUnavailable } from "@/lib/server/integration-request";
+import { forwardIntegrationRequest, integrationResponse, providerVerificationUnavailable, walletCredentialStorageUnavailable } from "@/lib/server/integration-request";
 
 type Context = { params: Promise<{ operation?: string[] }> };
 const base = "/admin/pool-accounts";
@@ -41,13 +41,14 @@ export async function POST(request: NextRequest, context: Context) {
   const [first, second, third] = operation;
   if (operation.length === 0) {
     return forwardIntegrationRequest(request, {
-      path: base, input: poolCreateInput, inputMaxBytes: poolCredentialBodyMaxBytes, output: poolCreateResult, unavailable: poolWriteUnavailable, timeoutMs: 22_000,
-      unavailableError: [providerVerificationUnavailable.efi, providerVerificationUnavailable.inter],
+      path: base, input: poolCreateInput, inputMaxBytes: poolCredentialBodyMaxBytes, output: poolCreateResult, unavailable: poolWriteUnavailable, timeoutMs: 35_000,
+      unavailableError: [walletCredentialStorageUnavailable, providerVerificationUnavailable.efi, providerVerificationUnavailable.inter],
     });
   }
   if (operation.length === 1 && first === "options") {
     return forwardIntegrationRequest(request, {
-      path: `${base}/options`, input: poolAccountInput, inputMaxBytes: poolCredentialBodyMaxBytes, output: passkeyOptionsSchema, unavailable: poolOptionsUnavailable,
+      path: `${base}/options`, input: poolAccountInput, inputMaxBytes: poolCredentialBodyMaxBytes, output: passkeyOptionsSchema,
+      unavailable: poolOptionsUnavailable, unavailableError: walletCredentialStorageUnavailable,
     });
   }
   if (operation.length === 2 || (operation.length === 3 && third === "options")) {

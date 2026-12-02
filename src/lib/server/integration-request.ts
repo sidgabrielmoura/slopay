@@ -8,6 +8,11 @@ import { accessCookie } from "./session";
 
 type UnavailableError = { code: string; message: string };
 
+export const walletCredentialStorageUnavailable = {
+  code: "WALLET_CREDENTIAL_STORAGE_UNAVAILABLE",
+  message: "O armazenamento privado das credenciais de carteira está indisponível.",
+};
+
 /** Provider verification outages that keep their own message instead of the generic one. */
 export const providerVerificationUnavailable = {
   efi: {
