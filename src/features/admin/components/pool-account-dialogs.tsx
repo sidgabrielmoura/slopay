@@ -44,8 +44,14 @@ const pollingNotice: Record<WalletProviderCode, string> = {
   MERCADO_PAGO: "O Mercado Pago aprova automaticamente as cobranças de teste desta carteira.",
 };
 
-/** In the sandbox, a merchant routed in fixed mode to a Mercado Pago wallet also withdraws from it. */
-const mercadoPagoWithdrawalHint = "No sandbox, o lojista em modo Fixo para uma carteira Mercado Pago também saca dela.";
+/** Sandbox withdrawals leave from one pool wallet where the merchant has balance, as in production. */
+const sandboxWithdrawalHint = "No sandbox, o saque sai da carteira bolsão onde o lojista tem saldo, com preferência pelas carteiras do roteamento atual.";
+
+/** Provider limits that decide whether a sandbox withdrawal can complete. */
+const sandboxWithdrawalNotes: Partial<Record<WalletProviderCode, ReactNode>> = {
+  EFI: <>Na Homologação da Efí, só a chave <code className="wrap-anywhere">efipay@sejaefi.com.br</code> recebe saque, e só Pix de até R$ 10,00 é confirmado.</>,
+  INTER: <>Para saques, a aplicação de teste do Inter precisa dos escopos <code>pagamento-pix.write</code> e <code>pagamento-pix.read</code>.</>,
+};
 
 type DialogCallbacks = { onClose: () => void; restoreFocus: () => void; onChange: () => void };
 const modes = Object.entries(poolModeLabels).map(([value, label]) => ({ value, label }));
@@ -239,7 +245,6 @@ export function PoolRegistrationDialog({ registrationProviders, onClose, restore
             maxLength={488} placeholder="APP_USR-…" aria-describedby={`${id}-access-token-help`} {...invalid("accessToken")} />
           <p id={`${id}-access-token-help`} className="text-pretty text-sm text-muted-foreground">{mercadoPagoCredentialsHelp}</p>
         </div>
-        <p className="rounded-lg border border-border bg-muted/40 p-3 text-pretty text-sm text-muted-foreground">{mercadoPagoWithdrawalHint}</p>
       </>}
       {provider === "EFI" && <EfiWalletFields id={id} sandbox invalidField={error?.field} errorId={`${id}-error`} />}
       {provider === "ASAAS" && <>
@@ -255,6 +260,10 @@ export function PoolRegistrationDialog({ registrationProviders, onClose, restore
             required {...invalid("apiKey")} />
         </div>
       </>}
+      <div className="grid gap-1 rounded-lg border border-border bg-muted/40 p-3 text-pretty text-sm text-muted-foreground">
+        <p>{sandboxWithdrawalHint}</p>
+        {sandboxWithdrawalNotes[provider] && <p>{sandboxWithdrawalNotes[provider]}</p>}
+      </div>
       {/* Inter credential errors are shown next to their own field. */}
       {error && !(provider === "INTER" && error.field !== "walletId" && error.field !== "name") &&
         <p id={`${id}-error`} role="alert" className="text-pretty text-sm text-destructive">{error.message}</p>}
@@ -406,6 +415,7 @@ export function PoolPolicyDialog({ owner, adminId, development, onClose, restore
             setError("");
           }} />
         <p id={`${id}-hint`} className="text-pretty text-sm text-muted-foreground">{descriptions[mode]}</p>
+        {development && <p className="text-pretty text-sm text-muted-foreground">{sandboxWithdrawalHint}</p>}
       </div>
       {mode !== "RANDOM" && (
         <SkeletonReveal flow revealed={!choices.isPending} skeleton={<Skeleton className="h-14 animate-none" />}>
@@ -421,8 +431,6 @@ export function PoolPolicyDialog({ owner, adminId, development, onClose, restore
                     value: account.id, label: account.name, tag: poolAccountTag(account), disabled: !account.active,
                   }))}
                   onChange={(value) => { setIds([value]); setError(""); }} />
-                {development && accounts.find(account => account.id === selected[0])?.providerCode === "MERCADO_PAGO" &&
-                  <p className="text-pretty text-sm text-muted-foreground">{mercadoPagoWithdrawalHint}</p>}
               </div>
             ) : (
               <fieldset className="grid min-w-0 gap-2">

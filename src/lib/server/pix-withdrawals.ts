@@ -34,7 +34,7 @@ const withdrawalMessages: Partial<Record<string, string>> = {
   PIX_WITHDRAWAL_REVIEW_EXPIRED: "Revise os dados do saque antes de confirmar.",
   PIX_WITHDRAWAL_LIMIT: "O valor excede o limite de saque da conta.",
   PIX_WITHDRAWAL_BATCH_NOT_FOUND: "Lote não encontrado.",
-  PIX_WITHDRAWAL_UNAVAILABLE: "A carteira de origem dos saques está pausada. Tente novamente mais tarde.",
+  PIX_WITHDRAWAL_UNAVAILABLE: "As carteiras de origem dos saques estão pausadas. Tente novamente mais tarde.",
 };
 
 export async function forwardWithdrawalRequest(
