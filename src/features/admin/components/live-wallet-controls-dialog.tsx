@@ -16,6 +16,7 @@ import { OperationFailure } from "@/components/ui/loading-indicator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToastNotice } from "@/components/ui/toast-notice";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { isExpiredOperationConfirmation } from "@/features/auth/components/passkey-confirmation";
 import { IntegrationConfirmationDialog } from "@/features/integrations/components/integration-confirmation-dialog";
 import { ApiError } from "@/lib/api-client";
 import { formatCentsToBrl } from "@/lib/money";
@@ -31,7 +32,6 @@ export function LiveWalletControlsDialog(props: Props) {
   const [review, setReview] = useState<LiveWalletControlDraft | null>(null);
   const [failure, setFailure] = useState("");
   const draft = useRef<LiveWalletControlDraft | null>(null);
-  const token = useRef<string>(null);
   const query = useQuery({
     queryKey: ["admin-live-pool-accounts", adminId, "controls", poolId],
     queryFn: ({ signal }) => livePoolControls.wallet(poolId, signal),
@@ -46,19 +46,16 @@ export function LiveWalletControlsDialog(props: Props) {
       title="Confirmar configuração da carteira"
       description="Confirme sua identidade para aplicar estas permissões."
       completed="Carteira atualizada"
-      options={async () => {
-        const response = await livePoolControls.options(review);
-        token.current = response.confirmation;
-        return response;
-      }}
-      apply={async (proof) => {
+      retryExpiredConfirmation
+      options={() => livePoolControls.options(review)}
+      apply={async (proof, prepared) => {
         setFailure("");
         try {
-          const confirmation = "verificationCode" in proof ? (await livePoolControls.options(review)).confirmation : token.current;
-          if (!confirmation) throw new Error("Prepare a confirmação novamente.");
-          return await livePoolControls.apply(review, confirmation, proof);
+          const authorization = prepared ?? await livePoolControls.options(review);
+          return await livePoolControls.apply(review, authorization.confirmation, proof);
         } catch (error) {
-          if (!(error instanceof ApiError) || !["INTEGRATION_CODE_REJECTED", "INTEGRATION_PASSKEY_REJECTED"].includes(error.code ?? "")) {
+          if (!("sessionConfirmation" in proof && isExpiredOperationConfirmation(error)) &&
+              (!(error instanceof ApiError) || !["INTEGRATION_CODE_REJECTED", "INTEGRATION_PASSKEY_REJECTED"].includes(error.code ?? ""))) {
             setFailure(error instanceof Error ? error.message : "Não foi possível salvar.");
           }
           throw error;

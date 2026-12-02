@@ -124,7 +124,8 @@ const liveOptions = (section: "controls" | "routing", draft: object) =>
   requestPixGateway(endpoint + "/" + section + "/options", livePoolConfirmationSchema, livePoolUnavailable, post(draft));
 
 const liveApply = (section: "controls" | "routing", draft: object, confirmation: string, proof: IntegrationProof) =>
-  requestPixGateway(endpoint + "/" + section, poolUpdated, livePoolUnavailable, post({ ...draft, confirmation, proof }));
+  requestPixGateway(endpoint + "/" + section, poolUpdated, livePoolUnavailable,
+    post({ ...draft, confirmation, proof }, section === "controls" ? 45_000 : undefined));
 
 function routingInput(merchantId: string, draft: PoolPolicyInput) {
   return { merchantId, mode: draft.mode, poolIds: draft.accountIds, version: draft.version };

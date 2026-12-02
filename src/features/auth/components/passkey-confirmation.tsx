@@ -11,25 +11,34 @@ import { canUseWebAuthn, hasPlatformPasskeySupport, isIphoneOrIpad, passkeyFailu
   authenticateWithPasskey, type PasskeyMethod } from "../passkey-device";
 import { AuthActionButton, AuthLoadingStatus } from "./auth-form-controls";
 
-type Challenge = { options: PublicKeyCredentialRequestOptionsJSON; issuedAt: number };
-type PromptSession = {
+type Challenge<Options> = { options: PublicKeyCredentialRequestOptionsJSON; prepared: Options; issuedAt: number };
+type RecentConfirmation<Options> = NonNullable<PasskeyOptions["sessionConfirmation"]> & { prepared: Options };
+type PromptSession<Options> = {
   scope: string;
   abort: AbortController;
-  challenge?: Challenge;
-  confirmation?: PasskeyOptions["sessionConfirmation"];
+  challenge?: Challenge<Options>;
+  confirmation?: RecentConfirmation<Options>;
+  requireFreshFactor?: boolean;
   pending: boolean;
   local: boolean;
 };
 
-export function usePasskeyConfirmation<Result>({ scope, loadOptions, verify, verifySession, onSuccess, onError }: {
+export function isExpiredOperationConfirmation(error: unknown) {
+  return error instanceof ApiError && (error.code === "INTEGRATION_SESSION_CONFIRMATION_EXPIRED" ||
+    error.code === "LIVE_PIX_CONTROL_REVIEW_EXPIRED");
+}
+
+export function usePasskeyConfirmation<Result, Options extends PasskeyOptions>({ scope, loadOptions, verify, verifySession,
+  retryExpiredConfirmation = false, onSuccess, onError }: {
   scope: string | null;
-  loadOptions: () => Promise<PasskeyOptions>;
-  verify: (credential: AuthenticationResponseJSON) => Promise<Result>;
-  verifySession?: (token: string) => Promise<Result>;
+  loadOptions: () => Promise<Options>;
+  verify: (credential: AuthenticationResponseJSON, prepared: Options) => Promise<Result>;
+  verifySession?: (token: string, prepared: Options) => Promise<Result>;
+  retryExpiredConfirmation?: boolean;
   onSuccess: (result: Result) => void | Promise<void>;
   onError?: (error: unknown) => void;
 }) {
-  const session = useRef<PromptSession>(null);
+  const session = useRef<PromptSession<Options>>(null);
   const [available, setAvailable] = useState<{
     scope: string; supported: boolean; local: boolean; apple: boolean; recent: boolean;
   }>();
@@ -43,12 +52,14 @@ export function usePasskeyConfirmation<Result>({ scope, loadOptions, verify, ver
   const checking = Boolean(scope && !current);
   const busy = Boolean(scope && scope === busyScope);
 
-  function rememberOptions(state: PromptSession, response: PasskeyOptions) {
-    state.challenge = canUseWebAuthn() && response.options ? { options: response.options, issuedAt: Date.now() } : undefined;
-    state.confirmation = allowSessionConfirmation ? response.sessionConfirmation : undefined;
+  function rememberOptions(state: PromptSession<Options>, response: Options) {
+    state.challenge = canUseWebAuthn() && response.options
+      ? { options: response.options, prepared: response, issuedAt: Date.now() } : undefined;
+    state.confirmation = allowSessionConfirmation && !state.requireFreshFactor && response.sessionConfirmation
+      ? { ...response.sessionConfirmation, prepared: response } : undefined;
   }
 
-  function updateAvailability(state: PromptSession) {
+  function updateAvailability(state: PromptSession<Options>) {
     setAvailable({ scope: state.scope, supported: Boolean(state.challenge), local: state.local, apple: isIphoneOrIpad(),
       recent: Boolean(state.confirmation) });
   }
@@ -63,7 +74,7 @@ export function usePasskeyConfirmation<Result>({ scope, loadOptions, verify, ver
     setError("");
     if (!scope) return;
     const abort = new AbortController();
-    const state: PromptSession = { scope, abort, pending: false, local: false };
+    const state: PromptSession<Options> = { scope, abort, pending: false, local: false };
     session.current = state;
 
     async function discover() {
@@ -86,11 +97,12 @@ export function usePasskeyConfirmation<Result>({ scope, loadOptions, verify, ver
     return () => abort.abort();
   }, [scope, allowSessionConfirmation]);
 
-  async function reloadOptions(state: PromptSession) {
+  async function reloadOptions(state: PromptSession<Options>) {
     const response = await loadOptions();
     if (state.abort.signal.aborted) return;
     rememberOptions(state, response);
     updateAvailability(state);
+    return state.confirmation;
   }
 
   async function confirm(method: PasskeyMethod | "session" = "device") {
@@ -106,13 +118,25 @@ export function usePasskeyConfirmation<Result>({ scope, loadOptions, verify, ver
         if (!verifySession) return;
         if (!state.confirmation || Date.parse(state.confirmation.expiresAt) <= Date.now()) await reloadOptions(state);
         if (state.abort.signal.aborted || !state.confirmation) return;
-        result = await verifySession(state.confirmation.token);
+        const prepared = state.confirmation;
+        state.confirmation = undefined;
+        try {
+          result = await verifySession(prepared.token, prepared.prepared);
+        } catch (failure) {
+          if (!retryExpiredConfirmation || !isExpiredOperationConfirmation(failure) || state.abort.signal.aborted) throw failure;
+          // The server rejected the proof before applying the operation.
+          const renewed = await reloadOptions(state);
+          if (state.abort.signal.aborted || !renewed) return;
+          state.confirmation = undefined;
+          result = await verifySession(renewed.token, renewed.prepared);
+        }
       } else {
         if (!state.challenge || Date.now() - state.challenge.issuedAt > 90_000) await reloadOptions(state);
-        if (state.abort.signal.aborted || !state.challenge) return;
-        const credential = await authenticateWithPasskey(state.challenge.options, method);
+        const challenge = state.challenge;
+        if (state.abort.signal.aborted || !challenge) return;
+        const credential = await authenticateWithPasskey(challenge.options, method);
         if (state.abort.signal.aborted) return;
-        result = await verify(credential);
+        result = await verify(credential, challenge.prepared);
       }
       if (state.abort.signal.aborted) return;
       await onSuccess(result);
@@ -120,8 +144,16 @@ export function usePasskeyConfirmation<Result>({ scope, loadOptions, verify, ver
     } catch (failure) {
       if (state.abort.signal.aborted) return;
       if (method === "session") {
+        if (retryExpiredConfirmation && isExpiredOperationConfirmation(failure)) {
+          state.requireFreshFactor = true;
+          state.challenge = undefined;
+          updateAvailability(state);
+          await reloadOptions(state).catch(() => undefined);
+          if (state.abort.signal.aborted) return;
+          setError("Confirme sua identidade para continuar.");
+          return;
+        }
         if (failure instanceof ApiError && failure.code === "INTEGRATION_SESSION_CONFIRMATION_EXPIRED") {
-          state.confirmation = undefined;
           await reloadOptions(state).catch(() => undefined);
           if (state.abort.signal.aborted) return;
         }

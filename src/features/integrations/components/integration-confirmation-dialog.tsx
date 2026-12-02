@@ -10,14 +10,16 @@ import type { PasskeyOptions } from "@/features/auth/passkey-contract";
 import { ApiError } from "@/lib/api-client";
 import type { IntegrationProof } from "../integration-proof";
 
-export function IntegrationConfirmationDialog<Result>({ scope, title, description, completed, children, options, apply, onSuccess, onClose, restoreFocus, resultContent, preventOutsideClose }: {
+export function IntegrationConfirmationDialog<Result, Options extends PasskeyOptions>({ scope, title, description, completed,
+  children, options, apply, retryExpiredConfirmation, onSuccess, onClose, restoreFocus, resultContent, preventOutsideClose }: {
   scope: string;
   title: string;
   description: string;
   completed: string;
   children: ReactNode;
-  options: () => Promise<PasskeyOptions>;
-  apply: (proof: IntegrationProof) => Promise<Result>;
+  options: () => Promise<Options>;
+  apply: (proof: IntegrationProof, prepared?: Options) => Promise<Result>;
+  retryExpiredConfirmation?: boolean;
   onSuccess: (result: Result) => void;
   onClose: () => void;
   restoreFocus?: () => void;
@@ -41,8 +43,10 @@ export function IntegrationConfirmationDialog<Result>({ scope, title, descriptio
     failureMessage: "Não foi possível confirmar a operação.",
   });
   const passkey = usePasskeyConfirmation({
-    scope: finished || !open ? null : scope, loadOptions: options, verify: (credential) => apply({ credential }),
-    verifySession: (sessionConfirmation) => apply({ sessionConfirmation }), onSuccess: complete,
+    scope: finished || !open ? null : scope, loadOptions: options,
+    verify: (credential, prepared) => apply({ credential }, prepared),
+    verifySession: (sessionConfirmation, prepared) => apply({ sessionConfirmation }, prepared),
+    retryExpiredConfirmation, onSuccess: complete,
   });
   const busy = !finished && (passkey.busy || code.busy);
 

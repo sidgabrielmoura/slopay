@@ -62,5 +62,7 @@ export async function POST(request: NextRequest, context: Context) {
     ? options ? liveWalletControlDraft : liveWalletControlProof
     : options ? liveRoutingDraft : liveRoutingProof;
   return forwardIntegrationRequest(request, { path: `${base}/${section}${options ? "/options" : ""}`,
-    input, output: options ? livePoolConfirmationSchema : poolUpdated, unavailable });
+    input, output: options ? livePoolConfirmationSchema : poolUpdated, unavailable,
+    ...(section === "controls" && !options && { timeoutMs: 40_000,
+      unavailableError: { code: "EFI_WEBHOOK_UNAVAILABLE", message: "A Efí está indisponível para configurar o webhook." } }) });
 }
