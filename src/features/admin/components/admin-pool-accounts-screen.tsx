@@ -26,6 +26,8 @@ import { AdminPanel, type AdminIdentity } from "./layout/admin-panel";
 import { PoolPolicyDialog, PoolRegistrationDialog, PoolStatusDialog } from "./pool-account-dialogs";
 import { livePoolControls } from "../admin-live-pool-accounts";
 import { walletProviderLabels, type WalletProviderCode } from "@/lib/payment-providers";
+import { mercadoPagoPublicUrlNotice } from "../admin-mercado-pago-credentials";
+import { CopyableAddress } from "./copyable-address";
 import { AdminLiveBalancePositions } from "./admin-live-balance-positions";
 import { AdminPaymentProviders } from "./admin-payment-providers";
 import { AdminBalancePositionsScreen } from "./admin-balance-positions-screen";
@@ -183,7 +185,12 @@ function AccountRows({ items, writable, canConfigure, show }: {
     <span className="wrap-anywhere font-medium">{entry.name}</span>
     <span className="text-xs tabular-nums text-muted-foreground">{walletProviderLabels[entry.providerCode ?? "ASAAS"]} · Carteira final {entry.walletId.slice(-8)}</span>
   </div>;
-  const confirmation = (entry: PoolAccount) => entry.webhookPath
+  const confirmation = (entry: PoolAccount) => entry.providerCode === "MERCADO_PAGO" && entry.webhookPath
+    ? <div className="grid min-w-0 gap-1">
+      <CopyableAddress id={`pool-webhook-${entry.id}`} value={entry.webhookPath} copiedMessage="Caminho do webhook copiado." compact />
+      <span className="text-pretty text-xs">{mercadoPagoPublicUrlNotice}</span>
+    </div>
+    : entry.webhookPath
     ? <code className="wrap-anywhere text-xs">{entry.webhookPath}</code>
     : <span className="text-xs">Consulta ao provedor</span>;
   return (

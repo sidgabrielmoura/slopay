@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Copy, Shuffle } from "lucide-react";
+import { Copy, Shuffle } from "lucide-react";
 import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -20,9 +20,9 @@ import { isExpiredOperationConfirmation } from "@/features/auth/components/passk
 import { IntegrationConfirmationDialog } from "@/features/integrations/components/integration-confirmation-dialog";
 import { ApiError } from "@/lib/api-client";
 import { formatCentsToBrl } from "@/lib/money";
-import { IconSwap, TextMorph } from "@/components/ui/transitions";
 import { contractFeeProviders, mtlsWebhookProviders, providerIn, walletProviderLabels, type WalletProviderCode } from "@/lib/payment-providers";
 import { interErrorMessages } from "../admin-inter-credentials";
+import { CopyableAddress } from "./copyable-address";
 import { livePoolControls, liveWalletControlDraft, type LiveWalletControlDraft, type walletControlsSchema } from "../admin-live-pool-accounts";
 
 type Props = { poolId: string; name: string; adminId: string; onClose: () => void; restoreFocus: () => void; onChange: () => void };
@@ -306,24 +306,6 @@ function WalletTokenField({ id, name, label, tokenLabel, path, configured, requi
 }
 
 function MtlsWebhook({ id, provider, url, path }: { id: string; provider: string; url: string | null; path: string }) {
-  const [copied, setCopied] = useState(false);
-  const [copyError, setCopyError] = useState("");
-  const timer = useRef<number>(undefined);
-  const address = url ?? path;
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(address);
-      setCopyError("");
-      setCopied(true);
-      window.clearTimeout(timer.current);
-      timer.current = window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setCopied(false);
-      setCopyError("O navegador bloqueou a cópia. Selecione o endereço e copie manualmente.");
-    }
-  }
-
   return (
     <div className="grid min-w-0 gap-2 text-sm">
       <div className="flex min-w-0 items-center gap-1">
@@ -334,15 +316,7 @@ function MtlsWebhook({ id, provider, url, path }: { id: string; provider: string
         </HelpTooltip>
       </div>
       {!url && <p className="text-pretty text-muted-foreground">Endereço mTLS pendente no servidor. Sem ele, a carteira não pode ser habilitada.</p>}
-      <div className="flex min-w-0 items-center gap-2">
-        <code id={id} className="min-w-0 flex-1 select-all wrap-anywhere rounded-md border border-border bg-muted/40 px-3 py-2 text-xs">{address}</code>
-        <Button type="button" variant="outline" className="h-11 shrink-0" aria-describedby={id} onClick={() => void copy()}>
-          <IconSwap showSecond={copied} first={<Copy className="size-4" />} second={<Check className="size-4" />} />
-          <TextMorph text={copied ? "Copiado" : "Copiar"} />
-        </Button>
-      </div>
-      <p role="status" className="sr-only">{copied ? "Endereço do webhook copiado." : ""}</p>
-      {copyError && <p role="alert" className="text-pretty text-destructive">{copyError}</p>}
+      <CopyableAddress id={id} value={url ?? path} />
     </div>
   );
 }

@@ -31,8 +31,13 @@ export function parseWalletProvider(value: unknown): WalletProviderCode | undefi
 /** Providers that authorize each withdrawal synchronously through a validation webhook. */
 export const providersWithWithdrawalValidation = ["ASAAS"] as const satisfies readonly WalletProviderCode[];
 
+/** URL segment of a provider in webhook paths: lowercase, with hyphens (`MERCADO_PAGO` → `mercado-pago`). */
+export function providerWebhookSegment(code: WalletProviderCode) {
+  return code.toLowerCase().replaceAll("_", "-");
+}
+
 function providerSegments(providers: readonly WalletProviderCode[]) {
-  return providers.map(code => code.toLowerCase()).join("|");
+  return providers.map(providerWebhookSegment).join("|");
 }
 
 const uuidPath = "[0-9a-f-]{36}";

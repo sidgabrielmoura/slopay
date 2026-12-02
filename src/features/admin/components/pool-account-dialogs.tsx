@@ -17,7 +17,8 @@ import { ApiError } from "@/lib/api-client";
 import { readEfiWalletCredentials } from "../admin-efi-credentials";
 import { InterFieldError, interFieldFromIssue, interFieldMessages, readInterWalletCredentials } from "../admin-inter-credentials";
 import {
-  mercadoPagoCredentialsHelp, mercadoPagoErrorMessages, mercadoPagoFieldMessages, readMercadoPagoCredentials,
+  mercadoPagoCredentialsHelp, mercadoPagoErrorMessages, mercadoPagoFieldMessages, mercadoPagoPublicUrlNotice, mercadoPagoWebhookHelp,
+  readMercadoPagoCredentials, type MercadoPagoField,
 } from "../admin-mercado-pago-credentials";
 import {
   asaasPoolDraft, efiPoolDraft, interPoolDraft, mercadoPagoPoolDraft, poolAccounts, poolDraftProvider, poolModeLabels,
@@ -33,6 +34,7 @@ import { InterWalletFields } from "./inter-wallet-fields";
 import { TextSoft } from "@/components/ui/transitions";
 import { HelpTooltip } from "@/components/ui/help-tooltip";
 import { SecretInput } from "@/components/ui/secret-input";
+import { CopyableAddress } from "./copyable-address";
 
 const poolDrafts = { ASAAS: asaasPoolDraft, EFI: efiPoolDraft, INTER: interPoolDraft, MERCADO_PAGO: mercadoPagoPoolDraft } satisfies Record<WalletProviderCode, unknown>;
 
@@ -153,9 +155,9 @@ export function PoolRegistrationDialog({ registrationProviders, onClose, restore
     if (!data.success) {
       const [section, key] = data.error.issues[0]?.path ?? [];
       const field = String(section === "efi" ? key ?? "clientId" : section === "inter" ? interFieldFromIssue(key)
-        : section === "mercadoPago" ? "accessToken" : section ?? "name");
+        : section === "mercadoPago" ? (key === "webhookSecret" ? "webhookSecret" : "accessToken") : section ?? "name");
       const message = section === "inter" ? interFieldMessages[interFieldFromIssue(key)]
-        : section === "mercadoPago" ? mercadoPagoFieldMessages.accessToken
+        : section === "mercadoPago" ? mercadoPagoFieldMessages[field as MercadoPagoField]
         : field === "walletId" && provider === "MERCADO_PAGO" ? mercadoPagoFieldMessages.walletId
         : field === "walletId" ? (provider === "ASAAS" ? "Informe o ID da carteira no formato UUID." : "Informe uma chave Pix de teste no formato UUID.")
         : field === "customerId" ? "Informe o ID do pagador com o prefixo cus_."
@@ -187,6 +189,8 @@ export function PoolRegistrationDialog({ registrationProviders, onClose, restore
       onClose={() => { prepared.current = null; onClose(); }} restoreFocus={restoreFocus}
       resultContent={result && (result.webhookToken && result.account.webhookPath
         ? <WebhookCredentials token={result.webhookToken} path={result.account.webhookPath} />
+        : draft.provider === "MERCADO_PAGO" && result.account.webhookPath
+        ? <MercadoPagoWebhook id={`${id}-result-webhook`} path={result.account.webhookPath} />
         : <p className="text-pretty text-sm text-muted-foreground">{pollingNotice[draft.provider]}</p>)}>
       <dl className="grid min-w-0 gap-3 rounded-lg border border-border bg-muted/40 p-4">
         <CompanyField label="Conta">{draft.name}</CompanyField>
@@ -245,6 +249,15 @@ export function PoolRegistrationDialog({ registrationProviders, onClose, restore
             maxLength={488} placeholder="APP_USR-…" aria-describedby={`${id}-access-token-help`} {...invalid("accessToken")} />
           <p id={`${id}-access-token-help`} className="text-pretty text-sm text-muted-foreground">{mercadoPagoCredentialsHelp}</p>
         </div>
+        <div className="grid gap-2">
+          <div className="flex min-w-0 items-center gap-1">
+            <label htmlFor={`${id}-webhook-secret`} className="text-sm font-medium">Assinatura secreta do webhook <span className="font-normal text-muted-foreground">(opcional)</span></label>
+            <HelpTooltip label="Onde encontrar: assinatura secreta do webhook">{mercadoPagoWebhookHelp}</HelpTooltip>
+          </div>
+          <SecretInput id={`${id}-webhook-secret`} name="webhookSecret" revealLabel="assinatura secreta" className="h-11 font-mono"
+            maxLength={264} aria-describedby={`${id}-webhook-secret-help`} {...invalid("webhookSecret")} />
+          <p id={`${id}-webhook-secret-help`} className="text-pretty text-sm text-muted-foreground">{mercadoPagoWebhookHelp}</p>
+        </div>
       </>}
       {provider === "EFI" && <EfiWalletFields id={id} sandbox invalidField={error?.field} errorId={`${id}-error`} />}
       {provider === "ASAAS" && <>
@@ -268,6 +281,20 @@ export function PoolRegistrationDialog({ registrationProviders, onClose, restore
       {error && !(provider === "INTER" && error.field !== "walletId" && error.field !== "name") &&
         <p id={`${id}-error`} role="alert" className="text-pretty text-sm text-destructive">{error.message}</p>}
     </EditDialog>
+  );
+}
+
+/** Mercado Pago sandbox webhook: the path to register in the application, with no token of its own. */
+export function MercadoPagoWebhook({ id, path }: { id: string; path: string }) {
+  return (
+    <div className="grid w-full min-w-0 gap-3 rounded-lg border border-border p-4">
+      <h3 className="text-balance font-medium">Configurar webhook no Mercado Pago</h3>
+      <p className="text-pretty text-sm text-muted-foreground">
+        Em Configuração de webhooks → Teste, use o endereço público do backend com o caminho abaixo e marque Pedidos comerciais.
+      </p>
+      <CopyableAddress id={id} value={path} copiedMessage="Caminho do webhook copiado." />
+      <p className="text-pretty text-sm text-muted-foreground">{mercadoPagoPublicUrlNotice}</p>
+    </div>
   );
 }
 

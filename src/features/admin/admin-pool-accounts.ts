@@ -17,7 +17,11 @@ const id = z.uuid();
 const version = z.int().min(0).max(2_000_000_000);
 const name = z.string().trim().min(1).max(100).regex(/^[^\p{Cc}\p{Cf}]*$/u);
 const apiKey = z.string().trim().regex(/^\$aact_hmlg_[!-~]{10,500}$/);
-const webhookPath = providerWebhookPathSchema("pool-accounts");
+// Asaas wallets use /webhooks/asaas/pool-accounts/:id; Mercado Pago wallets use /webhooks/mercado-pago/sandbox/:id.
+const webhookPath = z.union([
+  providerWebhookPathSchema("pool-accounts"),
+  providerWebhookPathSchema("sandbox", { providers: ["MERCADO_PAGO"] }),
+]);
 export const poolPage = z.coerce.number().int().min(1).max(10_000);
 export const poolOwnerSearch = z.string().trim().max(120).regex(/^[^\p{Cc}\p{Cf}]*$/u);
 export const poolAccountsQuery = z.strictObject({ page: poolPage.default(1) });
