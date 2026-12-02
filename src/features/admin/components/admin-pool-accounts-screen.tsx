@@ -23,7 +23,7 @@ import {
 import { retryAdminRead } from "../admin-query";
 import { CompanyField, CompanyReadError, CompanyRowsSkeleton } from "./company-display";
 import { AdminPanel, type AdminIdentity } from "./layout/admin-panel";
-import { PoolPolicyDialog, PoolRegistrationDialog, PoolStatusDialog } from "./pool-account-dialogs";
+import { PoolPolicyDialog, PoolRegistrationDialog, PoolStatusDialog, PoolWebhookSecretDialog } from "./pool-account-dialogs";
 import { livePoolControls } from "../admin-live-pool-accounts";
 import { walletProviderLabels, type WalletProviderCode } from "@/lib/payment-providers";
 import { mercadoPagoPublicUrlNotice } from "../admin-mercado-pago-credentials";
@@ -35,7 +35,7 @@ import { AdminOperationalAccountsScreen } from "./admin-operational-accounts-scr
 import { AdminApprovalRulesScreen } from "./admin-approval-rules-screen";
 import { useAdminAccess } from "./admin-access-provider";
 
-type Dialog = { type: "register"; providers: WalletProviderCode[] } | { type: "status"; account: PoolAccount } | { type: "policy"; owner: PoolOwner };
+type Dialog = { type: "register"; providers: WalletProviderCode[] } | { type: "status"; account: PoolAccount } | { type: "webhook-secret"; account: PoolAccount } | { type: "policy"; owner: PoolOwner };
 type OpenDialog = (event: MouseEvent<HTMLButtonElement>, dialog: Dialog) => void;
 type OwnerFilter = { page: number; search: string };
 const tableHead = "border-t border-border bg-muted/50 text-xs font-medium text-muted-foreground";
@@ -115,6 +115,7 @@ export function AdminWalletsScreen({ user, development }: { user: AdminIdentity;
       </Tabs>
       {dialog?.type === "register" && <PoolRegistrationDialog registrationProviders={dialog.providers} {...dialogCallbacks} />}
       {dialog?.type === "status" && <PoolStatusDialog account={dialog.account} {...dialogCallbacks} />}
+      {dialog?.type === "webhook-secret" && <PoolWebhookSecretDialog account={dialog.account} {...dialogCallbacks} />}
       {dialog?.type === "policy" && <PoolPolicyDialog owner={dialog.owner} adminId={user.id} development={development} {...dialogCallbacks} />}
     </AdminPanel>
   );
@@ -189,6 +190,9 @@ function AccountRows({ items, writable, canConfigure, show }: {
     ? <div className="grid min-w-0 gap-1">
       <CopyableAddress id={`pool-webhook-${entry.id}`} value={entry.webhookPath} copiedMessage="Caminho do webhook copiado." compact />
       <span className="text-pretty text-xs">{mercadoPagoPublicUrlNotice}</span>
+      {canConfigure && <Button type="button" variant="outline" className="h-11 w-fit" disabled={!writable}
+        aria-label={`Assinatura do webhook de ${entry.name}`}
+        onClick={(event) => show(event, { type: "webhook-secret", account: entry })}>Assinatura do webhook</Button>}
     </div>
     : entry.webhookPath
     ? <code className="wrap-anywhere text-xs">{entry.webhookPath}</code>

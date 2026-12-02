@@ -18,6 +18,7 @@ import { readEfiWalletCredentials } from "../admin-efi-credentials";
 import { InterFieldError, interFieldFromIssue, interFieldMessages, readInterWalletCredentials } from "../admin-inter-credentials";
 import {
   mercadoPagoCredentialsHelp, mercadoPagoErrorMessages, mercadoPagoFieldMessages, mercadoPagoPublicUrlNotice, mercadoPagoWebhookHelp,
+  mercadoPagoWebhookSecret, mercadoPagoWebhookSecretChangeHelp,
   readMercadoPagoCredentials, type MercadoPagoField,
 } from "../admin-mercado-pago-credentials";
 import {
@@ -349,6 +350,81 @@ export function PoolStatusDialog({ account, onClose, restoreFocus, onChange }: D
       </dl>
       {failure && <OperationFailure message={failure} />}
     </IntegrationConfirmationDialog>
+  );
+}
+
+/** Saves or removes the webhook secret of a Mercado Pago wallet. The list does not say whether one is saved. */
+export function PoolWebhookSecretDialog({ account, onClose, restoreFocus, onChange }: DialogCallbacks & { account: PoolAccount }) {
+  const id = useId();
+  const [open, setOpen] = useState(true);
+  const [remove, setRemove] = useState(false);
+  const [error, setError] = useState("");
+  const [draft, setDraft] = useState<{ webhookSecret: string | null }>();
+  const [configured, setConfigured] = useState<boolean>();
+  const prepared = useRef<{ webhookSecret: string | null }>(null);
+  const { attempt, failure } = useFailure(onChange);
+
+  function review(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (remove) {
+      prepared.current = { webhookSecret: null };
+      setOpen(false);
+      return;
+    }
+    const field = event.currentTarget.elements.namedItem("webhookSecret");
+    const secret = mercadoPagoWebhookSecret.safeParse(field instanceof HTMLInputElement ? field.value : "");
+    if (!secret.success) {
+      setError(mercadoPagoFieldMessages.webhookSecret);
+      if (field instanceof HTMLInputElement) field.focus();
+      return;
+    }
+    prepared.current = { webhookSecret: secret.data };
+    setOpen(false);
+  }
+
+  if (draft) return (
+    <IntegrationConfirmationDialog
+      scope={`pool-account:webhook-secret:${account.id}:${draft.webhookSecret === null ? "remove" : "save"}`}
+      title={draft.webhookSecret === null ? "Confirmar remoção da assinatura" : "Confirmar assinatura do webhook"}
+      description={draft.webhookSecret === null
+        ? "Sem a assinatura, a carteira confere os pagamentos só por consulta ao Mercado Pago."
+        : "A nova assinatura passa a validar os avisos do Mercado Pago desta carteira. O Access Token não muda."}
+      completed={(configured ?? draft.webhookSecret !== null) ? "Assinatura salva" : "Assinatura removida"}
+      options={() => poolAccounts.webhookSecretOptions(account.id, draft.webhookSecret)}
+      apply={(proof) => attempt(() => poolAccounts.setWebhookSecret(account.id, draft.webhookSecret, proof))}
+      onSuccess={(result) => { setConfigured(result.webhookSecretConfigured); onChange(); }}
+      onClose={onClose} restoreFocus={restoreFocus}>
+      <dl className="grid min-w-0 gap-3 rounded-lg border border-border bg-muted/40 p-4">
+        <CompanyField label="Conta">{account.name}</CompanyField>
+        <CompanyField label="Assinatura do webhook">{draft.webhookSecret === null ? "Remover" : "Substituir pela informada"}</CompanyField>
+      </dl>
+      {failure && <OperationFailure message={failure} />}
+    </IntegrationConfirmationDialog>
+  );
+
+  return (
+    <EditDialog open={open} close={() => setOpen(false)} title="Assinatura do webhook" description={account.name}
+      review={review} finishClose={() => {
+        if (prepared.current) { setDraft(prepared.current); prepared.current = null; return; }
+        restoreFocus();
+        onClose();
+      }}>
+      <div className="grid gap-2">
+        <div className="flex min-w-0 items-center gap-1">
+          <label htmlFor={`${id}-secret`} className="text-sm font-medium">Assinatura secreta do webhook</label>
+          <HelpTooltip label="Onde encontrar: assinatura secreta do webhook">{mercadoPagoWebhookSecretChangeHelp}</HelpTooltip>
+        </div>
+        <SecretInput id={`${id}-secret`} name="webhookSecret" revealLabel="assinatura secreta" className="h-11 font-mono"
+          maxLength={264} required={!remove} disabled={remove} aria-describedby={error ? `${id}-help ${id}-error` : `${id}-help`}
+          aria-invalid={error ? true : undefined} onChange={() => setError("")} />
+        <p id={`${id}-help`} className="text-pretty text-sm text-muted-foreground">{mercadoPagoWebhookSecretChangeHelp}</p>
+      </div>
+      <label className="flex min-h-11 items-center gap-3 text-sm">
+        <Checkbox checked={remove} onChange={(event) => { setRemove(event.currentTarget.checked); setError(""); }} />
+        Remover assinatura
+      </label>
+      {error && <p id={`${id}-error`} role="alert" className="text-pretty text-sm text-destructive">{error}</p>}
+    </EditDialog>
   );
 }
 

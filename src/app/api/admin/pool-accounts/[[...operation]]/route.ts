@@ -4,7 +4,8 @@ import { developmentFeaturesEnabled } from "@/config/development";
 import {
   poolAccountInput, poolAccountsList, poolAccountsQuery, poolAccountsUnavailable, poolCreateInput, poolCreateResult,
   poolEligibleList, poolOptionsUnavailable, poolOwnersList, poolOwnersQuery, poolOwnersUnavailable, poolPolicyInput,
-  poolPolicyProof, poolStatusInput, poolStatusProof, poolUpdated, poolWriteUnavailable,
+  poolPolicyProof, poolStatusInput, poolStatusProof, poolUpdated, poolWebhookSecretInput, poolWebhookSecretProof,
+  poolWebhookSecretUpdated, poolWriteUnavailable,
 } from "@/features/admin/admin-pool-accounts";
 import { passkeyOptionsSchema } from "@/features/auth/passkey-contract";
 import { poolCredentialBodyMaxBytes } from "@/features/admin/admin-inter-credentials";
@@ -61,6 +62,13 @@ export async function POST(request: NextRequest, context: Context) {
       return forwardIntegrationRequest(request, {
         path: `${base}/owners/${second.toLowerCase()}${suffix}`,
         input: options ? poolPolicyInput : poolPolicyProof, output, unavailable,
+      });
+    }
+    if (second === "webhook-secret" && z.uuid().safeParse(first).success) {
+      return forwardIntegrationRequest(request, {
+        path: `${base}/${first.toLowerCase()}/webhook-secret${suffix}`,
+        input: options ? poolWebhookSecretInput : poolWebhookSecretProof,
+        output: options ? passkeyOptionsSchema : poolWebhookSecretUpdated, unavailable,
       });
     }
     if (second === "status" && z.uuid().safeParse(first).success) {

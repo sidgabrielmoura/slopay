@@ -1,10 +1,13 @@
 import { z } from "zod";
 
 /** Sandbox only: production refuses Mercado Pago wallets. */
+/** Webhook secret of a Mercado Pago application. */
+export const mercadoPagoWebhookSecret = z.string().trim().regex(/^[A-Za-z0-9_-]{16,256}$/);
+
 export const mercadoPagoCredentialsSchema = z.strictObject({
   accessToken: z.string().trim().regex(/^APP_USR-[A-Za-z0-9_-]{20,480}$/),
   // Optional: without it the wallet confirms payments only by polling.
-  webhookSecret: z.string().trim().regex(/^[A-Za-z0-9_-]{16,256}$/).optional(),
+  webhookSecret: mercadoPagoWebhookSecret.optional(),
 });
 
 /** ID of the Mercado Pago test seller account: 1 to 19 digits, no leading zero. */
@@ -27,6 +30,10 @@ export const mercadoPagoWebhookHelp =
   "Suas integrações → aplicação → Configuração de webhooks → Teste. Marque Pedidos comerciais, informe a URL do webhook desta carteira e salve. " +
   "Copie a assinatura secreta gerada. Sem ela, a carteira confere os pagamentos só por consulta.";
 
+export const mercadoPagoWebhookSecretChangeHelp =
+  "Copie a assinatura secreta em Suas integrações → aplicação → Configuração de webhooks → Teste. " +
+  "Se você redefinir a assinatura no painel, informe a nova aqui.";
+
 export const mercadoPagoPublicUrlNotice =
   "O Mercado Pago precisa de uma URL HTTPS pública; em localhost os avisos não chegam e o Slopay confere por consulta.";
 
@@ -39,5 +46,6 @@ export const mercadoPagoErrorMessages: Record<string, string> = {
   MERCADO_PAGO_SANDBOX_CREDENTIALS_REJECTED:
     "O Mercado Pago recusou o Access Token. Use o token de teste da conta vendedora de teste informada.",
   MERCADO_PAGO_SANDBOX_VERIFICATION_UNAVAILABLE: "O Mercado Pago está indisponível para verificar a carteira. Tente novamente em instantes.",
+  POOL_WEBHOOK_SECRET_UNSUPPORTED: "Somente carteiras Mercado Pago usam assinatura secreta de webhook.",
   INVALID_WALLET_CREDENTIALS: "Confira o Access Token e o ID da conta vendedora de teste.",
 };

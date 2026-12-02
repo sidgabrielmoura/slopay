@@ -6,7 +6,7 @@ import { requestPixGateway } from "@/lib/pix-gateway-client";
 import { adminPaginationSchema } from "./admin-pending";
 import { efiCredentialsSchema } from "./admin-efi-credentials";
 import { interCredentialsSchema } from "./admin-inter-credentials";
-import { mercadoPagoCredentialsSchema, mercadoPagoSellerId } from "./admin-mercado-pago-credentials";
+import { mercadoPagoCredentialsSchema, mercadoPagoSellerId, mercadoPagoWebhookSecret } from "./admin-mercado-pago-credentials";
 
 export const poolAccountsUnavailable = "Não foi possível consultar as contas bolsão.";
 export const poolOwnersUnavailable = "Não foi possível consultar o roteamento dos titulares.";
@@ -77,6 +77,10 @@ function validPoolPolicy({ mode, accountIds }: z.infer<typeof poolPolicy>) {
 export const poolPolicyInput = poolPolicy.refine(validPoolPolicy);
 export const poolPolicyProof = poolPolicy.extend({ proof: integrationProofSchema }).refine(validPoolPolicy);
 export const poolUpdated = z.object({ updated: z.literal(true) });
+/** `null` removes the Mercado Pago webhook secret; the access token stays as it is. */
+export const poolWebhookSecretInput = z.strictObject({ webhookSecret: mercadoPagoWebhookSecret.nullable() });
+export const poolWebhookSecretProof = poolWebhookSecretInput.extend({ proof: integrationProofSchema });
+export const poolWebhookSecretUpdated = poolUpdated.extend({ webhookSecretConfigured: z.boolean() });
 
 export type PoolAccount = z.infer<typeof poolAccount>;
 export type PoolAccountChoice = z.infer<typeof poolAccountChoice>;
@@ -111,6 +115,10 @@ export const poolAccounts = {
     requestPixGateway(`${api}/${id}/status/options`, passkeyOptionsSchema, poolOptionsUnavailable, post({ active })),
   setStatus: (id: string, active: boolean, proof: IntegrationProof) =>
     requestPixGateway(`${api}/${id}/status`, poolUpdated, poolWriteUnavailable, post({ active, proof })),
+  webhookSecretOptions: (id: string, webhookSecret: string | null) =>
+    requestPixGateway(`${api}/${id}/webhook-secret/options`, passkeyOptionsSchema, poolOptionsUnavailable, post({ webhookSecret })),
+  setWebhookSecret: (id: string, webhookSecret: string | null, proof: IntegrationProof) =>
+    requestPixGateway(`${api}/${id}/webhook-secret`, poolWebhookSecretUpdated, poolWriteUnavailable, post({ webhookSecret, proof })),
   policyOptions: (ownerId: string, data: PoolPolicyInput) =>
     requestPixGateway(`${api}/owners/${ownerId}/options`, passkeyOptionsSchema, poolOptionsUnavailable, post(data)),
   setPolicy: (ownerId: string, data: PoolPolicyInput, proof: IntegrationProof) =>
