@@ -1,5 +1,7 @@
 "use client";
 
+import { ShimmerText } from "@/components/ui/transitions";
+import { adminProviderApprovalGuidance, awaitsProviderApproval, providerApprovalLabel, withdrawalReviewHint } from "@/features/pix-withdraw/pix-withdrawal";
 import { useDevelopmentFeatures } from "@/providers/app-providers";
 
 import { useEffect, useRef, useState } from "react";
@@ -197,6 +199,9 @@ function Summary({ label, value, caption }: { label: string; value: number; capt
 }
 
 function PendingBadge({ item }: { item: PendingItem }) {
+  if (awaitsProviderApproval(item)) {
+    return <Badge variant="warning" className="max-w-full whitespace-normal text-xs"><ShimmerText text={providerApprovalLabel} /></Badge>;
+  }
   return <Badge variant={item.category === "ONBOARDING" ? "secondary" : "warning"} className="max-w-full whitespace-normal text-xs">{pendingStateLabels[item.state]}</Badge>;
 }
 
@@ -216,7 +221,9 @@ function PendingDetail({ item }: { item: PendingItem }) {
 
   return <div className="grid gap-5">
     <div className="grid gap-3"><PendingBadge item={item} />{item.amountInCents !== null && <p className="text-3xl font-semibold tabular-nums"><PanelAmount cents={item.amountInCents} /></p>}</div>
-    <p className="text-pretty text-sm leading-relaxed text-muted-foreground">{item.state === "AWAITING_APPROVAL" ? "O titular precisa revisar e autorizar este saque no próprio acesso. A equipe Slopay acompanha a pendência sem substituir essa aprovação." : pendingInstructions[item.referenceKind]}</p>
+    <p className="text-pretty text-sm leading-relaxed text-muted-foreground">{awaitsProviderApproval(item) ? adminProviderApprovalGuidance
+      : item.referenceKind === "WITHDRAWAL" && withdrawalReviewHint(item) ? withdrawalReviewHint(item)!.hint
+      : item.state === "AWAITING_APPROVAL" ? "O titular precisa revisar e autorizar este saque no próprio acesso. A equipe Slopay acompanha a pendência sem substituir essa aprovação." : pendingInstructions[item.referenceKind]}</p>
     <dl className="grid gap-4 border-t border-border pt-5 text-sm">
       <div className="grid gap-1"><dt className="text-muted-foreground">Responsável pela próxima etapa</dt><dd>{pendingResponsibleLabels[item.responsible]}</dd></div>
       <div className="grid gap-1"><dt className="text-muted-foreground">Titular</dt><dd className="break-words">{item.ownerName}</dd><dd className="break-all text-muted-foreground">{item.ownerEmail}</dd></div>

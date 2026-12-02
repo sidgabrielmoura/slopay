@@ -1,5 +1,9 @@
 "use client";
 
+import { ShimmerText } from "@/components/ui/transitions";
+import {
+  adminProviderApprovalGuidance, awaitsProviderApproval, providerApprovalLabel, withdrawalReasonLabel, withdrawalReviewHint,
+} from "@/features/pix-withdraw/pix-withdrawal";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRef } from "react";
@@ -36,8 +40,16 @@ const dateLabels = { CREATED: "Criação", SETTLED: "Efetivação", RECORDED: "R
 const keyLabels: Record<string, string> = { CPF: "CPF", CNPJ: "CNPJ", EMAIL: "E-mail", PHONE: "Telefone", EVP: "Chave aleatória" };
 
 export function PixTransactionStatus({ item, compact }: { item: PixTransactionRow; compact?: boolean }) {
+  const withdrawal = item.kind === "RECEIVE" ? undefined : { state: item.status, reason: item.reason };
+  if (awaitsProviderApproval(withdrawal)) {
+    return <Badge className="max-w-full whitespace-normal" variant="warning"><ShimmerText text={providerApprovalLabel} /></Badge>;
+  }
   const label = compact && item.status === "PENDING" ? "Aguardando" : pixStatusLabels[item.status];
-  return <Badge className="max-w-full whitespace-normal" variant={statusVariants[item.status]}>{label}</Badge>;
+  const reason = withdrawalReasonLabel(withdrawal);
+  return <span className="inline-grid min-w-0 justify-items-start gap-1">
+    <Badge className="max-w-full whitespace-normal" variant={statusVariants[item.status]}>{label}</Badge>
+    {reason && <span className="text-pretty text-xs text-muted-foreground">{reason}</span>}
+  </span>;
 }
 
 function CopyReference({ label, value }: { label: string; value: string }) {
@@ -78,6 +90,14 @@ function TransactionFacts({ item, onOpen, onScope }: {
           </div>
           <div className="flex flex-wrap gap-2"><PixTransactionStatus item={item} />{item.simulated && <Badge variant="outline">Simulação</Badge>}</div>
         </div>
+        {item.kind !== "RECEIVE" && awaitsProviderApproval({ state: item.status, reason: item.reason }) && (
+          <p className="rounded-lg border border-border bg-muted/40 p-3 text-pretty text-sm text-muted-foreground">{adminProviderApprovalGuidance}</p>
+        )}
+        {item.kind !== "RECEIVE" && withdrawalReviewHint({ state: item.status, reason: item.reason }) && (
+          <p className="rounded-lg border border-border bg-muted/40 p-3 text-pretty text-sm text-muted-foreground">
+            {withdrawalReviewHint({ state: item.status, reason: item.reason })!.hint}
+          </p>
+        )}
         <dl className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
           <CompanyField label="Tarifa">{item.feeInCents === null ? "Sem registro" : <span className="tabular-nums"><PanelAmount cents={item.feeInCents} /></span>}</CompanyField>
           {item.netInCents !== null && <CompanyField label="Valor líquido"><span className="tabular-nums"><PanelAmount cents={item.netInCents} /></span></CompanyField>}

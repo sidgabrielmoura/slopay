@@ -17,9 +17,11 @@ export const pendingItemSchema = z.object({
   referenceId: z.string().min(1).max(64),
   company: z.string(), ownerName: z.string(), ownerEmail: z.email(),
   amountInCents: z.int().positive().nullable(),
-  state: z.enum(["AWAITING_LINK", "ACCOUNT_UNDER_REVIEW", "ACCOUNT_CHANGES_REQUESTED", "ACCOUNT_RESUBMITTED", "REVIEW", "BLOCKED", "AWAITING_APPROVAL", "INTERRUPTED"]),
+  state: z.enum(["AWAITING_LINK", "ACCOUNT_UNDER_REVIEW", "ACCOUNT_CHANGES_REQUESTED", "ACCOUNT_RESUBMITTED", "PENDING", "REVIEW", "BLOCKED", "AWAITING_APPROVAL", "INTERRUPTED"]),
   responsible: z.enum(["TEAM", "OWNER", "CLIENT_INTEGRATION"]),
   createdAt: z.iso.datetime({ offset: true }), updatedAt: z.iso.datetime({ offset: true }),
+  // Older backends omit it; PROVIDER_APPROVAL_REQUIRED marks a withdrawal waiting for the bank approval.
+  reason: z.string().max(64).nullish(),
 });
 export const adminPendingSchema = z.object({
   environment: z.enum(["sandbox", "live"]), generatedAt: z.iso.datetime({ offset: true }),
@@ -44,7 +46,7 @@ export const pendingKindLabels = { ACCOUNT: "Análise de cadastro", CHARGE: "Rev
 export const pendingStateLabels = {
   AWAITING_LINK: "Pronto para análise", ACCOUNT_UNDER_REVIEW: "Cadastro em análise",
   ACCOUNT_CHANGES_REQUESTED: "Ajustes solicitados", ACCOUNT_RESUBMITTED: "Cadastro reenviado",
-  REVIEW: "Em revisão", BLOCKED: "Bloqueado para análise", AWAITING_APPROVAL: "Aguardando titular", INTERRUPTED: "Fila interrompida",
+  PENDING: "Em processamento", REVIEW: "Em revisão", BLOCKED: "Bloqueado para análise", AWAITING_APPROVAL: "Aguardando titular", INTERRUPTED: "Fila interrompida",
 };
 export const pendingResponsibleLabels = { TEAM: "Equipe Slopay", OWNER: "Titular da empresa", CLIENT_INTEGRATION: "Integração do cliente" };
 export const pendingInstructions = {

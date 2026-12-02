@@ -10,7 +10,8 @@ import { PixFlowTitle } from "@/features/pix-receive/components/pix-operation-su
 import { ShareReceiptButton } from "@/features/receipts/share-receipt-button";
 import { formatDateTime } from "@/lib/dates";
 import { cn } from "@/lib/utils";
-import { isWithdrawalFinal, pixKeyLabels, type PixWithdrawal, withdrawalIssue, withdrawalStatusLabel } from "../pix-withdrawal";
+import { ShimmerText } from "@/components/ui/transitions";
+import { awaitsProviderApproval, isWithdrawalFinal, pixKeyLabels, providerApprovalGuidance, type PixWithdrawal, withdrawalIssue, withdrawalStatusLabel } from "../pix-withdrawal";
 
 function StatusIcon({ state, large, animate, onEnd }: {
   state?: PixWithdrawal["state"];
@@ -45,19 +46,21 @@ export function PixWithdrawalDetails({ withdrawal, heading, inline, animate, onE
 }) {
   const effective = withdrawal.effectiveAt ?? withdrawal.effectiveDate;
   const issue = withdrawalIssue(withdrawal);
-  const showNew = onNew && (isWithdrawalFinal(withdrawal.state) || withdrawal.state === "REVIEW");
+  const waitingForBank = awaitsProviderApproval(withdrawal);
+  const showNew = onNew && (isWithdrawalFinal(withdrawal.state) || (withdrawal.state === "REVIEW" && !waitingForBank));
   return (
     <div className="grid gap-5">
       <div className="grid justify-items-center gap-2 text-center">
         <StatusIcon state={withdrawal.state} large animate={animate} onEnd={onEnd} />
         <PixFlowTitle inline={inline} ref={heading} tabIndex={-1} className="outline-none" aria-live="polite">
-          {withdrawalStatusLabel(withdrawal)}
+          {waitingForBank ? <ShimmerText text={withdrawalStatusLabel(withdrawal)} /> : withdrawalStatusLabel(withdrawal)}
         </PixFlowTitle>
         <p className="text-4xl font-bold tracking-tight tabular-nums"><PanelAmount cents={withdrawal.amountInCents} /></p>
         {withdrawal.environment === "sandbox" && (
           <p className="text-sm text-muted-foreground">{withdrawal.simulated ? "Saque simulado · Sandbox" : "Sandbox"}</p>
         )}
         {issue && <p className="max-w-sm text-pretty text-sm">{issue}</p>}
+        {waitingForBank && <p className="max-w-sm text-pretty text-sm text-muted-foreground">{providerApprovalGuidance}</p>}
       </div>
       <dl className="grid gap-2 text-sm">
         <div className="flex items-start justify-between gap-3">

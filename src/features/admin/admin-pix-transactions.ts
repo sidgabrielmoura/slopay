@@ -36,6 +36,8 @@ const row = pixTransactionIdentifier.extend({
   status, company: z.string(), companyId: uid.nullable(), accountId: uid.nullable(), walletSuffix: z.string().max(8),
   amountInCents: cents, feeInCents: cents.nullable(), occurredAt: date, dateOnly: z.boolean(),
   dateSource: z.enum(["CREATED", "SETTLED", "RECORDED"]), simulated: z.boolean(),
+  // Older backends omit it; LIVE withdrawals send the provider reason (see withdrawalReasonLabel).
+  reason: z.string().max(64).nullish(),
   balance: movementBalance.nullish(),
   origin: movementOrigin,
 });

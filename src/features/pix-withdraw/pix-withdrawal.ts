@@ -95,6 +95,40 @@ const withdrawalStatusLabels = {
   REVIEW: "Saque em revisão",
 } as const;
 
+/** A pending withdrawal whose bank asked for a manual approval (Inter with approval for API payments turned on). */
+export const providerApprovalReason = "PROVIDER_APPROVAL_REQUIRED";
+export const providerApprovalLabel = "Aguardando aprovação no banco";
+export const providerApprovalGuidance = "O banco da carteira pediu uma aprovação adicional. Acompanhe a situação deste saque pelo mesmo registro.";
+export const adminProviderApprovalGuidance = "Aprove o pagamento no Internet Banking do Inter, em Aprovar → Gestão de Aprovações. O saque será atualizado após a confirmação do banco.";
+
+type WithdrawalReasonState = { state: string; reason?: string | null };
+
+/** Only a PENDING withdrawal waits for the bank; past the deadline it moves to REVIEW with the same reason. */
+export function awaitsProviderApproval(withdrawal: WithdrawalReasonState | undefined) {
+  return withdrawal?.state === "PENDING" && withdrawal.reason === providerApprovalReason;
+}
+
+const reviewHints: Record<string, { label: string; hint: string }> = {
+  PROVIDER_APPROVAL_REQUIRED: {
+    label: "Aprovação no banco vencida",
+    hint: "A aprovação no banco passou do prazo de 30 minutos. O saque ainda pode concluir se for aprovado no Inter.",
+  },
+  PROVIDER_RESPONSE_UNCONFIRMED: {
+    label: "Confirmação pendente no banco",
+    hint: "Confirmação pendente no banco. O Slopay está conferindo o envio. Não repita o saque.",
+  },
+};
+
+/** Explanation of a withdrawal in REVIEW whose reason the panel knows. */
+export function withdrawalReviewHint(withdrawal: WithdrawalReasonState | undefined) {
+  return withdrawal?.state === "REVIEW" ? reviewHints[withdrawal.reason ?? ""] : undefined;
+}
+
+/** Short reason shown beside the status in lists, when the reason changes what the operator should expect. */
+export function withdrawalReasonLabel(withdrawal: WithdrawalReasonState | undefined) {
+  return awaitsProviderApproval(withdrawal) ? providerApprovalLabel : withdrawalReviewHint(withdrawal)?.label;
+}
+
 const withdrawalReasons: Record<string, string> = {
   INSUFFICIENT_BALANCE: "Saldo disponível insuficiente para o saque.",
   AUTHORIZATION_EXPIRED: "A autorização expirou antes do envio. Revise os dados e inicie um novo saque.",
@@ -132,13 +166,13 @@ export function isWithdrawalFinal(state: PixWithdrawal["state"]) {
   return state === "DONE" || state === "FAILED" || state === "CANCELLED";
 }
 
-export function withdrawalStatusLabel(withdrawal: Pick<PixWithdrawal, "state">) {
-  return withdrawalStatusLabels[withdrawal.state];
+export function withdrawalStatusLabel(withdrawal: Pick<PixWithdrawal, "state"> & { reason?: string | null }) {
+  return awaitsProviderApproval(withdrawal) ? providerApprovalLabel : withdrawalStatusLabels[withdrawal.state];
 }
 
 export function withdrawalIssue(withdrawal: Pick<PixWithdrawal, "state" | "reason"> | undefined) {
   if (!withdrawal) return null;
-  if (withdrawal.state === "REVIEW") return "Acompanhe a revisão deste saque antes de solicitar outro.";
+  if (withdrawal.state === "REVIEW") return withdrawalReviewHint(withdrawal)?.hint ?? "Acompanhe a revisão deste saque antes de solicitar outro.";
   if (withdrawal.state === "FAILED") {
     return withdrawalReasons[withdrawal.reason ?? ""] ?? "O saque foi encerrado. Consulte os detalhes da operação.";
   }
