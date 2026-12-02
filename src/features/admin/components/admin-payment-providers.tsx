@@ -10,7 +10,7 @@ import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { IntegrationConfirmationDialog } from "@/features/integrations/components/integration-confirmation-dialog";
-import { adminPaymentProviders, providerDraftSchema, type ProviderDraft } from "../admin-payment-providers";
+import { adminPaymentProviders, providerDraftSchema, providerIntegrationStatus, type ProviderDraft } from "../admin-payment-providers";
 import { retryAdminRead } from "../admin-query";
 import { useAdminAccess } from "./admin-access-provider";
 import { CompanyReadError, CompanyRowsSkeleton } from "./company-display";
@@ -45,15 +45,15 @@ export function AdminPaymentProviders({ adminId, page, onPage }: {
       {report && <>
         <ul className="divide-y divide-border" aria-label="Provedores cadastrados" aria-busy={result.isPlaceholderData}>
           {report.items.map(provider => {
-            const productionOnly = provider.integrated && provider.supportedInEnvironment === false;
-            const status = productionOnly ? "Integrado em produção" : provider.integrated ? "Integrado" : "Aguardando integração";
+            const status = providerIntegrationStatus(provider);
             return (
               <li key={provider.code} className="flex flex-wrap items-center justify-between gap-2 px-5 py-4">
                 <div className="min-w-0">
                   <p className="wrap-anywhere font-medium">{provider.name}</p>
                   <p className="wrap-anywhere font-mono text-xs text-muted-foreground">{provider.code}</p>
+                  {status.hint && <p className="mt-1 text-pretty text-xs text-muted-foreground">{status.hint}</p>}
                 </div>
-                <Badge variant={provider.integrated && !productionOnly ? "success" : "secondary"}>{status}</Badge>
+                <Badge variant={status.available ? "success" : "secondary"}>{status.label}</Badge>
               </li>
             );
           })}

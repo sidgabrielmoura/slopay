@@ -18,7 +18,23 @@ export const providerRegistration = providerDraftSchema.extend({
 export const providerRecord = providerDraftSchema.extend({
   integrated: z.boolean(),
   supportedInEnvironment: z.boolean().optional(),
+  // Older backends omit it; see providerIntegrationStatus.
+  supportedEnvironments: z.array(z.enum(["SANDBOX", "LIVE"])).max(2).optional(),
 });
+export type ProviderRecord = z.infer<typeof providerRecord>;
+
+/** Label of a provider in the catalog, naming the only environment where it works when it is not this one. */
+export function providerIntegrationStatus(provider: ProviderRecord): { label: string; available: boolean; hint?: string } {
+  if (!provider.integrated) return { label: "Aguardando integração", available: false };
+  if (provider.supportedInEnvironment !== false) return { label: "Integrado", available: true };
+  // Older backends omit the environments; Mercado Pago only exists in the sandbox.
+  const sandboxOnly = provider.supportedEnvironments ? !provider.supportedEnvironments.includes("LIVE") : provider.code === "MERCADO_PAGO";
+  if (sandboxOnly) return {
+    label: "Integrado no sandbox", available: false,
+    hint: "Disponível só no ambiente de desenvolvimento. Cadastro de carteiras reais ainda não é suportado.",
+  };
+  return { label: "Integrado em produção", available: false };
+}
 export const providerReport = z.object({ pagination: adminPaginationSchema, items: z.array(providerRecord).max(8) });
 export const providerUnavailable = "Não foi possível consultar ou cadastrar o provedor.";
 export type ProviderDraft = z.infer<typeof providerDraftSchema>;
