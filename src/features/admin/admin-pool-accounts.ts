@@ -6,6 +6,7 @@ import { requestPixGateway } from "@/lib/pix-gateway-client";
 import { adminPaginationSchema } from "./admin-pending";
 import { efiCredentialsSchema } from "./admin-efi-credentials";
 import { interCredentialsSchema } from "./admin-inter-credentials";
+import { mercadoPagoCredentialsSchema, mercadoPagoSellerId } from "./admin-mercado-pago-credentials";
 
 export const poolAccountsUnavailable = "Não foi possível consultar as contas bolsão.";
 export const poolOwnersUnavailable = "Não foi possível consultar o roteamento dos titulares.";
@@ -22,7 +23,9 @@ export const poolOwnerSearch = z.string().trim().max(120).regex(/^[^\p{Cc}\p{Cf}
 export const poolAccountsQuery = z.strictObject({ page: poolPage.default(1) });
 export const poolOwnersQuery = poolAccountsQuery.extend({ search: poolOwnerSearch.default("") });
 
-const poolAccountChoice = z.object({ id, name, walletId: id, active: z.boolean(), providerCode: walletProviderSchema.optional() });
+// Mercado Pago wallets are identified by the numeric ID of the test seller account.
+const walletId = z.union([id, mercadoPagoSellerId]);
+const poolAccountChoice = z.object({ id, name, walletId, active: z.boolean(), providerCode: walletProviderSchema.optional() });
 const poolAccount = poolAccountChoice.extend({ verifiedAt: z.iso.datetime({ offset: true }), webhookPath: webhookPath.nullable() });
 const poolMode = z.enum(["RANDOM", "FIXED", "RESTRICTED"]);
 const owner = z.object({
@@ -43,9 +46,13 @@ export const asaasPoolDraft = z.strictObject({
 });
 export const efiPoolDraft = z.strictObject({ name, walletId: id, provider: z.literal("EFI"), efi: efiCredentialsSchema });
 export const interPoolDraft = z.strictObject({ name, walletId: id, provider: z.literal("INTER"), inter: interCredentialsSchema });
-export const poolAccountInput = z.union([asaasPoolDraft, efiPoolDraft, interPoolDraft]);
+export const mercadoPagoPoolDraft = z.strictObject({
+  name, walletId: mercadoPagoSellerId, provider: z.literal("MERCADO_PAGO"), mercadoPago: mercadoPagoCredentialsSchema,
+});
+export const poolAccountInput = z.union([asaasPoolDraft, efiPoolDraft, interPoolDraft, mercadoPagoPoolDraft]);
 export const poolCreateInput = z.union([asaasPoolDraft.extend({ proof: integrationProofSchema }),
-  efiPoolDraft.extend({ proof: integrationProofSchema }), interPoolDraft.extend({ proof: integrationProofSchema })]);
+  efiPoolDraft.extend({ proof: integrationProofSchema }), interPoolDraft.extend({ proof: integrationProofSchema }),
+  mercadoPagoPoolDraft.extend({ proof: integrationProofSchema })]);
 
 /** Provider of a validated draft. Asaas drafts carry no `provider` field in the backend contract. */
 export function poolDraftProvider(draft: PoolAccountInput): WalletProviderCode {

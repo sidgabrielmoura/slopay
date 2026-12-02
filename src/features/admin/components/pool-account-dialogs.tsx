@@ -17,7 +17,10 @@ import { ApiError } from "@/lib/api-client";
 import { readEfiWalletCredentials } from "../admin-efi-credentials";
 import { InterFieldError, interFieldFromIssue, interFieldMessages, readInterWalletCredentials } from "../admin-inter-credentials";
 import {
-  asaasPoolDraft, efiPoolDraft, interPoolDraft, poolAccounts, poolDraftProvider, poolModeLabels,
+  mercadoPagoCredentialsHelp, mercadoPagoErrorMessages, mercadoPagoFieldMessages, readMercadoPagoCredentials,
+} from "../admin-mercado-pago-credentials";
+import {
+  asaasPoolDraft, efiPoolDraft, interPoolDraft, mercadoPagoPoolDraft, poolAccounts, poolDraftProvider, poolModeLabels,
   type PoolAccount, type PoolAccountChoice, type PoolAccountInput, type PoolCreateResult, type PoolMode, type PoolOwner, type PoolPolicyInput,
 } from "../admin-pool-accounts";
 import { livePoolControls } from "../admin-live-pool-accounts";
@@ -28,15 +31,21 @@ import { EfiWalletFields } from "./efi-wallet-fields";
 import { walletIdentifierCopy } from "./admin-live-pool-accounts";
 import { InterWalletFields } from "./inter-wallet-fields";
 import { TextSoft } from "@/components/ui/transitions";
+import { HelpTooltip } from "@/components/ui/help-tooltip";
+import { SecretInput } from "@/components/ui/secret-input";
 
-const poolDrafts = { ASAAS: asaasPoolDraft, EFI: efiPoolDraft, INTER: interPoolDraft } satisfies Record<WalletProviderCode, unknown>;
+const poolDrafts = { ASAAS: asaasPoolDraft, EFI: efiPoolDraft, INTER: interPoolDraft, MERCADO_PAGO: mercadoPagoPoolDraft } satisfies Record<WalletProviderCode, unknown>;
 
 /** Result line of a sandbox registration whose provider has no webhook token. */
 const pollingNotice: Record<WalletProviderCode, string> = {
   ASAAS: "As cobranças desta carteira são confirmadas por consulta ao provedor.",
   EFI: "As cobranças desta carteira são confirmadas por consulta à Efí Homologação.",
   INTER: "As cobranças desta carteira são confirmadas por consulta ao sandbox do Inter.",
+  MERCADO_PAGO: "O Mercado Pago aprova automaticamente as cobranças de teste desta carteira.",
 };
+
+/** In the sandbox, a merchant routed in fixed mode to a Mercado Pago wallet also withdraws from it. */
+const mercadoPagoWithdrawalHint = "No sandbox, o lojista em modo Fixo para uma carteira Mercado Pago também saca dela.";
 
 type DialogCallbacks = { onClose: () => void; restoreFocus: () => void; onChange: () => void };
 const modes = Object.entries(poolModeLabels).map(([value, label]) => ({ value, label }));
@@ -80,7 +89,8 @@ function useFailure(onChange: () => void) {
     } catch (error) {
       if (error instanceof ApiError) {
         if (!["INTEGRATION_CODE_REJECTED", "INTEGRATION_PASSKEY_REJECTED"].includes(error.code ?? "")) {
-          setFailure(error.status === 409 ? `${error.message} Feche a confirmação e confira os dados atualizados.` : error.message);
+          const message = mercadoPagoErrorMessages[error.code ?? ""] ?? error.message;
+          setFailure(error.status === 409 ? `${message} Feche a confirmação e confira os dados atualizados.` : message);
         }
         if (error.status === 409) onChange();
       } else {
@@ -115,6 +125,9 @@ export function PoolRegistrationDialog({ registrationProviders, onClose, restore
     const form = new FormData(element);
     let input: unknown = Object.fromEntries(form);
     setError(undefined);
+    if (provider === "MERCADO_PAGO") {
+      input = { provider, name: form.get("name"), walletId: form.get("walletId"), mercadoPago: readMercadoPagoCredentials(form) };
+    }
     if (provider === "EFI" || provider === "INTER") {
       setReading(true);
       try {
@@ -133,8 +146,11 @@ export function PoolRegistrationDialog({ registrationProviders, onClose, restore
     const data = poolDrafts[provider].safeParse(input);
     if (!data.success) {
       const [section, key] = data.error.issues[0]?.path ?? [];
-      const field = String(section === "efi" ? key ?? "clientId" : section === "inter" ? interFieldFromIssue(key) : section ?? "name");
+      const field = String(section === "efi" ? key ?? "clientId" : section === "inter" ? interFieldFromIssue(key)
+        : section === "mercadoPago" ? "accessToken" : section ?? "name");
       const message = section === "inter" ? interFieldMessages[interFieldFromIssue(key)]
+        : section === "mercadoPago" ? mercadoPagoFieldMessages.accessToken
+        : field === "walletId" && provider === "MERCADO_PAGO" ? mercadoPagoFieldMessages.walletId
         : field === "walletId" ? (provider === "ASAAS" ? "Informe o ID da carteira no formato UUID." : "Informe uma chave Pix de teste no formato UUID.")
         : field === "customerId" ? "Informe o ID do pagador com o prefixo cus_."
         : field === "apiKey" ? "Confira o formato da chave de API do provedor."
@@ -203,13 +219,28 @@ export function PoolRegistrationDialog({ registrationProviders, onClose, restore
         <label htmlFor={`${id}-wallet`} className="text-sm font-medium">
           <TextSoft text={provider === "ASAAS" ? "ID da carteira do provedor" : walletIdentifierCopy[provider].label} />
         </label>
-        <Input key={provider} id={`${id}-wallet`} className="h-11 font-mono" name="walletId" maxLength={36} autoComplete="off" spellCheck={false}
+        <Input key={provider} id={`${id}-wallet`} className="h-11 font-mono tabular-nums" name="walletId" autoComplete="off" spellCheck={false}
+          {...(provider === "MERCADO_PAGO" ? { inputMode: "numeric", maxLength: 19 } : { maxLength: 36 })}
           required aria-describedby={provider === "ASAAS" ? undefined : `${id}-wallet-help`} {...invalid("walletId")} />
         {provider !== "ASAAS" && <p id={`${id}-wallet-help`} className="text-pretty text-sm text-muted-foreground">
-          <TextSoft text={provider === "INTER" ? "Use uma chave Pix aleatória da conta de sandbox do Inter, no formato UUID." : "Use uma chave Pix de teste no formato UUID."} />
+          <TextSoft text={provider === "INTER" ? "Use uma chave Pix aleatória da conta de sandbox do Inter, no formato UUID."
+            : provider === "MERCADO_PAGO" ? "Use o ID numérico da conta vendedora de teste, sem zeros à esquerda."
+            : "Use uma chave Pix de teste no formato UUID."} />
         </p>}
       </div>
       {provider === "INTER" && <InterWalletFields id={id} sandbox error={error} />}
+      {provider === "MERCADO_PAGO" && <>
+        <div className="grid gap-2">
+          <div className="flex min-w-0 items-center gap-1">
+            <label htmlFor={`${id}-access-token`} className="text-sm font-medium">Access Token de teste</label>
+            <HelpTooltip label="Onde encontrar: Access Token de teste">{mercadoPagoCredentialsHelp}</HelpTooltip>
+          </div>
+          <SecretInput id={`${id}-access-token`} name="accessToken" revealLabel="Access Token" className="h-11 font-mono" required
+            maxLength={488} placeholder="APP_USR-…" aria-describedby={`${id}-access-token-help`} {...invalid("accessToken")} />
+          <p id={`${id}-access-token-help`} className="text-pretty text-sm text-muted-foreground">{mercadoPagoCredentialsHelp}</p>
+        </div>
+        <p className="rounded-lg border border-border bg-muted/40 p-3 text-pretty text-sm text-muted-foreground">{mercadoPagoWithdrawalHint}</p>
+      </>}
       {provider === "EFI" && <EfiWalletFields id={id} sandbox invalidField={error?.field} errorId={`${id}-error`} />}
       {provider === "ASAAS" && <>
         <div className="grid gap-2">
@@ -390,6 +421,8 @@ export function PoolPolicyDialog({ owner, adminId, development, onClose, restore
                     value: account.id, label: account.name, tag: poolAccountTag(account), disabled: !account.active,
                   }))}
                   onChange={(value) => { setIds([value]); setError(""); }} />
+                {development && accounts.find(account => account.id === selected[0])?.providerCode === "MERCADO_PAGO" &&
+                  <p className="text-pretty text-sm text-muted-foreground">{mercadoPagoWithdrawalHint}</p>}
               </div>
             ) : (
               <fieldset className="grid min-w-0 gap-2">

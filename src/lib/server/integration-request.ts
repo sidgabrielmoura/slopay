@@ -20,6 +20,10 @@ export const providerVerificationUnavailable = {
     message: "A verificação da carteira com a Efí em Homologação está temporariamente indisponível. Tente novamente em instantes.",
   },
   inter: { code: "INTER_VERIFICATION_UNAVAILABLE", message: "O Inter está indisponível para verificar a carteira. Tente novamente em instantes." },
+  mercadoPago: {
+    code: "MERCADO_PAGO_SANDBOX_VERIFICATION_UNAVAILABLE",
+    message: "O Mercado Pago está indisponível para verificar a carteira. Tente novamente em instantes.",
+  },
 } satisfies Record<string, UnavailableError>;
 
 export function integrationResponse(body: object, status = 200) {

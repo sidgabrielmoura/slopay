@@ -26,6 +26,8 @@ export const walletIdentifierCopy: Record<WalletProviderCode, { label: string; h
   ASAAS: { label: "ID da carteira" },
   EFI: { label: "Chave Pix aleatória (EVP)", help: "Use uma chave aleatória cadastrada na conta Efí." },
   INTER: { label: "Chave Pix aleatória (EVP)", help: "Use uma chave aleatória cadastrada na conta Inter. Ela recebe as cobranças desta carteira." },
+  // Sandbox only: the production pool refuses Mercado Pago wallets.
+  MERCADO_PAGO: { label: "ID da conta vendedora de teste", help: "Use o ID numérico da conta vendedora de teste do Mercado Pago." },
 };
 
 function credential({ name: _name, walletId: _walletId, ...draft }: LivePoolDraft) {
