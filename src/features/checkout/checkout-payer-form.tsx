@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { HelpTooltip } from "@/components/ui/help-tooltip";
 import { Input } from "@/components/ui/input";
 import { LoadingIndicator } from "@/components/ui/loading-indicator";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { pixCheckoutMethods, type CheckoutPaymentMethod } from "./checkout-draft";
 import { readCheckoutPayer, type CheckoutPayer } from "./checkout-payer";
@@ -99,11 +98,9 @@ export function CheckoutPayerForm({ buttonText, methods = pixCheckoutMethods, ca
         <div className="grid gap-1.5">
           <div className="flex min-h-6 items-center gap-1">
             <label htmlFor={id + "-document"} className="text-sm font-medium">CPF ou CNPJ</label>
-            <TooltipProvider delayDuration={150}>
-              <HelpTooltip label="Por que pedimos seu CPF ou CNPJ?" className="size-7 pointer-coarse:size-11">
-                Seu documento identifica o pagador na emissão do Pix.
-              </HelpTooltip>
-            </TooltipProvider>
+            <HelpTooltip label="Por que pedimos seu CPF ou CNPJ?" className="size-7 pointer-coarse:size-11">
+              Seu documento identifica o pagador na emissão do Pix.
+            </HelpTooltip>
           </div>
           <BrazilianInput {...field("document")} mask="CPF_OR_CNPJ" autoComplete="off" />
           {errors.document && <p id={id + "-error-document"} className="text-sm text-destructive" role="alert">{errors.document}</p>}

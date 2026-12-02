@@ -4,7 +4,6 @@ import { BrandImage } from "@/components/shared/brand-image";
 import { Button } from "@/components/ui/button";
 import { HelpTooltip } from "@/components/ui/help-tooltip";
 import { LoadingConfirmation } from "@/components/ui/loading-indicator";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { NumberPopIn } from "@/components/ui/value-motion";
 import { PixReceiptDocument, PixReceiptTicket } from "@/features/receipts/pix-receipt-ticket";
 import { formatCentsToBrl } from "@/lib/money";
@@ -180,11 +179,9 @@ export function CheckoutPreview({ draft, device, stage, example, simulation, sum
                     <div key={label} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                       <dt className="flex items-center gap-1 text-sm text-muted-foreground">
                         {label}
-                        {help && <TooltipProvider delayDuration={150}>
-                          <HelpTooltip label="O que é a taxa de serviço?" className="size-7 pointer-coarse:size-11">
-                            Acréscimo ao subtotal pago pelo comprador, quando aplicável.
-                          </HelpTooltip>
-                        </TooltipProvider>}
+                        {help && <HelpTooltip label="O que é a taxa de serviço?" className="size-7 pointer-coarse:size-11">
+                          Acréscimo ao subtotal pago pelo comprador, quando aplicável.
+                        </HelpTooltip>}
                       </dt>
                       <dd className="text-right text-sm tabular-nums">{amountInCents === null ? "—" : formatCentsToBrl(amount)}</dd>
                     </div>

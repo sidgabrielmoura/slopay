@@ -5,7 +5,6 @@ import { TriangleAlert } from "lucide-react";
 import { HelpTooltip } from "@/components/ui/help-tooltip";
 import { Input } from "@/components/ui/input";
 import { SecretInput } from "@/components/ui/secret-input";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { TextSoft, useErrorShake } from "@/components/ui/transitions";
 import { cn } from "@/lib/utils";
 import type { InterField } from "../admin-inter-credentials";
@@ -69,11 +68,7 @@ function Field({ id, label, help, where, error, children }: {
     <div className="grid gap-2">
       <div className="flex min-w-0 items-center gap-1">
         <label htmlFor={id} className="text-sm font-medium">{label}</label>
-        {where && (
-          <TooltipProvider delayDuration={150}>
-            <HelpTooltip label="Onde encontrar as credenciais do Inter">{where}</HelpTooltip>
-          </TooltipProvider>
-        )}
+        {where && <HelpTooltip label="Onde encontrar as credenciais do Inter">{where}</HelpTooltip>}
       </div>
       <div ref={shake.ref} className={cn(shake.className, "min-w-0")}>
         {children({ id, "aria-invalid": error ? true : undefined, "aria-describedby": describedBy })}
