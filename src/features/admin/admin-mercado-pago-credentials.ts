@@ -51,5 +51,4 @@ export const mercadoPagoErrorMessages: Record<string, string> = {
     "O Mercado Pago recusou o Access Token. Use o token de teste da conta vendedora de teste informada.",
   MERCADO_PAGO_SANDBOX_VERIFICATION_UNAVAILABLE: "O Mercado Pago está indisponível para verificar a carteira. Tente novamente em instantes.",
   POOL_WEBHOOK_SECRET_UNSUPPORTED: "Somente carteiras Mercado Pago usam assinatura secreta de webhook.",
-  INVALID_WALLET_CREDENTIALS: "Confira o Access Token e o ID da conta vendedora de teste.",
 };

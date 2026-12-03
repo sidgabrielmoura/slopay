@@ -46,7 +46,8 @@ export async function POST(request: NextRequest, context: Context) {
     return forwardIntegrationRequest(request, {
       path: base, input: poolCreateInput, inputMaxBytes: poolCredentialBodyMaxBytes, output: poolCreateResult, unavailable: poolWriteUnavailable, timeoutMs: 35_000,
       unavailableError: [walletCredentialStorageUnavailable, providerVerificationUnavailable.efi, providerVerificationUnavailable.inter,
-        providerVerificationUnavailable.mercadoPago, providerVerificationUnavailable.pagBank],
+        providerVerificationUnavailable.mercadoPago, providerVerificationUnavailable.pagBank,
+        providerVerificationUnavailable.woovi],
     });
   }
   if (operation.length === 1 && first === "options") {

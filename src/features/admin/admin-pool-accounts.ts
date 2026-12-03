@@ -7,6 +7,7 @@ import { adminPaginationSchema } from "./admin-pending";
 import { efiCredentialsSchema } from "./admin-efi-credentials";
 import { interCredentialsSchema } from "./admin-inter-credentials";
 import { mercadoPagoCredentialsSchema, mercadoPagoSellerId, mercadoPagoWebhookSecret } from "./admin-mercado-pago-credentials";
+import { wooviAccountId, wooviCredentialsSchema } from "./admin-woovi-credentials";
 
 export const poolAccountsUnavailable = "Não foi possível consultar as contas bolsão.";
 export const poolOwnersUnavailable = "Não foi possível consultar o roteamento dos titulares.";
@@ -19,14 +20,14 @@ const name = z.string().trim().min(1).max(100).regex(/^[^\p{Cc}\p{Cf}]*$/u);
 const apiKey = z.string().trim().regex(/^\$aact_hmlg_[!-~]{10,500}$/);
 const webhookPath = z.union([
   providerWebhookPathSchema("pool-accounts", { providers: ["ASAAS"] }),
-  providerWebhookPathSchema("sandbox", { providers: ["MERCADO_PAGO", "PAGBANK"] }),
+  providerWebhookPathSchema("sandbox", { providers: ["MERCADO_PAGO", "PAGBANK", "WOOVI"] }),
 ]);
 export const poolPage = z.coerce.number().int().min(1).max(10_000);
 export const poolOwnerSearch = z.string().trim().max(120).regex(/^[^\p{Cc}\p{Cf}]*$/u);
 export const poolAccountsQuery = z.strictObject({ page: poolPage.default(1) });
 export const poolOwnersQuery = poolAccountsQuery.extend({ search: poolOwnerSearch.default("") });
 
-const walletId = z.union([id, mercadoPagoSellerId, z.string().regex(/^pgb_[a-f0-9]{60}$/)]);
+const walletId = z.union([id, mercadoPagoSellerId, z.string().regex(/^pgb_[a-f0-9]{60}$/), wooviAccountId]);
 const poolAccountChoice = z.object({ id, name, walletId, active: z.boolean(), providerCode: walletProviderSchema.optional() });
 export const poolOperationMode = z.enum(["PIX", "WITHDRAWAL", "BOTH"]);
 const poolAccount = poolAccountChoice.extend({
@@ -62,10 +63,12 @@ export const pagBankPoolDraft = z.strictObject({
     proofOrderId: z.string().trim().regex(/^ORDE_[A-Fa-f0-9]{8}(?:-[A-Fa-f0-9]{4}){3}-[A-Fa-f0-9]{12}$/),
   }),
 });
-export const poolAccountInput = z.union([asaasPoolDraft, efiPoolDraft, interPoolDraft, mercadoPagoPoolDraft, pagBankPoolDraft]);
+export const wooviPoolDraft = z.strictObject({ name, walletId: wooviAccountId, provider: z.literal("WOOVI"), woovi: wooviCredentialsSchema });
+export const poolAccountInput = z.union([asaasPoolDraft, efiPoolDraft, interPoolDraft, mercadoPagoPoolDraft, pagBankPoolDraft, wooviPoolDraft]);
 export const poolCreateInput = z.union([asaasPoolDraft.extend({ proof: integrationProofSchema }),
   efiPoolDraft.extend({ proof: integrationProofSchema }), interPoolDraft.extend({ proof: integrationProofSchema }),
-  mercadoPagoPoolDraft.extend({ proof: integrationProofSchema }), pagBankPoolDraft.extend({ proof: integrationProofSchema })]);
+  mercadoPagoPoolDraft.extend({ proof: integrationProofSchema }), pagBankPoolDraft.extend({ proof: integrationProofSchema }),
+  wooviPoolDraft.extend({ proof: integrationProofSchema })]);
 
 /** Provider of a validated draft. Asaas drafts carry no `provider` field in the backend contract. */
 export function poolDraftProvider(draft: PoolAccountInput): WalletProviderCode {

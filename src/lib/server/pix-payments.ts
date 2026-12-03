@@ -78,7 +78,7 @@ export async function forwardPixRequest(
           ? "Configure o token do webhook do provedor no backend para simular o pagamento."
           : data?.code === "PIX_SIMULATION_UNAVAILABLE"
             ? "O Mercado Pago aprova automaticamente as cobranças de teste."
-          : data?.code === "ASAAS_SIMULATION_REJECTED" || data?.code === "INTER_SIMULATION_REJECTED"
+          : data?.code === "ASAAS_SIMULATION_REJECTED" || data?.code === "INTER_SIMULATION_REJECTED" || data?.code === "WOOVI_SIMULATION_REJECTED"
             ? "O provedor recusou a simulação desta cobrança. Confira a situação no painel do provedor."
             : "A cobrança não está disponível para simulação.";
         return pixResponse({ message }, 409);
@@ -92,6 +92,8 @@ export async function forwardPixRequest(
         const data = await response.json().catch(() => null);
         if (data?.code === "INTER_SIMULATION_UNAVAILABLE")
           return pixResponse({ message: "O sandbox do Inter está indisponível para simular o pagamento." }, 503);
+        if (data?.code === "WOOVI_SIMULATION_UNAVAILABLE")
+          return pixResponse({ message: "A Woovi Sandbox está indisponível para simular o pagamento. Tente novamente em instantes." }, 503);
       }
       if (payload && response.status === 422) {
         const data = await response.clone().json().catch(() => null);

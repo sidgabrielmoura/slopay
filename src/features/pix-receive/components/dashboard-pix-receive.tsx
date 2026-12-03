@@ -299,6 +299,8 @@ export function DashboardPixReceive({ gateway, environment, accountId, available
       : gateway.requestSimulation || gateway.simulate
         ? receipt?.providerCode === "INTER"
           ? "O sandbox do Inter paga a cobrança e o gateway confirma o recebimento na consulta seguinte."
+          : receipt?.providerCode === "WOOVI"
+          ? "A Woovi Sandbox paga a cobrança e o gateway confirma o recebimento pelo webhook ou na consulta seguinte."
           : "O Asaas Sandbox confirma o pagamento e o gateway registra o recebimento pelo webhook."
         : undefined;
   const canSimulate = Boolean(simulationGuide) && !autoApproved && !pagBank && (efi ? efiSimulable && Boolean(gateway.requestReconciliation) : true);

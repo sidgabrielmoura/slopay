@@ -23,7 +23,7 @@ import {
   readMercadoPagoCredentials, type MercadoPagoField,
 } from "../admin-mercado-pago-credentials";
 import {
-  asaasPoolDraft, efiPoolDraft, interPoolDraft, mercadoPagoPoolDraft, pagBankPoolDraft, pagBankPayoutDraft, poolAccounts, poolDraftProvider, poolModeLabels,
+  asaasPoolDraft, efiPoolDraft, interPoolDraft, mercadoPagoPoolDraft, pagBankPoolDraft, wooviPoolDraft, pagBankPayoutDraft, poolAccounts, poolDraftProvider, poolModeLabels,
   poolOperationLabels, poolOperationMode, type PagBankPayoutDraft, type PoolRoutingConfigInput,
   type PoolAccount, type PoolAccountChoice, type PoolAccountInput, type PoolCreateResult, type PoolMode, type PoolOwner, type PoolPolicyInput,
 } from "../admin-pool-accounts";
@@ -38,9 +38,12 @@ import { TextSoft } from "@/components/ui/transitions";
 import { HelpTooltip } from "@/components/ui/help-tooltip";
 import { SecretInput } from "@/components/ui/secret-input";
 import { CopyableAddress } from "./copyable-address";
+import {
+  readWooviCredentials, wooviCredentialsHelp, wooviErrorMessages, wooviFieldMessages, wooviWebhookInstructions,
+} from "../admin-woovi-credentials";
 
 const poolDrafts = { ASAAS: asaasPoolDraft, EFI: efiPoolDraft, INTER: interPoolDraft,
-  MERCADO_PAGO: mercadoPagoPoolDraft, PAGBANK: pagBankPoolDraft } satisfies Record<WalletProviderCode, unknown>;
+  MERCADO_PAGO: mercadoPagoPoolDraft, PAGBANK: pagBankPoolDraft, WOOVI: wooviPoolDraft } satisfies Record<WalletProviderCode, unknown>;
 
 /** Result line of a sandbox registration whose provider has no webhook token. */
 const pollingNotice: Record<WalletProviderCode, string> = {
@@ -49,6 +52,7 @@ const pollingNotice: Record<WalletProviderCode, string> = {
   INTER: "As cobranças desta carteira são confirmadas por consulta ao sandbox do Inter.",
   MERCADO_PAGO: "O Mercado Pago aprova automaticamente as cobranças de teste desta carteira.",
   PAGBANK: "O PagBank confirma cobranças conforme o valor no Sandbox. O SloPay verifica a situação na API do provedor.",
+  WOOVI: "As cobranças desta carteira são confirmadas por consulta à Woovi Sandbox.",
 };
 
 /** Sandbox withdrawals leave from one pool wallet where the merchant has balance, as in production. */
@@ -102,7 +106,7 @@ function useFailure(onChange: () => void) {
     } catch (error) {
       if (error instanceof ApiError) {
         if (!["INTEGRATION_CODE_REJECTED", "INTEGRATION_PASSKEY_REJECTED"].includes(error.code ?? "")) {
-          const message = mercadoPagoErrorMessages[error.code ?? ""] ?? error.message;
+          const message = mercadoPagoErrorMessages[error.code ?? ""] ?? wooviErrorMessages[error.code ?? ""] ?? error.message;
           setFailure(error.status === 409 ? `${message} Feche a confirmação e confira os dados atualizados.` : message);
         }
         if (error.status === 409) onChange();
@@ -141,6 +145,9 @@ export function PoolRegistrationDialog({ registrationProviders, onClose, restore
     if (provider === "MERCADO_PAGO") {
       input = { provider, name: form.get("name"), walletId: form.get("walletId"), mercadoPago: readMercadoPagoCredentials(form) };
     }
+    if (provider === "WOOVI") {
+      input = { provider, name: form.get("name"), walletId: form.get("walletId"), woovi: readWooviCredentials(form) };
+    }
     if (provider === "PAGBANK") {
       input = { provider, name: form.get("name"), pagBank: { accessToken: form.get("accessToken"), proofOrderId: form.get("proofOrderId") } };
     }
@@ -164,10 +171,12 @@ export function PoolRegistrationDialog({ registrationProviders, onClose, restore
       const [section, key] = data.error.issues[0]?.path ?? [];
       const field = String(section === "efi" ? key ?? "clientId" : section === "inter" ? interFieldFromIssue(key)
         : section === "mercadoPago" ? (key === "webhookSecret" ? "webhookSecret" : "accessToken")
-        : section === "pagBank" ? key ?? "accessToken" : section ?? "name");
+        : section === "pagBank" ? key ?? "accessToken" : section === "woovi" ? "appId" : section ?? "name");
       const message = section === "inter" ? interFieldMessages[interFieldFromIssue(key)]
         : section === "mercadoPago" ? mercadoPagoFieldMessages[field as MercadoPagoField]
         : section === "pagBank" ? (field === "proofOrderId" ? "Informe o ID do pedido Pix de teste com o prefixo ORDE_." : "Confira o token de autenticação do PagBank Sandbox.")
+        : section === "woovi" ? wooviFieldMessages.appId
+        : field === "walletId" && provider === "WOOVI" ? wooviFieldMessages.walletId
         : field === "walletId" && provider === "MERCADO_PAGO" ? mercadoPagoFieldMessages.walletId
         : field === "walletId" ? (provider === "ASAAS" ? "Informe o ID da carteira no formato UUID." : "Informe uma chave Pix de teste no formato UUID.")
         : field === "customerId" ? "Informe o ID do pagador com o prefixo cus_."
@@ -197,7 +206,9 @@ export function PoolRegistrationDialog({ registrationProviders, onClose, restore
       apply={(proof) => attempt(() => poolAccounts.register(reviewedInput(), proof))}
       onSuccess={(value) => { prepared.current = null; setResult(value); onChange(); }}
       onClose={() => { prepared.current = null; onClose(); }} restoreFocus={restoreFocus}
-      resultContent={result && (result.webhookToken && result.account.webhookPath
+      resultContent={result && (draft.provider === "WOOVI" && result.webhookToken && result.account.webhookPath
+        ? <WooviWebhook id={`${id}-result-webhook`} token={result.webhookToken} path={result.account.webhookPath} />
+        : result.webhookToken && result.account.webhookPath
         ? <WebhookCredentials token={result.webhookToken} path={result.account.webhookPath} />
         : draft.provider === "MERCADO_PAGO" && result.account.webhookPath
         ? <MercadoPagoWebhook id={`${id}-result-webhook`} path={result.account.webhookPath} />
@@ -240,11 +251,12 @@ export function PoolRegistrationDialog({ registrationProviders, onClose, restore
           <TextSoft text={provider === "ASAAS" ? "ID da carteira do provedor" : walletIdentifierCopy[provider].label} />
         </label>
         <Input key={provider} id={`${id}-wallet`} className="h-11 font-mono tabular-nums" name="walletId" autoComplete="off" spellCheck={false}
-          {...(provider === "MERCADO_PAGO" ? { inputMode: "numeric", maxLength: 19 } : { maxLength: 36 })}
+          {...(provider === "MERCADO_PAGO" ? { inputMode: "numeric", maxLength: 19 } : provider === "WOOVI" ? { maxLength: 24 } : { maxLength: 36 })}
           required aria-describedby={provider === "ASAAS" ? undefined : `${id}-wallet-help`} {...invalid("walletId")} />
         {provider !== "ASAAS" && <p id={`${id}-wallet-help`} className="text-pretty text-sm text-muted-foreground">
           <TextSoft text={provider === "INTER" ? "Use uma chave Pix aleatória da conta de sandbox do Inter, no formato UUID."
             : provider === "MERCADO_PAGO" ? "Use o ID numérico da conta vendedora de teste, sem zeros à esquerda."
+            : provider === "WOOVI" ? "Em Contas → Detalhes da conta, copie o ID da conta, com 24 caracteres."
             : "Use uma chave Pix de teste no formato UUID."} />
         </p>}
       </div>}
@@ -268,6 +280,15 @@ export function PoolRegistrationDialog({ registrationProviders, onClose, restore
         </div>
       </>}
       {provider === "INTER" && <InterWalletFields id={id} sandbox error={error} />}
+      {provider === "WOOVI" && <div className="grid gap-2">
+        <div className="flex min-w-0 items-center gap-1">
+          <label htmlFor={`${id}-app-id`} className="text-sm font-medium">AppID</label>
+          <HelpTooltip label="Onde encontrar: AppID e ID da conta Woovi">{wooviCredentialsHelp}</HelpTooltip>
+        </div>
+        <SecretInput id={`${id}-app-id`} name="appId" revealLabel="AppID" className="h-11 font-mono" required maxLength={512}
+          aria-describedby={`${id}-app-id-help`} {...invalid("appId")} />
+        <p id={`${id}-app-id-help`} className="text-pretty text-sm text-muted-foreground">{wooviCredentialsHelp}</p>
+      </div>}
       {provider === "MERCADO_PAGO" && <>
         <div className="grid gap-2">
           <div className="flex min-w-0 items-center gap-1">
@@ -310,6 +331,24 @@ export function PoolRegistrationDialog({ registrationProviders, onClose, restore
       {error && !(provider === "INTER" && error.field !== "walletId" && error.field !== "name") &&
         <p id={`${id}-error`} role="alert" className="text-pretty text-sm text-destructive">{error.message}</p>}
     </EditDialog>
+  );
+}
+
+/** Woovi sandbox webhook: the path and the authorization token, shown only once. */
+export function WooviWebhook({ id, token, path }: { id: string; token: string; path: string }) {
+  return (
+    <div className="grid w-full min-w-0 gap-3 rounded-lg border border-border p-4">
+      <h3 className="text-balance font-medium">Configurar webhook na Woovi</h3>
+      <p className="text-pretty text-sm text-muted-foreground">{wooviWebhookInstructions}</p>
+      <div className="grid min-w-0 gap-1">
+        <p className="text-sm font-medium">Caminho do webhook</p>
+        <CopyableAddress id={`${id}-path`} value={path} copiedMessage="Caminho do webhook copiado." />
+      </div>
+      <div className="grid min-w-0 gap-1">
+        <p className="text-sm font-medium">Token do cabeçalho Authorization</p>
+        <CopyableAddress id={`${id}-token`} value={token} copiedMessage="Token do webhook copiado." />
+      </div>
+    </div>
   );
 }
 

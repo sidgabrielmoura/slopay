@@ -212,7 +212,9 @@ function AccountRows({ items, writable, canConfigure, show }: {
       {canConfigure && <Button type="button" variant="outline" className="h-11 w-fit" disabled={!writable}
         aria-label={`Configurar saques de ${entry.name}`}
         onClick={(event) => show(event.currentTarget, { type: "pagbank-payout", account: entry })}>Configurar saques</Button>}
-    </div> : entry.webhookPath
+    </div> : entry.providerCode === "WOOVI" && entry.webhookPath
+    ? <CopyableAddress id={`pool-webhook-${entry.id}`} value={entry.webhookPath} copiedMessage="Caminho do webhook copiado." compact />
+    : entry.webhookPath
     ? <code className="wrap-anywhere text-xs">{entry.webhookPath}</code>
     : <span className="text-xs">Consulta ao provedor</span>;
   return (
