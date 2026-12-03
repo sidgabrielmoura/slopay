@@ -1,10 +1,10 @@
 "use client";
 
-import { useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useId, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Plus, Wallet } from "lucide-react";
+import { EllipsisVertical, Pause, Play, Plus, Wallet } from "lucide-react";
 import { FilterInput, FilterSheet, applySearchFilters } from "@/components/shared/filter-sheet";
 import { OperationalDataUnavailable } from "@/components/shared/operational-data-unavailable";
 import { TablePagination } from "@/components/shared/table-pagination";
@@ -12,18 +12,24 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Empty } from "@/components/ui/empty";
+import { HelpTooltip } from "@/components/ui/help-tooltip";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { SkeletonReveal } from "@/components/ui/skeleton-reveal";
+import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatDateTime } from "@/lib/dates";
 import { openingsPath } from "../account-openings";
 import { walletsHref, type WalletView } from "../admin-balance-positions";
 import {
-  poolAccounts, poolModeLabels, poolOwnerSearch, poolPage, type PoolAccount, type PoolOwner,
+  poolAccounts, poolModeLabels, poolOperationLabels, poolOwnerSearch, poolPage, type PoolAccount, type PoolOwner,
 } from "../admin-pool-accounts";
 import { retryAdminRead } from "../admin-query";
 import { CompanyField, CompanyReadError, CompanyRowsSkeleton } from "./company-display";
 import { AdminPanel, type AdminIdentity } from "./layout/admin-panel";
-import { PoolPolicyDialog, PoolRegistrationDialog, PoolStatusDialog, PoolWebhookSecretDialog } from "./pool-account-dialogs";
+import {
+  PagBankPayoutDialog, PoolOperationDialog, PoolPolicyDialog, PoolRegistrationDialog, PoolRoutingConfigConfirmation,
+  PoolStatusDialog, PoolWebhookSecretDialog,
+} from "./pool-account-dialogs";
 import { livePoolControls } from "../admin-live-pool-accounts";
 import { walletProviderLabels, type WalletProviderCode } from "@/lib/payment-providers";
 import { mercadoPagoPublicUrlNotice } from "../admin-mercado-pago-credentials";
@@ -35,8 +41,11 @@ import { AdminOperationalAccountsScreen } from "./admin-operational-accounts-scr
 import { AdminApprovalRulesScreen } from "./admin-approval-rules-screen";
 import { useAdminAccess } from "./admin-access-provider";
 
-type Dialog = { type: "register"; providers: WalletProviderCode[] } | { type: "status"; account: PoolAccount } | { type: "webhook-secret"; account: PoolAccount } | { type: "policy"; owner: PoolOwner };
-type OpenDialog = (event: MouseEvent<HTMLButtonElement>, dialog: Dialog) => void;
+type Dialog = { type: "register"; providers: WalletProviderCode[] }
+  | { type: "status" | "webhook-secret" | "pagbank-payout" | "operation-mode"; account: PoolAccount }
+  | { type: "default-routing"; account: PoolAccount; enabled: boolean }
+  | { type: "policy"; owner: PoolOwner };
+type OpenDialog = (trigger: HTMLButtonElement, dialog: Dialog) => void;
 type OwnerFilter = { page: number; search: string };
 const tableHead = "border-t border-border bg-muted/50 text-xs font-medium text-muted-foreground";
 
@@ -73,8 +82,8 @@ export function AdminWalletsScreen({ user, development }: { user: AdminIdentity;
   }
   const [dialog, setDialog] = useState<Dialog | null>(null);
 
-  function show(event: MouseEvent<HTMLButtonElement>, next: Dialog) {
-    origin.current = event.currentTarget;
+  function show(trigger: HTMLButtonElement, next: Dialog) {
+    origin.current = trigger;
     setDialog(next);
   }
 
@@ -115,7 +124,11 @@ export function AdminWalletsScreen({ user, development }: { user: AdminIdentity;
       </Tabs>
       {dialog?.type === "register" && <PoolRegistrationDialog registrationProviders={dialog.providers} {...dialogCallbacks} />}
       {dialog?.type === "status" && <PoolStatusDialog account={dialog.account} {...dialogCallbacks} />}
+      {dialog?.type === "default-routing" && <PoolRoutingConfigConfirmation account={dialog.account}
+        draft={{ defaultRoutingEnabled: dialog.enabled }} {...dialogCallbacks} />}
+      {dialog?.type === "operation-mode" && <PoolOperationDialog account={dialog.account} {...dialogCallbacks} />}
       {dialog?.type === "webhook-secret" && <PoolWebhookSecretDialog account={dialog.account} {...dialogCallbacks} />}
+      {development && dialog?.type === "pagbank-payout" && <PagBankPayoutDialog account={dialog.account} {...dialogCallbacks} />}
       {dialog?.type === "policy" && <PoolPolicyDialog owner={dialog.owner} adminId={user.id} development={development} {...dialogCallbacks} />}
     </AdminPanel>
   );
@@ -137,7 +150,7 @@ function PoolAccountList({ adminId, page, setPage, show, development }: {
   const canConfigure = can("admin.wallets.configure");
 
   function registration(event: MouseEvent<HTMLButtonElement>) {
-    if (data) show(event, { type: "register", providers: data.registrationProviders });
+    if (data) show(event.currentTarget, { type: "register", providers: data.registrationProviders });
   }
 
   return (
@@ -149,7 +162,7 @@ function PoolAccountList({ adminId, page, setPage, show, development }: {
               <h2 className="text-balance text-lg font-semibold">Contas operacionais</h2>
               <p className="mt-1 text-pretty text-sm text-muted-foreground">
                 {development
-                  ? "Carteiras compartilhadas para recebimentos Pix no Sandbox."
+                  ? "Carteiras compartilhadas para operações Pix no Sandbox."
                   : "Acompanhe as contas que integram o roteamento do Slopay."}
               </p>
             </div>
@@ -176,15 +189,14 @@ function PoolAccountList({ adminId, page, setPage, show, development }: {
 function AccountRows({ items, writable, canConfigure, show }: {
   items: PoolAccount[]; writable: boolean; canConfigure: boolean; show: OpenDialog;
 }) {
-  const rowAction = (entry: PoolAccount) => <Button type="button" variant="outline" className="h-11"
-    disabled={!writable} aria-label={`${entry.active ? "Pausar" : "Reativar"} ${entry.name}`}
-    onClick={(event) => show(event, { type: "status", account: entry })}>
-    {entry.active ? "Pausar" : "Reativar"}
-  </Button>;
   const status = (entry: PoolAccount) => <Badge variant={entry.active ? "success" : "warning"}>{entry.active ? "Ativa" : "Pausada"}</Badge>;
   const identity = (entry: PoolAccount) => <div className="grid min-w-0 gap-1">
     <span className="wrap-anywhere font-medium">{entry.name}</span>
     <span className="text-xs tabular-nums text-muted-foreground">{walletProviderLabels[entry.providerCode ?? "ASAAS"]} · Carteira final {entry.walletId.slice(-8)}</span>
+    <div className="flex flex-wrap gap-1.5">
+      <Badge variant="secondary">{poolOperationLabels[entry.operationMode]}</Badge>
+      {!entry.defaultRoutingEnabled && <Badge variant="outline">Vínculo obrigatório</Badge>}
+    </div>
   </div>;
   const confirmation = (entry: PoolAccount) => entry.providerCode === "MERCADO_PAGO" && entry.webhookPath
     ? <div className="grid min-w-0 gap-1">
@@ -192,9 +204,15 @@ function AccountRows({ items, writable, canConfigure, show }: {
       <span className="text-pretty text-xs">{mercadoPagoPublicUrlNotice}</span>
       {canConfigure && <Button type="button" variant="outline" className="h-11 w-fit" disabled={!writable}
         aria-label={`Assinatura do webhook de ${entry.name}`}
-        onClick={(event) => show(event, { type: "webhook-secret", account: entry })}>Assinatura do webhook</Button>}
+        onClick={(event) => show(event.currentTarget, { type: "webhook-secret", account: entry })}>Assinatura do webhook</Button>}
     </div>
-    : entry.webhookPath
+    : entry.providerCode === "PAGBANK" ? <div className="grid min-w-0 gap-2">
+      {entry.webhookPath && <code className="wrap-anywhere text-xs">{entry.webhookPath}</code>}
+      <span className="text-xs">{entry.payoutConfigured ? "Credenciais de saque verificadas" : "Saques pendentes de configuração"}</span>
+      {canConfigure && <Button type="button" variant="outline" className="h-11 w-fit" disabled={!writable}
+        aria-label={`Configurar saques de ${entry.name}`}
+        onClick={(event) => show(event.currentTarget, { type: "pagbank-payout", account: entry })}>Configurar saques</Button>}
+    </div> : entry.webhookPath
     ? <code className="wrap-anywhere text-xs">{entry.webhookPath}</code>
     : <span className="text-xs">Consulta ao provedor</span>;
   return (
@@ -216,7 +234,7 @@ function AccountRows({ items, writable, canConfigure, show }: {
             <td className="px-3 py-3 text-muted-foreground">{confirmation(entry)}</td>
             <td className="px-3 py-3 tabular-nums text-muted-foreground">{formatDateTime(entry.verifiedAt, "date-only")}</td>
             <td className="px-3 py-3">{status(entry)}</td>
-            {canConfigure && <td className="px-5 py-3 text-right">{rowAction(entry)}</td>}
+            {canConfigure && <td className="px-5 py-3 text-right"><PoolAccountActions account={entry} writable={writable} show={show} /></td>}
           </tr>)}
         </tbody>
       </table>
@@ -226,10 +244,58 @@ function AccountRows({ items, writable, canConfigure, show }: {
           <dl>
             <CompanyField label="Confirmação">{confirmation(entry)}</CompanyField>
           </dl>
-          {canConfigure && <div className="justify-self-start">{rowAction(entry)}</div>}
+          {canConfigure && <div className="justify-self-end"><PoolAccountActions account={entry} writable={writable} show={show} /></div>}
         </li>)}
       </ul>
     </>
+  );
+}
+
+function PoolAccountActions({ account, writable, show }: { account: PoolAccount; writable: boolean; show: OpenDialog }) {
+  const switchId = useId();
+  const [open, setOpen] = useState(false);
+  const anchor = useRef<HTMLButtonElement>(null);
+  const openingDialog = useRef(false);
+
+  function confirm(dialog: Dialog) {
+    if (!anchor.current) return;
+    openingDialog.current = true;
+    setOpen(false);
+    show(anchor.current, dialog);
+  }
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button ref={anchor} type="button" variant="ghost" size="icon" className="size-11"
+          disabled={!writable} aria-label={`Ações de ${account.name}`}>
+          <EllipsisVertical aria-hidden="true" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" sideOffset={8} collisionPadding={12} aria-label={`Configuração de ${account.name}`}
+        className="grid max-w-[calc(100vw-1.5rem)] gap-2 rounded-lg p-2 motion-reduce:animate-none"
+        onCloseAutoFocus={(event) => {
+          if (openingDialog.current) { event.preventDefault(); openingDialog.current = false; }
+        }}>
+        <div className="flex min-h-11 items-center gap-1 rounded-md px-2">
+          <label htmlFor={switchId} className="flex min-h-11 items-center text-sm font-medium">Sorteio padrão</label>
+          <HelpTooltip label="Como funciona o sorteio padrão">
+            Com o sorteio padrão desligado, esta carteira só pode operar para os titulares que a selecionaram em Conta fixa ou Sorteio restrito.
+          </HelpTooltip>
+          <Switch id={switchId} className="ml-auto motion-reduce:transition-none motion-reduce:[&>span]:transition-none"
+            checked={account.defaultRoutingEnabled} disabled={!writable}
+            onCheckedChange={(enabled) => confirm({ type: "default-routing", account, enabled })} />
+        </div>
+        <Button type="button" variant="ghost" className="h-11 justify-start" disabled={!writable}
+          onClick={() => confirm({ type: "operation-mode", account })}>Configurar operações</Button>
+        <div className="border-t border-border" />
+        <Button type="button" variant="ghost" className="h-11 justify-start" disabled={!writable}
+          onClick={() => confirm({ type: "status", account })}>
+          {account.active ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
+          {account.active ? "Pausar carteira" : "Reativar carteira"}
+        </Button>
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -305,7 +371,7 @@ function OwnerRows({ items, writable, canRoute, show }: {
   );
   const action = (owner: PoolOwner) => <Button type="button" variant="outline" className="h-11"
     aria-label={`Alterar roteamento de ${owner.name}`} disabled={!writable}
-    onClick={(event) => show(event, { type: "policy", owner })}>Alterar regra</Button>;
+    onClick={(event) => show(event.currentTarget, { type: "policy", owner })}>Alterar regra</Button>;
   return (
     <>
       <table className="hidden w-full table-fixed text-left text-sm md:table">

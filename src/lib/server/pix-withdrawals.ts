@@ -26,6 +26,7 @@ const withdrawalMessages: Partial<Record<string, string>> = {
   INTEGRATION_SESSION_CONFIRMATION_EXPIRED: "O prazo da confirmação terminou. Confirme novamente.",
   PIX_WITHDRAWAL_PROOF_REQUIRED: "Escolha um método para autorizar a operação.",
   PIX_WITHDRAWAL_INVALID_KEY: "A chave Pix não corresponde ao tipo selecionado.",
+  PAGBANK_SANDBOX_PAYOUT_DESTINATION: "Use a chave Pix de teste cadastrada pelo administrador para a carteira PagBank.",
   PIX_WITHDRAWAL_PENDING: "Já existe um saque em andamento. Acompanhe o resultado antes de iniciar outro.",
   PIX_WITHDRAWAL_INSUFFICIENT_BALANCE: "O saldo disponível não cobre o valor total e as tarifas.",
   PIX_WITHDRAWAL_FEE_CHANGED: "A tarifa mudou. Revise a operação com a tarifa atual.",
@@ -34,7 +35,7 @@ const withdrawalMessages: Partial<Record<string, string>> = {
   PIX_WITHDRAWAL_REVIEW_EXPIRED: "Revise os dados do saque antes de confirmar.",
   PIX_WITHDRAWAL_LIMIT: "O valor excede o limite de saque da conta.",
   PIX_WITHDRAWAL_BATCH_NOT_FOUND: "Lote não encontrado.",
-  PIX_WITHDRAWAL_UNAVAILABLE: "As carteiras de origem dos saques estão pausadas. Tente novamente mais tarde.",
+  PIX_WITHDRAWAL_UNAVAILABLE: "Nenhuma carteira de origem está disponível para este saque.",
 };
 
 export async function forwardWithdrawalRequest(
@@ -64,6 +65,7 @@ export async function forwardWithdrawalRequest(
         : error?.code === "INTEGRATION_PASSKEY_REJECTED" ? "PIX_WITHDRAWAL_PASSKEY_REJECTED"
           : typeof error?.code === "string" && (error.code === "INTEGRATION_SESSION_CONFIRMATION_EXPIRED" ||
             error.code === "SLOPAY_WITHDRAWAL_FEE_CHANGED" ||
+            error.code === "PAGBANK_SANDBOX_PAYOUT_DESTINATION" ||
             /^PIX_WITHDRAWAL_[A-Z_]{1,48}$/.test(error.code)) ? error.code : undefined;
       const rowError = code === "PIX_WITHDRAWAL_INVALID_KEY" && typeof error?.message === "string" &&
         /^Confira a chave Pix da transferência \d{1,2}\.$/.test(error.message) ? error.message : undefined;

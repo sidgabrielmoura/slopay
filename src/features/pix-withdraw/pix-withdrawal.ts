@@ -131,6 +131,7 @@ export function withdrawalReasonLabel(withdrawal: WithdrawalReasonState | undefi
 
 const withdrawalReasons: Record<string, string> = {
   INSUFFICIENT_BALANCE: "Saldo disponível insuficiente para o saque.",
+  POOL_WITHDRAWAL_UNAVAILABLE: "A carteira de origem ficou indisponível antes do envio. Consulte as condições atuais e inicie um novo saque.",
   AUTHORIZATION_EXPIRED: "A autorização expirou antes do envio. Revise os dados e inicie um novo saque.",
   PROVIDER_REJECTED: "A transferência foi recusada. Confira o saldo e a chave Pix.",
   PROVIDER_FAILED: "A transferência falhou.",

@@ -288,8 +288,10 @@ export function DashboardPixReceive({ gateway, environment, accountId, available
   const efiSimulable = efi && receipt.amountInCents <= EFI_SANDBOX_AUTO_CONFIRM_LIMIT_IN_CENTS;
   // Mercado Pago approves test charges by itself, so there is nothing to simulate.
   const autoApproved = receipt?.providerCode === "MERCADO_PAGO";
+  const pagBank = receipt?.providerCode === "PAGBANK";
   const simulationGuide = !sandboxPending ? undefined
     : autoApproved ? "O Mercado Pago aprova automaticamente as cobranças de teste. O recebimento aparece quando o gateway confirmar o pagamento."
+    : pagBank ? "O PagBank confirma Pix de até R$ 100,00 automaticamente. Acima de R$ 100,00 até R$ 200,00, a confirmação leva cerca de cinco minutos."
     : efi
       ? efiSimulable
         ? "A Efí Homologação confirma automaticamente cobranças de até R$ 10,00. A simulação consulta essa confirmação no provedor."
@@ -299,7 +301,7 @@ export function DashboardPixReceive({ gateway, environment, accountId, available
           ? "O sandbox do Inter paga a cobrança e o gateway confirma o recebimento na consulta seguinte."
           : "O Asaas Sandbox confirma o pagamento e o gateway registra o recebimento pelo webhook."
         : undefined;
-  const canSimulate = Boolean(simulationGuide) && !autoApproved && (efi ? efiSimulable && Boolean(gateway.requestReconciliation) : true);
+  const canSimulate = Boolean(simulationGuide) && !autoApproved && !pagBank && (efi ? efiSimulable && Boolean(gateway.requestReconciliation) : true);
 
   async function simulate() {
     if (!receipt) return;

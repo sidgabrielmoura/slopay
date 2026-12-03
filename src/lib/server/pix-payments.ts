@@ -48,9 +48,11 @@ export async function forwardPixRequest(
   const lookup = !operation && path.startsWith("/payments/pix/")
     ? path.endsWith("/qr-code") ? "qr-code" : "status"
     : null;
+  const requestKind = payload ? "create" : lookup;
   let failure = "backend_error";
   let upstreamStatus: number | undefined;
   let upstreamCorrelationId: string | null = null;
+  let validationFields: string[] | undefined;
 
   try {
     const response = await requestBackend(path, {
@@ -67,6 +69,8 @@ export async function forwardPixRequest(
       const data = schema.safeParse(await response.json());
       if (data.success && (!("environment" in data.data) || data.data.environment !== "sandbox" || developmentFeaturesEnabled()))
         return pixResponse(data.data, response.status);
+      if (data.success) failure = "sandbox_response_disabled";
+      else validationFields = data.error.issues.slice(0, 8).map(issue => issue.path.join("."));
     } else {
       if (simulation && response.status === 409) {
         const data = await response.json().catch(() => null);
@@ -118,10 +122,11 @@ export async function forwardPixRequest(
     if (error instanceof Error && error.name === "TimeoutError") failure = "timeout";
     else if (upstreamStatus === undefined) failure = "connection_failed";
   }
-  if (lookup) {
-    console.warn("pix_lookup_unavailable", {
-      lookup,
+  if (requestKind) {
+    console.warn("pix_request_unavailable", {
+      requestKind,
       failure,
+      validationFields,
       upstreamStatus,
       upstreamCorrelationId: upstreamCorrelationId && /^[a-f0-9-]{36}$/i.test(upstreamCorrelationId)
         ? upstreamCorrelationId : undefined,

@@ -30,6 +30,7 @@ export const walletIdentifierCopy: Record<WalletProviderCode, { label: string; h
   EFI: { label: "Chave Pix aleatória (EVP)", help: "Use uma chave aleatória cadastrada na conta Efí." },
   INTER: { label: "Chave Pix aleatória (EVP)", help: "Use uma chave aleatória cadastrada na conta Inter. Ela recebe as cobranças desta carteira." },
   MERCADO_PAGO: { label: "ID da conta vendedora de teste", help: "Use o ID numérico da conta vendedora de teste do Mercado Pago." },
+  PAGBANK: { label: "Pedido Pix de teste" },
 };
 
 function credential({ name: _name, walletId: _walletId, ...draft }: LivePoolDraft) {

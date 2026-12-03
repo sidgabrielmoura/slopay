@@ -17,20 +17,22 @@ const id = z.uuid();
 const version = z.int().min(0).max(2_000_000_000);
 const name = z.string().trim().min(1).max(100).regex(/^[^\p{Cc}\p{Cf}]*$/u);
 const apiKey = z.string().trim().regex(/^\$aact_hmlg_[!-~]{10,500}$/);
-// Asaas wallets use /webhooks/asaas/pool-accounts/:id; Mercado Pago wallets use /webhooks/mercado-pago/sandbox/:id.
 const webhookPath = z.union([
-  providerWebhookPathSchema("pool-accounts"),
-  providerWebhookPathSchema("sandbox", { providers: ["MERCADO_PAGO"] }),
+  providerWebhookPathSchema("pool-accounts", { providers: ["ASAAS"] }),
+  providerWebhookPathSchema("sandbox", { providers: ["MERCADO_PAGO", "PAGBANK"] }),
 ]);
 export const poolPage = z.coerce.number().int().min(1).max(10_000);
 export const poolOwnerSearch = z.string().trim().max(120).regex(/^[^\p{Cc}\p{Cf}]*$/u);
 export const poolAccountsQuery = z.strictObject({ page: poolPage.default(1) });
 export const poolOwnersQuery = poolAccountsQuery.extend({ search: poolOwnerSearch.default("") });
 
-// Mercado Pago wallets are identified by the numeric ID of the test seller account.
-const walletId = z.union([id, mercadoPagoSellerId]);
+const walletId = z.union([id, mercadoPagoSellerId, z.string().regex(/^pgb_[a-f0-9]{60}$/)]);
 const poolAccountChoice = z.object({ id, name, walletId, active: z.boolean(), providerCode: walletProviderSchema.optional() });
-const poolAccount = poolAccountChoice.extend({ verifiedAt: z.iso.datetime({ offset: true }), webhookPath: webhookPath.nullable() });
+export const poolOperationMode = z.enum(["PIX", "WITHDRAWAL", "BOTH"]);
+const poolAccount = poolAccountChoice.extend({
+  verifiedAt: z.iso.datetime({ offset: true }), webhookPath: webhookPath.nullable(), payoutConfigured: z.boolean().optional(),
+  defaultRoutingEnabled: z.boolean().default(true), operationMode: poolOperationMode.default("BOTH"),
+});
 const poolMode = z.enum(["RANDOM", "FIXED", "RESTRICTED"]);
 const owner = z.object({
   id, name: z.string(), email: z.email(), mode: poolMode,
@@ -53,10 +55,17 @@ export const interPoolDraft = z.strictObject({ name, walletId: id, provider: z.l
 export const mercadoPagoPoolDraft = z.strictObject({
   name, walletId: mercadoPagoSellerId, provider: z.literal("MERCADO_PAGO"), mercadoPago: mercadoPagoCredentialsSchema,
 });
-export const poolAccountInput = z.union([asaasPoolDraft, efiPoolDraft, interPoolDraft, mercadoPagoPoolDraft]);
+export const pagBankPoolDraft = z.strictObject({
+  name, provider: z.literal("PAGBANK"),
+  pagBank: z.strictObject({
+    accessToken: z.string().trim().regex(/^[A-Za-z0-9._~+/-]{16,510}={0,2}$/),
+    proofOrderId: z.string().trim().regex(/^ORDE_[A-Fa-f0-9]{8}(?:-[A-Fa-f0-9]{4}){3}-[A-Fa-f0-9]{12}$/),
+  }),
+});
+export const poolAccountInput = z.union([asaasPoolDraft, efiPoolDraft, interPoolDraft, mercadoPagoPoolDraft, pagBankPoolDraft]);
 export const poolCreateInput = z.union([asaasPoolDraft.extend({ proof: integrationProofSchema }),
   efiPoolDraft.extend({ proof: integrationProofSchema }), interPoolDraft.extend({ proof: integrationProofSchema }),
-  mercadoPagoPoolDraft.extend({ proof: integrationProofSchema })]);
+  mercadoPagoPoolDraft.extend({ proof: integrationProofSchema }), pagBankPoolDraft.extend({ proof: integrationProofSchema })]);
 
 /** Provider of a validated draft. Asaas drafts carry no `provider` field in the backend contract. */
 export function poolDraftProvider(draft: PoolAccountInput): WalletProviderCode {
@@ -68,6 +77,12 @@ export const poolCreateResult = z.object({
 });
 export const poolStatusInput = z.strictObject({ active: z.boolean() });
 export const poolStatusProof = poolStatusInput.extend({ proof: integrationProofSchema });
+const defaultRoutingConfig = z.strictObject({ defaultRoutingEnabled: z.boolean() });
+const poolOperationConfig = z.strictObject({ operationMode: poolOperationMode });
+export const poolRoutingConfigInput = z.union([defaultRoutingConfig, poolOperationConfig]);
+export const poolRoutingConfigProof = z.union([
+  defaultRoutingConfig.extend({ proof: integrationProofSchema }), poolOperationConfig.extend({ proof: integrationProofSchema }),
+]);
 const poolPolicy = z.strictObject({ mode: poolMode, accountIds: z.array(id).max(100), version });
 function validPoolPolicy({ mode, accountIds }: z.infer<typeof poolPolicy>) {
   if (mode === "RANDOM") return accountIds.length === 0;
@@ -81,6 +96,18 @@ export const poolUpdated = z.object({ updated: z.literal(true) });
 export const poolWebhookSecretInput = z.strictObject({ webhookSecret: mercadoPagoWebhookSecret.nullable() });
 export const poolWebhookSecretProof = poolWebhookSecretInput.extend({ proof: integrationProofSchema });
 export const poolWebhookSecretUpdated = poolUpdated.extend({ webhookSecretConfigured: z.boolean() });
+const payoutCredential = z.string().trim().regex(/^[\x21-\x39\x3b-\x7e]{8,256}$/);
+export const pagBankPayoutDraft = z.strictObject({
+  apiKey: payoutCredential,
+  secretKey: payoutCredential,
+  proofReference: z.string().trim().regex(/^[A-Za-z0-9-]{1,64}$/),
+  testPixKey: z.string().trim().toLowerCase().pipe(z.email().max(77)),
+  payeeName: name.min(3),
+  payeeDocument: z.string().trim().regex(/^\d{11}(?:\d{3})?$/),
+});
+export const poolPagBankPayoutInput = z.strictObject({ pagBankPayout: pagBankPayoutDraft });
+export const poolPagBankPayoutProof = poolPagBankPayoutInput.extend({ proof: integrationProofSchema });
+export type PagBankPayoutDraft = z.infer<typeof pagBankPayoutDraft>;
 
 export type PoolAccount = z.infer<typeof poolAccount>;
 export type PoolAccountChoice = z.infer<typeof poolAccountChoice>;
@@ -89,6 +116,14 @@ export type PoolMode = z.infer<typeof poolMode>;
 export type PoolAccountInput = z.infer<typeof poolAccountInput>;
 export type PoolCreateResult = z.infer<typeof poolCreateResult>;
 export type PoolPolicyInput = z.infer<typeof poolPolicyInput>;
+export type PoolOperationMode = z.infer<typeof poolOperationMode>;
+export type PoolRoutingConfigInput = z.infer<typeof poolRoutingConfigInput>;
+
+export const poolOperationLabels: Record<PoolOperationMode, string> = {
+  PIX: "Pix",
+  WITHDRAWAL: "Saque",
+  BOTH: "Pix e saque",
+};
 
 export const poolModeLabels: Record<PoolMode, string> = {
   RANDOM: "Sorteio padrão",
@@ -115,10 +150,18 @@ export const poolAccounts = {
     requestPixGateway(`${api}/${id}/status/options`, passkeyOptionsSchema, poolOptionsUnavailable, post({ active })),
   setStatus: (id: string, active: boolean, proof: IntegrationProof) =>
     requestPixGateway(`${api}/${id}/status`, poolUpdated, poolWriteUnavailable, post({ active, proof })),
+  routingConfigOptions: (id: string, data: PoolRoutingConfigInput) =>
+    requestPixGateway(`${api}/${id}/routing-config/options`, passkeyOptionsSchema, poolOptionsUnavailable, post(data)),
+  setRoutingConfig: (id: string, data: PoolRoutingConfigInput, proof: IntegrationProof) =>
+    requestPixGateway(`${api}/${id}/routing-config`, poolUpdated, poolWriteUnavailable, post({ ...data, proof })),
   webhookSecretOptions: (id: string, webhookSecret: string | null) =>
     requestPixGateway(`${api}/${id}/webhook-secret/options`, passkeyOptionsSchema, poolOptionsUnavailable, post({ webhookSecret })),
   setWebhookSecret: (id: string, webhookSecret: string | null, proof: IntegrationProof) =>
     requestPixGateway(`${api}/${id}/webhook-secret`, poolWebhookSecretUpdated, poolWriteUnavailable, post({ webhookSecret, proof })),
+  pagBankPayoutOptions: (id: string, pagBankPayout: PagBankPayoutDraft) =>
+    requestPixGateway(`${api}/${id}/pagbank-payout/options`, passkeyOptionsSchema, poolOptionsUnavailable, post({ pagBankPayout })),
+  setPagBankPayout: (id: string, pagBankPayout: PagBankPayoutDraft, proof: IntegrationProof) =>
+    requestPixGateway(`${api}/${id}/pagbank-payout`, poolUpdated, poolWriteUnavailable, post({ pagBankPayout, proof }, 22_000)),
   policyOptions: (ownerId: string, data: PoolPolicyInput) =>
     requestPixGateway(`${api}/owners/${ownerId}/options`, passkeyOptionsSchema, poolOptionsUnavailable, post(data)),
   setPolicy: (ownerId: string, data: PoolPolicyInput, proof: IntegrationProof) =>

@@ -5,12 +5,12 @@ import { z } from "zod";
  * the code, its label and, when they apply, its receipt, limits and webhook rules.
  * Credential fields stay in each provider's own form module.
  */
-export const walletProviderCodes = ["ASAAS", "EFI", "INTER", "MERCADO_PAGO"] as const;
+export const walletProviderCodes = ["ASAAS", "EFI", "INTER", "MERCADO_PAGO", "PAGBANK"] as const;
 export const walletProviderSchema = z.enum(walletProviderCodes);
 export type WalletProviderCode = z.infer<typeof walletProviderSchema>;
 
 export const walletProviderLabels: Record<WalletProviderCode, string> = {
-  ASAAS: "Asaas", EFI: "Efí", INTER: "Inter", MERCADO_PAGO: "Mercado Pago",
+  ASAAS: "Asaas", EFI: "Efí", INTER: "Inter", MERCADO_PAGO: "Mercado Pago", PAGBANK: "PagBank",
 };
 
 /** Providers whose receipt and withdrawal fees come from the contract typed in the wallet controls. */

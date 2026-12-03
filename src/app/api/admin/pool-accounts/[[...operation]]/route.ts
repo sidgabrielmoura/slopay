@@ -6,6 +6,8 @@ import {
   poolEligibleList, poolOptionsUnavailable, poolOwnersList, poolOwnersQuery, poolOwnersUnavailable, poolPolicyInput,
   poolPolicyProof, poolStatusInput, poolStatusProof, poolUpdated, poolWebhookSecretInput, poolWebhookSecretProof,
   poolWebhookSecretUpdated, poolWriteUnavailable,
+  poolPagBankPayoutInput, poolPagBankPayoutProof,
+  poolRoutingConfigInput, poolRoutingConfigProof,
 } from "@/features/admin/admin-pool-accounts";
 import { passkeyOptionsSchema } from "@/features/auth/passkey-contract";
 import { poolCredentialBodyMaxBytes } from "@/features/admin/admin-inter-credentials";
@@ -44,7 +46,7 @@ export async function POST(request: NextRequest, context: Context) {
     return forwardIntegrationRequest(request, {
       path: base, input: poolCreateInput, inputMaxBytes: poolCredentialBodyMaxBytes, output: poolCreateResult, unavailable: poolWriteUnavailable, timeoutMs: 35_000,
       unavailableError: [walletCredentialStorageUnavailable, providerVerificationUnavailable.efi, providerVerificationUnavailable.inter,
-        providerVerificationUnavailable.mercadoPago],
+        providerVerificationUnavailable.mercadoPago, providerVerificationUnavailable.pagBank],
     });
   }
   if (operation.length === 1 && first === "options") {
@@ -71,10 +73,26 @@ export async function POST(request: NextRequest, context: Context) {
         output: options ? passkeyOptionsSchema : poolWebhookSecretUpdated, unavailable,
       });
     }
+    if (second === "pagbank-payout" && z.uuid().safeParse(first).success) {
+      return forwardIntegrationRequest(request, {
+        path: `${base}/${first.toLowerCase()}/pagbank-payout${suffix}`,
+        input: options ? poolPagBankPayoutInput : poolPagBankPayoutProof, output, unavailable, timeoutMs: 18_000,
+        unavailableError: [
+          { code: "PAGBANK_PAYOUT_WEBHOOK_UNAVAILABLE", message: "Configure uma origem HTTPS pública para o webhook do PagBank Sandbox." },
+          { code: "PAGBANK_PAYOUT_VERIFICATION_UNAVAILABLE", message: "Não foi possível consultar a API de saques do PagBank Sandbox." },
+        ],
+      });
+    }
     if (second === "status" && z.uuid().safeParse(first).success) {
       return forwardIntegrationRequest(request, {
         path: `${base}/${first.toLowerCase()}/status${suffix}`,
         input: options ? poolStatusInput : poolStatusProof, output, unavailable,
+      });
+    }
+    if (second === "routing-config" && z.uuid().safeParse(first).success) {
+      return forwardIntegrationRequest(request, {
+        path: `${base}/${first.toLowerCase()}/routing-config${suffix}`,
+        input: options ? poolRoutingConfigInput : poolRoutingConfigProof, output, unavailable,
       });
     }
   }

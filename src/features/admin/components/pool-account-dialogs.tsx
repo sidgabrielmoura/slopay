@@ -4,6 +4,7 @@ import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { BrazilianInput } from "@/components/ui/brazilian-input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { GlideSelect } from "@/components/ui/glide-select";
@@ -22,7 +23,8 @@ import {
   readMercadoPagoCredentials, type MercadoPagoField,
 } from "../admin-mercado-pago-credentials";
 import {
-  asaasPoolDraft, efiPoolDraft, interPoolDraft, mercadoPagoPoolDraft, poolAccounts, poolDraftProvider, poolModeLabels,
+  asaasPoolDraft, efiPoolDraft, interPoolDraft, mercadoPagoPoolDraft, pagBankPoolDraft, pagBankPayoutDraft, poolAccounts, poolDraftProvider, poolModeLabels,
+  poolOperationLabels, poolOperationMode, type PagBankPayoutDraft, type PoolRoutingConfigInput,
   type PoolAccount, type PoolAccountChoice, type PoolAccountInput, type PoolCreateResult, type PoolMode, type PoolOwner, type PoolPolicyInput,
 } from "../admin-pool-accounts";
 import { livePoolControls } from "../admin-live-pool-accounts";
@@ -37,7 +39,8 @@ import { HelpTooltip } from "@/components/ui/help-tooltip";
 import { SecretInput } from "@/components/ui/secret-input";
 import { CopyableAddress } from "./copyable-address";
 
-const poolDrafts = { ASAAS: asaasPoolDraft, EFI: efiPoolDraft, INTER: interPoolDraft, MERCADO_PAGO: mercadoPagoPoolDraft } satisfies Record<WalletProviderCode, unknown>;
+const poolDrafts = { ASAAS: asaasPoolDraft, EFI: efiPoolDraft, INTER: interPoolDraft,
+  MERCADO_PAGO: mercadoPagoPoolDraft, PAGBANK: pagBankPoolDraft } satisfies Record<WalletProviderCode, unknown>;
 
 /** Result line of a sandbox registration whose provider has no webhook token. */
 const pollingNotice: Record<WalletProviderCode, string> = {
@@ -45,6 +48,7 @@ const pollingNotice: Record<WalletProviderCode, string> = {
   EFI: "As cobranças desta carteira são confirmadas por consulta à Efí Homologação.",
   INTER: "As cobranças desta carteira são confirmadas por consulta ao sandbox do Inter.",
   MERCADO_PAGO: "O Mercado Pago aprova automaticamente as cobranças de teste desta carteira.",
+  PAGBANK: "O PagBank confirma cobranças conforme o valor no Sandbox. O SloPay verifica a situação na API do provedor.",
 };
 
 /** Sandbox withdrawals leave from one pool wallet where the merchant has balance, as in production. */
@@ -137,6 +141,9 @@ export function PoolRegistrationDialog({ registrationProviders, onClose, restore
     if (provider === "MERCADO_PAGO") {
       input = { provider, name: form.get("name"), walletId: form.get("walletId"), mercadoPago: readMercadoPagoCredentials(form) };
     }
+    if (provider === "PAGBANK") {
+      input = { provider, name: form.get("name"), pagBank: { accessToken: form.get("accessToken"), proofOrderId: form.get("proofOrderId") } };
+    }
     if (provider === "EFI" || provider === "INTER") {
       setReading(true);
       try {
@@ -156,9 +163,11 @@ export function PoolRegistrationDialog({ registrationProviders, onClose, restore
     if (!data.success) {
       const [section, key] = data.error.issues[0]?.path ?? [];
       const field = String(section === "efi" ? key ?? "clientId" : section === "inter" ? interFieldFromIssue(key)
-        : section === "mercadoPago" ? (key === "webhookSecret" ? "webhookSecret" : "accessToken") : section ?? "name");
+        : section === "mercadoPago" ? (key === "webhookSecret" ? "webhookSecret" : "accessToken")
+        : section === "pagBank" ? key ?? "accessToken" : section ?? "name");
       const message = section === "inter" ? interFieldMessages[interFieldFromIssue(key)]
         : section === "mercadoPago" ? mercadoPagoFieldMessages[field as MercadoPagoField]
+        : section === "pagBank" ? (field === "proofOrderId" ? "Informe o ID do pedido Pix de teste com o prefixo ORDE_." : "Confira o token de autenticação do PagBank Sandbox.")
         : field === "walletId" && provider === "MERCADO_PAGO" ? mercadoPagoFieldMessages.walletId
         : field === "walletId" ? (provider === "ASAAS" ? "Informe o ID da carteira no formato UUID." : "Informe uma chave Pix de teste no formato UUID.")
         : field === "customerId" ? "Informe o ID do pagador com o prefixo cus_."
@@ -214,7 +223,7 @@ export function PoolRegistrationDialog({ registrationProviders, onClose, restore
       review={review} finishClose={() => {
         const value = prepared.current;
         if (!value) { restoreFocus(); onClose(); return; }
-        setDraft({ name: value.name, walletId: value.walletId, provider: poolDraftProvider(value),
+        setDraft({ name: value.name, walletId: "pagBank" in value ? value.pagBank.proofOrderId : value.walletId, provider: poolDraftProvider(value),
           customerId: "customerId" in value ? value.customerId : undefined });
       }}>
       <div className="grid gap-2">
@@ -226,7 +235,7 @@ export function PoolRegistrationDialog({ registrationProviders, onClose, restore
         <label htmlFor={`${id}-name`} className="text-sm font-medium">Nome da conta</label>
         <Input id={`${id}-name`} className="h-11" name="name" maxLength={100} placeholder="Ex. Operação Norte" required {...invalid("name")} />
       </div>
-      <div className="grid gap-2">
+      {provider !== "PAGBANK" && <div className="grid gap-2">
         <label htmlFor={`${id}-wallet`} className="text-sm font-medium">
           <TextSoft text={provider === "ASAAS" ? "ID da carteira do provedor" : walletIdentifierCopy[provider].label} />
         </label>
@@ -238,7 +247,26 @@ export function PoolRegistrationDialog({ registrationProviders, onClose, restore
             : provider === "MERCADO_PAGO" ? "Use o ID numérico da conta vendedora de teste, sem zeros à esquerda."
             : "Use uma chave Pix de teste no formato UUID."} />
         </p>}
-      </div>
+      </div>}
+      {provider === "PAGBANK" && <>
+        <div className="grid gap-2">
+          <label htmlFor={`${id}-access-token`} className="text-sm font-medium">Token de autenticação Sandbox</label>
+          <SecretInput id={`${id}-access-token`} name="accessToken" revealLabel="token de autenticação" className="h-11 font-mono"
+            maxLength={512} required aria-describedby={error?.field === "accessToken" ? `${id}-error` : `${id}-pagbank-token-help`}
+            aria-invalid={error?.field === "accessToken"} />
+          <p id={`${id}-pagbank-token-help`} className="text-pretty text-sm text-muted-foreground">No Portal do Desenvolvedor PagBank, abra a aba Tokens e copie o token de Sandbox.</p>
+        </div>
+        <div className="grid gap-2">
+          <label htmlFor={`${id}-proof-order`} className="text-sm font-medium">ID do pedido Pix de teste</label>
+          <Input id={`${id}-proof-order`} className="h-11 font-mono" name="proofOrderId" placeholder="ORDE_…" maxLength={41}
+            autoComplete="off" spellCheck={false} required
+            aria-describedby={error?.field === "proofOrderId" ? `${id}-error` : `${id}-pagbank-order-help`}
+            aria-invalid={error?.field === "proofOrderId"} />
+          <p id={`${id}-pagbank-order-help`} className="text-pretty text-sm text-muted-foreground">
+            Crie um pedido Pix nessa conta com um comprador fictício cujo e-mail termine em @sandbox.pagseguro.com.br. Copie o ID do pedido retornado na emissão.
+          </p>
+        </div>
+      </>}
       {provider === "INTER" && <InterWalletFields id={id} sandbox error={error} />}
       {provider === "MERCADO_PAGO" && <>
         <div className="grid gap-2">
@@ -275,7 +303,7 @@ export function PoolRegistrationDialog({ registrationProviders, onClose, restore
         </div>
       </>}
       <div className="grid gap-1 rounded-lg border border-border bg-muted/40 p-3 text-pretty text-sm text-muted-foreground">
-        <p>{sandboxWithdrawalHint}</p>
+        <p>{provider === "PAGBANK" ? "Para habilitar saques, configure as credenciais de Payouts nesta carteira." : sandboxWithdrawalHint}</p>
         {sandboxWithdrawalNotes[provider] && <p>{sandboxWithdrawalNotes[provider]}</p>}
       </div>
       {/* Inter credential errors are shown next to their own field. */}
@@ -339,7 +367,7 @@ export function PoolStatusDialog({ account, onClose, restoreFocus, onChange }: D
     <IntegrationConfirmationDialog
       scope={`pool-account:status:${account.id}:${active}`}
       title={active ? "Confirmar reativação" : "Confirmar pausa"}
-      description={active ? "A conta volta a participar das regras de roteamento compatíveis." : "A conta sai da seleção de novos Pix. Regras sem outra conta elegível ficam indisponíveis."}
+      description={active ? "A carteira volta a operar conforme suas permissões e regras de roteamento." : "A carteira deixa de receber novas cobranças e saques enquanto estiver pausada."}
       completed={active ? "Conta reativada" : "Conta pausada"}
       options={() => poolAccounts.statusOptions(account.id, active)}
       apply={(proof) => attempt(() => poolAccounts.setStatus(account.id, active, proof))}
@@ -350,6 +378,64 @@ export function PoolStatusDialog({ account, onClose, restoreFocus, onChange }: D
       </dl>
       {failure && <OperationFailure message={failure} />}
     </IntegrationConfirmationDialog>
+  );
+}
+
+export function PoolRoutingConfigConfirmation({ account, draft, onClose, restoreFocus, onChange }:
+  DialogCallbacks & { account: PoolAccount; draft: PoolRoutingConfigInput }) {
+  const { attempt, failure } = useFailure(onChange);
+  const changesDraw = "defaultRoutingEnabled" in draft;
+  const value = changesDraw ? (draft.defaultRoutingEnabled ? "Ativado" : "Desativado") : poolOperationLabels[draft.operationMode];
+  return (
+    <IntegrationConfirmationDialog
+      scope={`pool-account:routing-config:${account.id}:${changesDraw ? "default" : "operations"}:${value}`}
+      title={changesDraw ? "Confirmar sorteio padrão" : "Confirmar operações da carteira"}
+      description={changesDraw && !draft.defaultRoutingEnabled
+        ? "A carteira ficará disponível para titulares que a selecionaram em Conta fixa ou Sorteio restrito."
+        : "A configuração será usada na seleção da carteira para novas operações."}
+      completed="Configuração salva"
+      options={() => poolAccounts.routingConfigOptions(account.id, draft)}
+      apply={(proof) => attempt(() => poolAccounts.setRoutingConfig(account.id, draft, proof))}
+      onSuccess={onChange} onClose={onClose} restoreFocus={restoreFocus}>
+      <dl className="grid min-w-0 gap-3 rounded-lg border border-border bg-muted/40 p-4">
+        <CompanyField label="Carteira">{account.name}</CompanyField>
+        <CompanyField label={changesDraw ? "Sorteio padrão" : "Operações permitidas"}>{value}</CompanyField>
+      </dl>
+      {failure && <OperationFailure message={failure} />}
+    </IntegrationConfirmationDialog>
+  );
+}
+
+const poolOperationOptions = poolOperationMode.options.map(value => ({ value, label: poolOperationLabels[value] }));
+
+export function PoolOperationDialog({ account, onClose, restoreFocus, onChange }: DialogCallbacks & { account: PoolAccount }) {
+  const id = useId();
+  const [mode, setMode] = useState(account.operationMode);
+  const [open, setOpen] = useState(true);
+  const [review, setReview] = useState(false);
+  const prepared = useRef(false);
+
+  if (review) return <PoolRoutingConfigConfirmation account={account} draft={{ operationMode: mode }}
+    onClose={onClose} restoreFocus={restoreFocus} onChange={onChange} />;
+
+  return (
+    <EditDialog open={open} close={() => setOpen(false)} title="Operações da carteira" description={account.name}
+      disabled={mode === account.operationMode} review={(event) => {
+        event.preventDefault();
+        if (mode === account.operationMode) return;
+        prepared.current = true;
+        setOpen(false);
+      }} finishClose={() => {
+        if (prepared.current) { setReview(true); return; }
+        restoreFocus();
+        onClose();
+      }}>
+      <div className="grid min-w-0 gap-2">
+        <label htmlFor={id} className="text-sm font-medium">Operações permitidas</label>
+        <GlideSelect id={id} aria-label="Operações permitidas" size="lg" options={poolOperationOptions} required value={mode}
+          onChange={value => setMode(poolOperationMode.parse(value))} />
+      </div>
+    </EditDialog>
   );
 }
 
@@ -424,6 +510,78 @@ export function PoolWebhookSecretDialog({ account, onClose, restoreFocus, onChan
         Remover assinatura
       </label>
       {error && <p id={`${id}-error`} role="alert" className="text-pretty text-sm text-destructive">{error}</p>}
+    </EditDialog>
+  );
+}
+
+const payoutFields = [
+  { name: "apiKey", label: "API Key de Payouts", maxLength: 256 },
+  { name: "secretKey", label: "Secret Key de Payouts", maxLength: 256 },
+  { name: "proofReference", label: "Referência de um saque Pix de teste", maxLength: 64 },
+  { name: "testPixKey", label: "Chave Pix de teste (e-mail)", maxLength: 77 },
+  { name: "payeeName", label: "Nome do favorecido de teste", maxLength: 100 },
+  { name: "payeeDocument", label: "CPF ou CNPJ do favorecido de teste", maxLength: 18 },
+] as const;
+
+export function PagBankPayoutDialog({ account, onClose, restoreFocus, onChange }: DialogCallbacks & { account: PoolAccount }) {
+  const id = useId();
+  const [open, setOpen] = useState(true);
+  const [draft, setDraft] = useState<PagBankPayoutDraft>();
+  const [invalid, setInvalid] = useState<string>();
+  const prepared = useRef<PagBankPayoutDraft>(null);
+  const { attempt, failure } = useFailure(onChange);
+
+  function review(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const fields = Object.fromEntries(new FormData(form));
+    const result = pagBankPayoutDraft.safeParse({ ...fields, payeeDocument: String(fields.payeeDocument ?? "").replace(/[./-]/g, "") });
+    if (!result.success) {
+      const field = String(result.error.issues[0]?.path[0] ?? "");
+      setInvalid(field);
+      const input = form.elements.namedItem(field);
+      if (input instanceof HTMLInputElement) input.focus();
+      return;
+    }
+    prepared.current = result.data;
+    setOpen(false);
+  }
+
+  if (draft) return (
+    <IntegrationConfirmationDialog scope={`pool-account:pagbank-payout:${account.id}`}
+      title="Confirmar configuração de saques" description="O Slopay consulta o saque de referência para verificar as credenciais de teste."
+      completed="Saques de teste configurados"
+      options={() => poolAccounts.pagBankPayoutOptions(account.id, draft)}
+      apply={(proof) => attempt(() => poolAccounts.setPagBankPayout(account.id, draft, proof))}
+      onSuccess={onChange} onClose={onClose} restoreFocus={restoreFocus}>
+      <dl className="grid min-w-0 gap-3 rounded-lg border border-border bg-muted/40 p-4">
+        <CompanyField label="Carteira">{account.name}</CompanyField>
+        <CompanyField label="Chave Pix de teste">{draft.testPixKey}</CompanyField>
+      </dl>
+      {failure && <OperationFailure message={failure} />}
+    </IntegrationConfirmationDialog>
+  );
+
+  return (
+    <EditDialog open={open} close={() => setOpen(false)} title="Saques Pix no PagBank"
+      description="Use as credenciais de Payouts do Sandbox e os dados de um favorecido de teste."
+      review={review} finishClose={() => {
+        if (prepared.current) { setDraft(prepared.current); prepared.current = null; return; }
+        restoreFocus();
+        onClose();
+      }}>
+      {payoutFields.map(({ name, label, maxLength }) => {
+        const input = { id: `${id}-${name}`, name, maxLength, required: true, autoComplete: "off", className: "h-11",
+          "aria-invalid": invalid === name || undefined, "aria-describedby": invalid === name ? `${id}-error` : undefined,
+          onChange: () => { if (invalid === name) setInvalid(undefined); } };
+        return <div key={name} className="grid min-w-0 gap-2">
+          <label htmlFor={input.id} className="text-sm font-medium">{label}</label>
+          {name === "apiKey" || name === "secretKey" ? <SecretInput {...input} revealLabel={label} />
+            : name === "payeeDocument" ? <BrazilianInput {...input} mask="CPF_OR_CNPJ" inputMode="numeric" />
+            : <Input {...input} type={name === "testPixKey" ? "email" : "text"} />}
+          {invalid === name && <p id={`${id}-error`} role="alert" className="text-sm text-destructive">Confira o valor informado.</p>}
+        </div>;
+      })}
     </EditDialog>
   );
 }
