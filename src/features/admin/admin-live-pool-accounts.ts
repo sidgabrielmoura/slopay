@@ -71,6 +71,7 @@ export const liveWalletPositionsSchema = z.object({
     verifiedAt: account.shape.verifiedAt.optional(),
     closedAt: z.iso.datetime({ offset: true }).nullish(),
     receives: z.boolean().default(false), withdraws: z.boolean().default(false),
+    defaultRoutingEnabled: z.boolean().optional(), paused: z.boolean().optional(),
     withdrawalStatus: ruleStatusFilter.exclude(["ALL"]).optional(),
     bookedCents: balanceInCents, reservedCents: balanceInCents, providerCents: balanceInCents.nullable(),
     platformRevenueCents: balanceInCents.default("0"),
@@ -129,6 +130,11 @@ export const liveWalletControlDraft = z.strictObject({
   mercadoPagoCredentialVersion: z.int().positive().optional(),
 });
 export const liveWalletControlProof = liveWalletControlDraft.extend({ confirmation, proof: integrationProofSchema });
+export const liveWalletRoutingSettings = z.strictObject({
+  poolId: z.uuidv4(), setting: z.enum(["DEFAULT_ROUTING", "PAUSED"]), enabled: z.boolean(),
+});
+export const liveWalletRoutingSettingsProof = liveWalletRoutingSettings.extend({ confirmation, proof: integrationProofSchema });
+export type LiveWalletRoutingSettings = z.infer<typeof liveWalletRoutingSettings>;
 export const liveRoutingDraft = z.strictObject({
   merchantId: z.uuidv4(), mode: z.enum(["RANDOM", "FIXED", "RESTRICTED"]),
   poolIds: z.array(z.uuidv4()).max(100), version: z.int().min(0).max(2_000_000_000),
@@ -152,10 +158,10 @@ export const liveWalletPositions = {
     requestPixGateway(endpoint + `/${id}/delete`, liveWalletDeleted, "Não foi possível excluir a carteira.", post({ reason, proof })),
 };
 
-const liveOptions = (section: "controls" | "routing", draft: object) =>
+const liveOptions = (section: "controls" | "routing" | "wallet-routing", draft: object) =>
   requestPixGateway(endpoint + "/" + section + "/options", livePoolConfirmationSchema, livePoolUnavailable, post(draft));
 
-const liveApply = (section: "controls" | "routing", draft: object, confirmation: string, proof: IntegrationProof) =>
+const liveApply = (section: "controls" | "routing" | "wallet-routing", draft: object, confirmation: string, proof: IntegrationProof) =>
   requestPixGateway(endpoint + "/" + section, poolUpdated, livePoolUnavailable,
     post({ ...draft, confirmation, proof }, section === "controls" ? 45_000 : undefined));
 
@@ -169,6 +175,9 @@ export const livePoolControls = {
   options: (draft: LiveWalletControlDraft) => liveOptions("controls", draft),
   apply: (draft: LiveWalletControlDraft, confirmation: string, proof: IntegrationProof) =>
     liveApply("controls", draft, confirmation, proof),
+  settingsOptions: (draft: LiveWalletRoutingSettings) => liveOptions("wallet-routing", draft),
+  settingsApply: (draft: LiveWalletRoutingSettings, confirmation: string, proof: IntegrationProof) =>
+    liveApply("wallet-routing", draft, confirmation, proof),
   owners: (page: number, search: string, signal: AbortSignal) =>
     requestPixGateway(endpoint + "/owners?" + new URLSearchParams({ page: String(page), search }), poolOwnersList, livePoolUnavailable, { signal }),
   eligible: (signal: AbortSignal) =>

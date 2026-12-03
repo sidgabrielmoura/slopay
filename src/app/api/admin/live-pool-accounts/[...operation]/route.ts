@@ -3,7 +3,8 @@ import { z } from "zod";
 import { passkeyOptionsSchema } from "@/features/auth/passkey-contract";
 import { poolCredentialBodyMaxBytes } from "@/features/admin/admin-inter-credentials";
 import {
-  livePoolConfirmationSchema, livePoolKeyDraft, livePoolKeyProof, liveRoutingDraft, liveRoutingProof, liveWalletCloseDraft, liveWalletCloseProof, liveWalletClosed, liveWalletControlDraft, liveWalletControlProof, liveWalletDeleted, liveWalletPositionsQuery, liveWalletPositionsSchema, walletControlsSchema,
+  livePoolConfirmationSchema, livePoolKeyDraft, livePoolKeyProof, liveRoutingDraft, liveRoutingProof, liveWalletCloseDraft, liveWalletCloseProof, liveWalletClosed, liveWalletControlDraft, liveWalletControlProof, liveWalletDeleted, liveWalletPositionsQuery, liveWalletPositionsSchema,
+  liveWalletRoutingSettings, liveWalletRoutingSettingsProof, walletControlsSchema,
 } from "@/features/admin/admin-live-pool-accounts";
 import { poolEligibleList, poolOwnersList, poolOwnersQuery, poolUpdated } from "@/features/admin/admin-pool-accounts";
 import { forwardIntegrationRequest, integrationResponse, providerVerificationUnavailable, walletCredentialStorageUnavailable } from "@/lib/server/integration-request";
@@ -61,6 +62,10 @@ export async function POST(request: NextRequest, context: Context) {
         walletCredentialStorageUnavailable, providerVerificationUnavailable.inter, providerVerificationUnavailable.mercadoPagoLive,
       ] });
   const options = operation.length === 2 && action === "options";
+  if ((operation.length === 1 || options) && section === "wallet-routing")
+    return forwardIntegrationRequest(request, { path: `${base}/wallet-routing${options ? "/options" : ""}`,
+      input: options ? liveWalletRoutingSettings : liveWalletRoutingSettingsProof,
+      output: options ? livePoolConfirmationSchema : poolUpdated, unavailable });
   if ((operation.length !== 1 && !options) || (section !== "controls" && section !== "routing"))
     return integrationResponse({ message: "Operação não encontrada." }, 404);
   const input = section === "controls"

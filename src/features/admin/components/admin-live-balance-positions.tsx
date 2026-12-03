@@ -1,10 +1,10 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { ArrowDownUp, Ellipsis, KeyRound, LockKeyhole, Percent, Plus, RefreshCw, Settings2, Trash2, Wallet } from "lucide-react";
+import { ArrowDownUp, Ellipsis, KeyRound, LockKeyhole, Pause, Percent, Play, Plus, RefreshCw, Settings2, Trash2, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { PanelAmount } from "@/components/layout/panel-privacy";
 import { FilterInput, FilterSelect, FilterSheet, applySearchFilters } from "@/components/shared/filter-sheet";
@@ -12,19 +12,22 @@ import { TablePagination } from "@/components/shared/table-pagination";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
-  DropdownMenuSeparator, DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Empty } from "@/components/ui/empty";
+import { HelpTooltip } from "@/components/ui/help-tooltip";
+import { OperationFailure } from "@/components/ui/loading-indicator";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { SkeletonReveal } from "@/components/ui/skeleton-reveal";
+import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ToastNotice } from "@/components/ui/toast-notice";
 import { ApiError } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/dates";
 import { approvalRulesParams, approvalRulesQueryFrom, ruleStatusFilter, ruleStatusLabels, type ApprovalRulesQuery } from "../admin-approval-rules";
 import { walletsHref } from "../admin-balance-positions";
-import { liveWalletPositions, type LiveWalletPosition } from "../admin-live-pool-accounts";
+import { livePoolControls, liveWalletPositions, type LiveWalletPosition, type LiveWalletRoutingSettings } from "../admin-live-pool-accounts";
+import { poolOperationLabels } from "../admin-pool-accounts";
+import { isExpiredOperationConfirmation } from "@/features/auth/components/passkey-confirmation";
+import { IntegrationConfirmationDialog } from "@/features/integrations/components/integration-confirmation-dialog";
 import { walletProviderLabels, type WalletProviderCode } from "@/lib/payment-providers";
 import { operationalSearch } from "../admin-operational-accounts";
 import { pixTransactionsPath } from "../admin-pix-transactions";
@@ -58,7 +61,8 @@ function Balance({ value }: { value: string | null }) {
     : <PanelAmount cents={BigInt(value)} />;
 }
 
-type WalletChange = { type: "configure" | "rotate" | "close" | "delete"; wallet: LiveWalletPosition };
+type WalletChange = { type: "configure" | "rotate" | "close" | "delete"; wallet: LiveWalletPosition }
+  | { type: "routing-settings"; wallet: LiveWalletPosition; draft: LiveWalletRoutingSettings };
 type WalletAction = { type: "register" } | WalletChange;
 
 function WalletPositionRow({ item, writable, canRotate, refreshingId, refreshBalance, openAction }: {
@@ -70,18 +74,39 @@ function WalletPositionRow({ item, writable, canRotate, refreshingId, refreshBal
   openAction: (action: WalletChange, trigger: HTMLButtonElement) => void;
 }) {
   const menuTrigger = useRef<HTMLButtonElement>(null);
+  const switchId = useId();
+  const [open, setOpen] = useState(false);
   const { can } = useAdminAccess();
   const canRefresh = !item.closedAt && item.providerCode !== "MERCADO_PAGO" && can("admin.wallets.refresh");
   const canConfigure = !item.closedAt && can("admin.wallets.configure");
   const canRotateKey = !item.closedAt && canRotate && can("admin.wallets.rotate");
   const canClose = !item.closedAt && item.providerCode !== "MERCADO_PAGO" && can("admin.wallets.close");
   const canDelete = Boolean(item.closedAt) && can("admin.wallets.delete");
-  const nextDialog = useRef<WalletChange["type"] | null>(null);
+  const nextDialog = useRef<WalletChange | null>(null);
   const withdrawalStatus = item.withdrawalStatus && ruleStatusLabels[item.withdrawalStatus];
+  const canChangeRouting = canConfigure && item.defaultRoutingEnabled !== undefined && item.paused !== undefined;
+  const operations = item.receives ? (item.withdraws ? poolOperationLabels.BOTH : poolOperationLabels.PIX)
+    : item.withdraws ? poolOperationLabels.WITHDRAWAL : null;
+  const actionClass = "h-11 w-full justify-start px-2 font-normal";
+
+  function review(action: WalletChange) {
+    nextDialog.current = action;
+    setOpen(false);
+  }
+
+  function routing(setting: LiveWalletRoutingSettings["setting"], enabled: boolean) {
+    review({ type: "routing-settings", wallet: item, draft: { poolId: item.id, setting, enabled } });
+  }
 
   return (
     <TableRow>
-      <th scope="row" className="px-4 py-3 text-left font-semibold">{item.name}</th>
+      <th scope="row" className="px-4 py-3 text-left font-semibold">
+        <div className="grid justify-items-start gap-1">
+          <span>{item.name}</span>
+          {!item.closedAt && operations && <Badge variant="secondary">{operations}</Badge>}
+          {!item.closedAt && item.defaultRoutingEnabled === false && <Badge variant="outline">Vínculo obrigatório</Badge>}
+        </div>
+      </th>
       <TableCell className="py-3 text-muted-foreground">{walletProviderLabels[item.providerCode]}</TableCell>
       <TableCell className="py-3 font-mono text-xs text-muted-foreground">{item.walletId.slice(-8)}</TableCell>
       <TableCell className="py-3 text-muted-foreground">
@@ -89,11 +114,10 @@ function WalletPositionRow({ item, writable, canRotate, refreshingId, refreshBal
       </TableCell>
       <TableCell className="py-3">
         <div className="flex items-center gap-1.5">
-          {item.closedAt ? <Badge variant="secondary">Encerrada</Badge> : <>
-            {withdrawalStatus && <Badge variant={withdrawalStatus.variant}>{withdrawalStatus.label}</Badge>}
-            {item.receives && <Badge variant="secondary">Recebimentos</Badge>}
-            {!withdrawalStatus && !item.receives && <span className="text-muted-foreground">—</span>}
-          </>}
+          {item.closedAt ? <Badge variant="secondary">Encerrada</Badge>
+            : item.paused ? <Badge variant="warning">Pausada</Badge>
+              : withdrawalStatus ? <Badge variant={withdrawalStatus.variant}>{withdrawalStatus.label}</Badge>
+                : <span className="text-muted-foreground">—</span>}
         </div>
       </TableCell>
       {balanceColumns.map(({ key }) => (
@@ -106,65 +130,114 @@ function WalletPositionRow({ item, writable, canRotate, refreshingId, refreshBal
         </span>
       </TableCell>
       <TableCell className="sticky right-0 z-10 bg-card px-2 py-2 text-right">
-        <DropdownMenu modal={false}>
-          <DropdownMenuTrigger asChild>
+        <Popover open={open} onOpenChange={setOpen}>
+          <PopoverTrigger asChild>
             <Button ref={menuTrigger} type="button" variant="ghost" size="icon"
               className="size-11 text-muted-foreground data-[state=open]:bg-accent"
               aria-label={`Ações da carteira ${item.name}`}>
               <Ellipsis aria-hidden="true" />
             </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" collisionPadding={12}
-            className="max-h-(--radix-dropdown-menu-content-available-height) w-56 max-w-(--radix-dropdown-menu-content-available-width) overflow-y-auto overscroll-contain"
+          </PopoverTrigger>
+          <PopoverContent align="end" collisionPadding={12} aria-label={`Ações da carteira ${item.name}`}
+            className="grid max-h-(--radix-popover-content-available-height) max-w-(--radix-popover-content-available-width) gap-1 overflow-y-auto overscroll-contain rounded-lg p-1.5 motion-reduce:animate-none"
             onCloseAutoFocus={event => {
-              const type = nextDialog.current;
+              const action = nextDialog.current;
               nextDialog.current = null;
-              if (!type || !menuTrigger.current) return;
+              if (!action || !menuTrigger.current) return;
               event.preventDefault();
-              openAction({ type, wallet: item }, menuTrigger.current);
+              openAction(action, menuTrigger.current);
             }}>
-            {(canRefresh || canConfigure || canRotateKey || canClose || canDelete) && <>
-              <DropdownMenuGroup>
-                {canRefresh && <DropdownMenuItem className="min-h-11" disabled={!writable || refreshingId !== undefined}
-                  onSelect={() => refreshBalance(item.id)}>
-                  <RefreshCw aria-hidden="true" />Consultar saldo
-                </DropdownMenuItem>}
-                {canConfigure && <DropdownMenuItem className="min-h-11" disabled={!writable}
-                  onSelect={() => { nextDialog.current = "configure"; }}>
-                  <Settings2 aria-hidden="true" />Configurar
-                </DropdownMenuItem>}
-                {canRotateKey && <DropdownMenuItem className="min-h-11" disabled={!writable}
-                  onSelect={() => { nextDialog.current = "rotate"; }}>
-                  <KeyRound aria-hidden="true" />{credentialRotationLabels[item.providerCode]}
-                </DropdownMenuItem>}
-                {canClose && <DropdownMenuItem className="min-h-11 text-destructive" disabled={!writable}
-                  onSelect={() => { nextDialog.current = "close"; }}>
-                  <LockKeyhole aria-hidden="true" />Encerrar carteira
-                </DropdownMenuItem>}
-                {canDelete && <DropdownMenuItem className="min-h-11 text-destructive" disabled={!writable}
-                  onSelect={() => { nextDialog.current = "delete"; }}>
-                  <Trash2 aria-hidden="true" />Excluir permanentemente
-                </DropdownMenuItem>}
-              </DropdownMenuGroup>
-              <DropdownMenuSeparator />
-            </>}
-            <DropdownMenuGroup>
-              {can("admin.movements.read") && <DropdownMenuItem asChild className="min-h-11">
+            {canChangeRouting && <div className="flex min-h-11 items-center gap-1 px-2">
+              <label htmlFor={switchId} className="flex min-h-11 items-center text-sm font-medium">Sorteio padrão</label>
+              <HelpTooltip label="Como funciona o sorteio padrão">
+                Com o sorteio padrão desligado, esta carteira só pode operar para os titulares que a selecionaram em Conta fixa ou Sorteio restrito.
+              </HelpTooltip>
+              <Switch id={switchId} checked={item.defaultRoutingEnabled} disabled={!writable}
+                className="ml-auto motion-reduce:transition-none motion-reduce:[&>span]:transition-none"
+                onCheckedChange={enabled => routing("DEFAULT_ROUTING", enabled)} />
+            </div>}
+            {canRefresh && <Button type="button" variant="ghost" className={actionClass} disabled={!writable || refreshingId !== undefined}
+              onClick={() => { setOpen(false); refreshBalance(item.id); }}>
+              <RefreshCw aria-hidden="true" />Consultar saldo
+            </Button>}
+            {canConfigure && <Button type="button" variant="ghost" className={actionClass} disabled={!writable}
+              onClick={() => review({ type: "configure", wallet: item })}>
+              <Settings2 aria-hidden="true" />Configurar
+            </Button>}
+            {canChangeRouting && <Button type="button" variant="ghost" className={actionClass} disabled={!writable}
+              onClick={() => routing("PAUSED", !item.paused)}>
+              {item.paused ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
+              {item.paused ? "Reativar carteira" : "Pausar carteira"}
+            </Button>}
+            {canRotateKey && <Button type="button" variant="ghost" className={actionClass} disabled={!writable}
+              onClick={() => review({ type: "rotate", wallet: item })}>
+              <KeyRound aria-hidden="true" />{credentialRotationLabels[item.providerCode]}
+            </Button>}
+            {canClose && <Button type="button" variant="ghost" className={actionClass + " text-destructive"} disabled={!writable}
+              onClick={() => review({ type: "close", wallet: item })}>
+              <LockKeyhole aria-hidden="true" />Encerrar carteira
+            </Button>}
+            {canDelete && <Button type="button" variant="ghost" className={actionClass + " text-destructive"} disabled={!writable}
+              onClick={() => review({ type: "delete", wallet: item })}>
+              <Trash2 aria-hidden="true" />Excluir permanentemente
+            </Button>}
+            {(canRefresh || canConfigure || canRotateKey || canClose || canDelete) &&
+              (can("admin.movements.read") || can("admin.fees.read")) && <div className="border-t border-border" />}
+              {can("admin.movements.read") && <Button asChild variant="ghost" className={actionClass}>
                 <Link href={pixTransactionsPath + "?" + new URLSearchParams({ accountId: item.id })} prefetch={false}>
                   <ArrowDownUp aria-hidden="true" />Ver movimentações
                 </Link>
-              </DropdownMenuItem>}
-              {can("admin.fees.read") && <DropdownMenuItem asChild className="min-h-11">
+              </Button>}
+              {can("admin.fees.read") && <Button asChild variant="ghost" className={actionClass}>
                 <Link href={adminPixFeesPath + "/" + item.id} prefetch={false}>
                   <Percent aria-hidden="true" />Ver tarifas
                 </Link>
-              </DropdownMenuItem>}
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
+              </Button>}
+          </PopoverContent>
+        </Popover>
       </TableCell>
     </TableRow>
   );
+}
+
+function LiveWalletRoutingDialog({ name, draft, onClose, restoreFocus, onChange }: {
+  name: string;
+  draft: LiveWalletRoutingSettings;
+  onClose: () => void;
+  restoreFocus: () => void;
+  onChange: () => void;
+}) {
+  const [failure, setFailure] = useState("");
+  const pause = draft.setting === "PAUSED";
+  const title = pause ? (draft.enabled ? "Pausar carteira" : "Reativar carteira")
+    : (draft.enabled ? "Incluir no sorteio padrão" : "Retirar do sorteio padrão");
+  const description = pause
+    ? (draft.enabled ? "A carteira deixa de receber novas operações. O Slopay continua acompanhando as que já foram enviadas."
+      : "A carteira volta a receber operações conforme suas permissões e regras de roteamento.")
+    : (draft.enabled ? "A carteira poderá participar do sorteio padrão quando estiver apta a operar."
+      : "A carteira só poderá receber novas operações de titulares que a selecionaram em Conta fixa ou Sorteio restrito.");
+
+  return <IntegrationConfirmationDialog
+    scope={`live-wallet-routing:${draft.poolId}:${draft.setting}:${draft.enabled}`}
+    title={title} description={description} completed="Carteira atualizada" retryExpiredConfirmation
+    options={() => livePoolControls.settingsOptions(draft)}
+    apply={async (proof, prepared) => {
+      setFailure("");
+      try {
+        const authorization = prepared ?? await livePoolControls.settingsOptions(draft);
+        return await livePoolControls.settingsApply(draft, authorization.confirmation, proof);
+      } catch (error) {
+        if (!("sessionConfirmation" in proof && isExpiredOperationConfirmation(error)) &&
+            (!(error instanceof ApiError) || !["INTEGRATION_CODE_REJECTED", "INTEGRATION_PASSKEY_REJECTED"].includes(error.code ?? ""))) {
+          setFailure(error instanceof ApiError ? error.message : "Não foi possível atualizar a carteira.");
+        }
+        throw error;
+      }
+    }}
+    onClose={onClose} restoreFocus={restoreFocus} onSuccess={onChange}>
+    <p className="wrap-anywhere rounded-lg border border-border bg-muted/40 p-4 text-sm font-medium">{name}</p>
+    {failure && <OperationFailure message={failure} />}
+  </IntegrationConfirmationDialog>;
 }
 
 export function AdminLiveBalancePositions({ adminId }: { adminId: string }) {
@@ -269,6 +342,8 @@ export function AdminLiveBalancePositions({ adminId }: { adminId: string }) {
         ) : result.isError && <CompanyReadError title="Carteiras indisponíveis" retry={() => void result.refetch()} />}
       </SkeletonReveal>
       {action?.type === "configure" && <LiveWalletControlsDialog poolId={action.wallet.id} name={action.wallet.name} adminId={adminId}
+        onClose={() => setAction(null)} restoreFocus={restoreFocus} onChange={changed} />}
+      {action?.type === "routing-settings" && <LiveWalletRoutingDialog name={action.wallet.name} draft={action.draft}
         onClose={() => setAction(null)} restoreFocus={restoreFocus} onChange={changed} />}
       {(action?.type === "close" || action?.type === "delete") && <AdminWalletRemovalDialog operation={action.type} wallet={action.wallet}
         onClose={() => setAction(null)} restoreFocus={restoreFocus} onSuccess={changed} />}
