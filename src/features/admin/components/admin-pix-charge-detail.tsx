@@ -67,7 +67,9 @@ function ChargeFacts({ adminId, charge, qrAllowed, onScope }: {
             <CompanyField label="Confirmação registrada">{formatDateTime(charge.recordedAt)}</CompanyField>}
           {settled && charge.netInCents !== null && <CompanyField label="Valor líquido"><PanelAmount cents={charge.netInCents} /></CompanyField>}
           {settled && charge.feeInCents !== null && <CompanyField label="Tarifa registrada"><PanelAmount cents={charge.feeInCents} /></CompanyField>}
-          {charge.slopayFeeInCents != null && <CompanyField label="Tarifa Slopay"><PanelAmount cents={charge.slopayFeeInCents} /></CompanyField>}
+          {settled && charge.providerFeeInCents != null &&
+            <CompanyField label="Tarifa do provedor"><PanelAmount cents={charge.providerFeeInCents} /></CompanyField>}
+          {charge.slopayFeeInCents != null &&<CompanyField label="Tarifa Slopay"><PanelAmount cents={charge.slopayFeeInCents} /></CompanyField>}
           {charge.refundedInCents > 0 && <CompanyField label="Total estornado"><PanelAmount cents={charge.refundedInCents} /></CompanyField>}
           {charge.refundPending && <CompanyField label="Estorno"><Badge variant="warning">Em processamento</Badge></CompanyField>}
         </dl>

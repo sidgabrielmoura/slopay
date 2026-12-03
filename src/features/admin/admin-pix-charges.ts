@@ -45,6 +45,7 @@ export const adminPixChargeSchema = row.extend({
   balance: movementBalance.nullish(),
   payer: adminPixPayer.nullish(),
   slopayFeeInCents: cents.nullish(),
+  providerFeeInCents: cents.nullish(),
   cnpj: z.string().nullable(), providerReference: z.string().max(64).nullable(), qrAvailable: z.boolean(),
   netInCents: cents.nullable(), feeInCents: cents.nullable(), refundedInCents: cents, refundPending: z.boolean(),
   paidAt: dateTime.nullable(), paidDate: z.iso.date().nullable(), recordedAt: dateTime.nullable(),
