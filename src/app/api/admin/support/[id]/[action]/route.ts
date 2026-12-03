@@ -38,7 +38,7 @@ export async function POST(request: NextRequest, { params }: Context) {
     output: action === "activity" ? supportActivitySchema : supportEndedSchema,
     unavailable: "A sessão de suporte está temporariamente indisponível.",
   });
-  if (action !== "end" || response.status === 403) return response;
+  if (action !== "end" || !response.ok) return response;
   const ended = new NextResponse(response.body, { status: response.status, headers: response.headers });
   setAuthCookie(ended, supportScopeCookie, "", 0);
   return ended;

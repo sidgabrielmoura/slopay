@@ -4,9 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { Headset, LogOut } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { LoadingIndicator } from "@/components/ui/loading-indicator";
+import { LoadingIndicator, OperationFailure } from "@/components/ui/loading-indicator";
 import { ApiError } from "@/lib/api-client";
-import { supportScopeMeta, type PanelSupportSession } from "@/lib/support-scope";
+import { supportContextChanged, supportScopeMeta, type PanelSupportSession } from "@/lib/support-scope";
 import { accountSupport, supportReturnHref } from "../account-support";
 
 const activityInterval = 25_000;
@@ -16,7 +16,9 @@ export function SupportAccessControl({ session }: { session: PanelSupportSession
   const { id, companyId, activeForMs } = session;
   const returnHref = supportReturnHref(companyId);
   const ending = useRef(false);
+  const manualEndPending = useRef(false);
   const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string>();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -29,7 +31,11 @@ export function SupportAccessControl({ session }: { session: PanelSupportSession
     async function leave() {
       if (ending.current) return;
       ending.current = true;
-      try { await accountSupport.end(id); } finally { window.location.replace(returnHref); }
+      try {
+        if (!manualEndPending.current) await accountSupport.end(id);
+      } finally {
+        window.location.replace(returnHref);
+      }
     }
 
     function schedule() {
@@ -38,7 +44,7 @@ export function SupportAccessControl({ session }: { session: PanelSupportSession
     }
 
     async function contact() {
-      if (ending.current || writing || !pending || document.visibilityState !== "visible" ||
+      if (ending.current || manualEndPending.current || writing || !pending || document.visibilityState !== "visible" ||
           Date.now() - lastContact < activityInterval) return;
       if (Date.now() >= expiresAt) return leave();
       writing = true;
@@ -88,27 +94,42 @@ export function SupportAccessControl({ session }: { session: PanelSupportSession
   }, [id, activeForMs, returnHref]);
 
   async function end() {
+    if (ending.current || manualEndPending.current) return;
+    manualEndPending.current = true;
+    setBusy(true);
+    setFailure(undefined);
+    try {
+      await accountSupport.end(id);
+    } catch (error) {
+      if (ending.current) return;
+      const contextChanged = error instanceof ApiError && error.code === supportContextChanged;
+      if (!contextChanged) {
+        if (error instanceof ApiError && error.status === 401) window.dispatchEvent(new Event("slopay:session-check"));
+        setFailure("Não foi possível confirmar o encerramento do suporte. Tente novamente.");
+        setBusy(false);
+        return;
+      }
+    } finally {
+      manualEndPending.current = false;
+    }
     if (ending.current) return;
     ending.current = true;
-    setBusy(true);
-    try { await accountSupport.end(id); } catch {
-      // If the server is unreachable, the existing deadline closes the support session.
-    } finally {
-      window.location.replace(returnHref);
-    }
+    window.location.replace(returnHref);
   }
 
   return (
-    <div className="flex min-w-0 items-center gap-2">
+    <div className="relative flex min-w-0 items-center gap-2">
       <meta name={supportScopeMeta} content={id} />
       <Badge variant="secondary" className="hidden gap-1 whitespace-nowrap sm:inline-flex">
         <Headset className="size-3" aria-hidden="true" /> Suporte
       </Badge>
       <Button type="button" variant="ghost" className="h-11 px-2 sm:px-3" onClick={() => void end()}
-        disabled={busy} aria-label="Encerrar suporte">
+        disabled={busy} aria-busy={busy} aria-label="Encerrar suporte">
         {busy ? <LoadingIndicator /> : <LogOut aria-hidden="true" />}
         <span className="hidden sm:inline">Encerrar suporte</span>
       </Button>
+      {failure && <OperationFailure message={failure} animate={false}
+        className="absolute end-0 top-full z-10 mt-2 w-64 max-w-[calc(100vw-2rem)]" />}
     </div>
   );
 }
