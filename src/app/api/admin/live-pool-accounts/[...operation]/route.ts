@@ -60,6 +60,7 @@ export async function POST(request: NextRequest, context: Context) {
       output: rotationOptions ? livePoolConfirmationSchema : poolUpdated, unavailable,
       timeoutMs: rotationOptions ? undefined : 35_000, unavailableError: [
         walletCredentialStorageUnavailable, providerVerificationUnavailable.inter, providerVerificationUnavailable.mercadoPagoLive,
+        providerVerificationUnavailable.wooviLive,
       ] });
   const options = operation.length === 2 && action === "options";
   if ((operation.length === 1 || options) && section === "wallet-routing")
@@ -78,5 +79,6 @@ export async function POST(request: NextRequest, context: Context) {
         walletCredentialStorageUnavailable,
         { code: "EFI_WEBHOOK_UNAVAILABLE", message: "A Efí está indisponível para configurar o webhook." },
         { code: "INTER_WEBHOOK_UNAVAILABLE", message: "O Inter está indisponível para configurar o webhook." },
+        { code: "WOOVI_WEBHOOK_UNAVAILABLE", message: "A Woovi está indisponível para configurar o webhook. Tente novamente em instantes." },
       ] }) });
 }

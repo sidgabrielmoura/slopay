@@ -22,6 +22,7 @@ import { ApiError } from "@/lib/api-client";
 import { formatCentsToBrl } from "@/lib/money";
 import { contractFeeProviders, mtlsWebhookProviders, providerIn, walletProviderLabels, type WalletProviderCode } from "@/lib/payment-providers";
 import { interErrorMessages } from "../admin-inter-credentials";
+import { wooviErrorMessages } from "../admin-woovi-credentials";
 import { CopyableAddress } from "./copyable-address";
 import { livePoolControls, liveWalletControlDraft, type LiveWalletControlDraft, type walletControlsSchema } from "../admin-live-pool-accounts";
 
@@ -73,7 +74,7 @@ export function LiveWalletControlsDialog(props: Props) {
         } catch (error) {
           if (!("sessionConfirmation" in proof && isExpiredOperationConfirmation(error)) &&
               (!(error instanceof ApiError) || !["INTEGRATION_CODE_REJECTED", "INTEGRATION_PASSKEY_REJECTED"].includes(error.code ?? ""))) {
-            setFailure(error instanceof ApiError ? error.message || interErrorMessages[error.code ?? ""] || "Não foi possível salvar."
+            setFailure(error instanceof ApiError ? wooviErrorMessages[error.code ?? ""] || error.message || interErrorMessages[error.code ?? ""] || "Não foi possível salvar."
               : error instanceof Error ? error.message : "Não foi possível salvar.");
           }
           throw error;
@@ -87,6 +88,9 @@ export function LiveWalletControlsDialog(props: Props) {
         {review.withdraws && <p className="tabular-nums">Tarifa por saque {formatCentsToBrl(review.feeLimit ?? 0)}</p>}
         {review.receives && (review.contractReceiptFixedFeeCents ?? review.efiReceiptFixedFeeCents) !== undefined && (
           <p className="tabular-nums">Tarifa contratada por recebimento {formatCentsToBrl(review.contractReceiptFixedFeeCents ?? review.efiReceiptFixedFeeCents ?? 0)} + {percent.format((review.contractReceiptFeeBps ?? review.efiReceiptFeeBps ?? 0) / 10_000)}</p>
+        )}
+        {review.receives && review.contractReceiptMinFeeCents !== undefined && review.contractReceiptMaxFeeCents !== undefined && (
+          <p className="tabular-nums">Tarifa por recebimento entre {formatCentsToBrl(review.contractReceiptMinFeeCents)} e {formatCentsToBrl(review.contractReceiptMaxFeeCents)}</p>
         )}
       </div>
       {failure && <OperationFailure message={failure} />}
@@ -131,13 +135,17 @@ function WalletSettingsForm({ poolId, data, onReview, onCancel }: {
   const efi = provider === "EFI";
   const inter = provider === "INTER";
   const mercadoPago = provider === "MERCADO_PAGO";
+  const woovi = provider === "WOOVI";
   const contract = providerIn(contractFeeProviders, provider);
   const mtls = providerIn(mtlsWebhookProviders, provider);
   const withdrawalsSupported = data.withdrawalsSupported !== false;
   const fees = contractFees(data);
   const [withdraws, setWithdraws] = useState(withdrawalsSupported && data.withdraws);
-  const [feeLimit, setFeeLimit] = useState(data.feeLimit ?? 0);
+  // Woovi starts from the usual contract: 0,80% with R$ 0,50 to R$ 5,00 per receipt and R$ 1,00 per withdrawal.
+  const [feeLimit, setFeeLimit] = useState(data.feeLimit ?? (woovi ? 100 : 0));
   const [receiptFixedFee, setReceiptFixedFee] = useState(fees.fixed ?? 0);
+  const [receiptMinFee, setReceiptMinFee] = useState(data.contractReceiptMinFeeCents ?? 50);
+  const [receiptMaxFee, setReceiptMaxFee] = useState(data.contractReceiptMaxFeeCents ?? 500);
   const [error, setError] = useState("");
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -153,14 +161,23 @@ function WalletSettingsForm({ poolId, data, onReview, onCancel }: {
       return;
     }
     if (contract && receives && !/^\d{1,2}(?:[.,]\d{1,2})?$/.test(percentage)) {
-      setError(`Informe o percentual contratado ${efi ? "na Efí" : "no " + providerLabel}, com até duas casas decimais.`);
+      setError(`Informe o percentual contratado ${efi || woovi ? "na " + providerLabel : "no " + providerLabel}, com até duas casas decimais.`);
+      return;
+    }
+    if (woovi && receives && receiptMinFee > receiptMaxFee) {
+      setError("A tarifa mínima por recebimento não pode ser maior que a máxima.");
+      return;
+    }
+    if (woovi && (receives || withdraws) && !data.eventsUrl) {
+      setError("Configure a origem HTTPS do webhook da Woovi no servidor para habilitar a carteira.");
       return;
     }
     const result = liveWalletControlDraft.safeParse({ poolId, receives, withdraws: withdrawalsSupported && withdraws,
       feeLimit: withdraws ? feeLimit : undefined, eventsToken, validationToken,
       ...(mercadoPago && { mercadoPagoWebhookConfirmed: webhookConfirmed, mercadoPagoSignatureConfirmed: signatureConfirmed,
         mercadoPagoCredentialVersion: data.credentialVersion }),
-      ...(contract && receives && contractFeeFields(provider, receiptFixedFee, Math.round(Number(percentage.replace(",", ".")) * 100))) });
+      ...(contract && receives && contractFeeFields(provider, receiptFixedFee, Math.round(Number(percentage.replace(",", ".")) * 100))),
+      ...(woovi && receives && { contractReceiptMinFeeCents: receiptMinFee, contractReceiptMaxFeeCents: receiptMaxFee }) });
     if (mtls && (receives || withdraws) && !data.eventsUrl) {
       setError(`Configure o endereço mTLS ${efi ? "da Efí" : "do " + providerLabel} no servidor para habilitar a carteira.`);
       return;
@@ -189,7 +206,7 @@ function WalletSettingsForm({ poolId, data, onReview, onCancel }: {
           {withdraws && <div className="grid gap-2">
             <div className="flex items-center gap-1">
               <label htmlFor={id + "-fee"} className="text-sm font-medium">
-                {efi ? "Tarifa contratada por saque na Efí" : contract ? `Tarifa contratada por saque no ${providerLabel}` : "Tarifa máxima por saque"}
+                {efi || woovi ? `Tarifa contratada por saque na ${providerLabel}` : contract ? `Tarifa contratada por saque no ${providerLabel}` : "Tarifa máxima por saque"}
               </label>
               {!contract && <HelpTooltip label="Sobre a tarifa máxima por saque">
                 O Slopay reserva o valor do saque mais este teto. Na liquidação, desconta a tarifa efetiva do provedor e libera a diferença.
@@ -210,9 +227,19 @@ function WalletSettingsForm({ poolId, data, onReview, onCancel }: {
                 <div className="grid gap-2">
                   <label htmlFor={id + "-receipt-percent"} className="text-sm font-medium">Tarifa percentual (%)</label>
                   <Input id={id + "-receipt-percent"} name="receiptPercentage" inputMode="decimal" required maxLength={5} className="tabular-nums"
-                    defaultValue={fees.bps == null ? "" : String(fees.bps / 100).replace(".", ",")}
+                    defaultValue={fees.bps == null ? (woovi ? "0,80" : "") : String(fees.bps / 100).replace(".", ",")}
                     placeholder="0,00" />
                 </div>
+                {woovi && <>
+                  <div className="grid gap-2">
+                    <label htmlFor={id + "-receipt-min"} className="text-sm font-medium">Tarifa mínima</label>
+                    <CurrencyInput id={id + "-receipt-min"} valueInCents={receiptMinFee} maxInCents={100000} onValueChange={setReceiptMinFee} />
+                  </div>
+                  <div className="grid gap-2">
+                    <label htmlFor={id + "-receipt-max"} className="text-sm font-medium">Tarifa máxima</label>
+                    <CurrencyInput id={id + "-receipt-max"} valueInCents={receiptMaxFee} maxInCents={100000} onValueChange={setReceiptMaxFee} />
+                  </div>
+                </>}
               </div>
             </div>
           )}
@@ -236,6 +263,16 @@ function WalletSettingsForm({ poolId, data, onReview, onCancel }: {
                 O Mercado Pago liberou Payouts e confirmou a chave pública.
               </label>
             </>}
+          </div>
+        ) : woovi ? (
+          <div className="grid min-w-0 gap-2 text-sm">
+            <p className="font-medium">Webhook da Woovi</p>
+            {data.eventsUrl ? <CopyableAddress id={id + "-woovi-webhook"} value={data.eventsUrl} />
+              : <p className="text-pretty text-muted-foreground">Origem HTTPS do webhook pendente no servidor. Sem ela, a carteira não pode ser habilitada.</p>}
+            <p role="status" className="text-pretty text-muted-foreground">
+              {data.wooviWebhookConfigured ? "Webhook registrado na Woovi."
+                : "Ao salvar com recebimentos ou saques habilitados, o Slopay registra este webhook na Woovi."}
+            </p>
           </div>
         ) : inter ? (
           <MtlsWebhook id={id + "-inter-webhook"} provider={providerLabel} url={data.eventsUrl ?? null} path={data.eventsPath} />

@@ -26,6 +26,7 @@ export const providerVerificationUnavailable = {
     code: "MERCADO_PAGO_SANDBOX_VERIFICATION_UNAVAILABLE",
     message: "O Mercado Pago está indisponível para verificar a carteira. Tente novamente em instantes.",
   },
+  wooviLive: { code: "WOOVI_VERIFICATION_UNAVAILABLE", message: "A Woovi está indisponível para verificar a carteira de produção. Tente novamente em instantes." },
   mercadoPagoLive: {
     code: "MERCADO_PAGO_VERIFICATION_UNAVAILABLE",
     message: "O Mercado Pago está indisponível para verificar a carteira de produção. Tente novamente em instantes.",

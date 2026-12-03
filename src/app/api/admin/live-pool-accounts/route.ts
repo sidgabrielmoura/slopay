@@ -21,6 +21,7 @@ export function POST(request: NextRequest) {
     path: "/admin/live-pool-accounts", input: livePoolRegisterSchema, inputMaxBytes: poolCredentialBodyMaxBytes, output: livePoolCreatedSchema,
     unavailable: livePoolUnavailable, timeoutMs: 35_000, unavailableError: [
       walletCredentialStorageUnavailable, providerVerificationUnavailable.inter, providerVerificationUnavailable.mercadoPagoLive,
+        providerVerificationUnavailable.wooviLive,
     ],
   });
 }

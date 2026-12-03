@@ -14,7 +14,7 @@ export const walletProviderLabels: Record<WalletProviderCode, string> = {
 };
 
 /** Providers whose receipt and withdrawal fees come from the contract typed in the wallet controls. */
-export const contractFeeProviders = ["EFI", "INTER", "MERCADO_PAGO"] as const satisfies readonly WalletProviderCode[];
+export const contractFeeProviders = ["EFI", "INTER", "MERCADO_PAGO", "WOOVI"] as const satisfies readonly WalletProviderCode[];
 
 /** Providers whose webhooks arrive through the mTLS proxy configured on the server. */
 export const mtlsWebhookProviders = ["EFI", "INTER"] as const satisfies readonly WalletProviderCode[];

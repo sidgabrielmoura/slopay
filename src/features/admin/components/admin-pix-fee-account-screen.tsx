@@ -88,7 +88,7 @@ export function AdminPixFeeAccountScreen({ user, accountId }: { user: AdminIdent
                         : wallet.feeSource === "CONTRACT" ? "Aguardando o cadastro das tarifas contratadas." : "Esta carteira ainda aguarda a primeira consulta."}
                     </p>
                     {wallet.feeSource === "CONTRACT" && <p className="text-pretty text-sm text-muted-foreground">
-                      {wallet.providerCode === "EFI" ? "Valores contratados na Efí"
+                      {wallet.providerCode === "EFI" || wallet.providerCode === "WOOVI" ? `Valores contratados na ${walletProviderLabels[wallet.providerCode]}`
                         : wallet.providerCode ? `Valores contratados no ${walletProviderLabels[wallet.providerCode]}` : "Valores contratados com o provedor"}, informados nas configurações da carteira.
                     </p>}
                     {wallet.feeSource === "PROVIDER" && !wallet.canRefresh && <p className="text-pretty text-sm text-muted-foreground">A consulta de tarifas está indisponível nesta carteira.</p>}

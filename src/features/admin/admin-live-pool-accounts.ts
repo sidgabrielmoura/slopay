@@ -10,10 +10,11 @@ import { adminPaginationSchema } from "./admin-pending";
 import { efiCredentialsSchema } from "./admin-efi-credentials";
 import { interCredentialsSchema } from "./admin-inter-credentials";
 import { mercadoPagoLiveCredentialsSchema, mercadoPagoSellerId } from "./admin-mercado-pago-credentials";
+import { wooviAccountId, wooviCredentialsSchema } from "./admin-woovi-credentials";
 import { poolEligibleList, poolOwnersList, poolUpdated, type PoolPolicyInput } from "./admin-pool-accounts";
 
 const endpoint = "/api/admin/live-pool-accounts";
-const account = z.object({ id: z.uuid(), name: z.string(), walletId: z.union([z.uuid(), mercadoPagoSellerId]),
+const account = z.object({ id: z.uuid(), name: z.string(), walletId: z.union([z.uuid(), mercadoPagoSellerId, wooviAccountId]),
   providerCode: walletProviderSchema.default("ASAAS"), verifiedAt: z.iso.datetime({ offset: true }),
   mercadoPagoPublicKey: z.string().max(512).nullish() });
 const confirmation = z.string().max(1024).regex(/^[\w-]+\.[\w-]+\.[\w-]+$/);
@@ -37,16 +38,21 @@ const mercadoPagoCredential = z.strictObject({
   provider: z.literal("MERCADO_PAGO"),
   mercadoPago: mercadoPagoLiveCredentialsSchema,
 });
+const wooviCredential = z.strictObject({
+  provider: z.literal("WOOVI"),
+  woovi: wooviCredentialsSchema,
+});
 const asaasWalletDraft = asaasCredential.extend(walletIdentity);
 const efiWalletDraft = efiCredential.extend(walletIdentity);
 const interWalletDraft = interCredential.extend(walletIdentity);
 const mercadoPagoWalletDraft = mercadoPagoCredential.extend({ ...walletIdentity, walletId: mercadoPagoSellerId });
-export const livePoolDraftSchema = z.union([asaasWalletDraft, efiWalletDraft, interWalletDraft, mercadoPagoWalletDraft]);
+const wooviWalletDraft = wooviCredential.extend({ ...walletIdentity, walletId: wooviAccountId });
+export const livePoolDraftSchema = z.union([asaasWalletDraft, efiWalletDraft, interWalletDraft, mercadoPagoWalletDraft, wooviWalletDraft]);
 export const livePoolConfirmationSchema = passkeyOptionsSchema.extend({ confirmation });
-export const livePoolKeyDraft = z.union([asaasCredential, efiCredential, interCredential, mercadoPagoCredential]);
+export const livePoolKeyDraft = z.union([asaasCredential, efiCredential, interCredential, mercadoPagoCredential, wooviCredential]);
 const confirmationFields = { confirmation, proof: integrationProofSchema };
 export const livePoolKeyProof = z.union([asaasCredential.extend(confirmationFields), efiCredential.extend(confirmationFields),
-  interCredential.extend(confirmationFields), mercadoPagoCredential.extend(confirmationFields)]);
+  interCredential.extend(confirmationFields), mercadoPagoCredential.extend(confirmationFields), wooviCredential.extend(confirmationFields)]);
 export const liveWalletCloseDraft = z.strictObject({
   reason: z.string().trim().min(1).max(600).regex(/^(?:[^\p{Cc}\p{Cf}]|[\r\n])*$/u),
 });
@@ -54,7 +60,7 @@ export const liveWalletCloseProof = liveWalletCloseDraft.extend({ proof: integra
 export const liveWalletClosed = z.object({ closed: z.literal(true) });
 export const liveWalletDeleted = z.object({ deleted: z.literal(true) });
 export const livePoolRegisterSchema = z.union([asaasWalletDraft.extend(confirmationFields), efiWalletDraft.extend(confirmationFields),
-  interWalletDraft.extend(confirmationFields), mercadoPagoWalletDraft.extend(confirmationFields)]);
+  interWalletDraft.extend(confirmationFields), mercadoPagoWalletDraft.extend(confirmationFields), wooviWalletDraft.extend(confirmationFields)]);
 export const livePoolCreatedSchema = z.object({ account });
 export const livePoolListSchema = z.object({ available: z.boolean(), canRotate: z.boolean().default(false),
   items: z.array(account.extend({ receives: z.boolean().default(false), withdraws: z.boolean().default(false) })).max(8),
@@ -112,6 +118,10 @@ export const walletControlsSchema = z.object({
   // Neutral contract fees (EFI and INTER); older backends only send efiReceipt*.
   contractReceiptFixedFeeCents: z.int().nonnegative().nullish(),
   contractReceiptFeeBps: z.int().nonnegative().nullish(),
+  // Woovi only: bounds of the contract receipt fee.
+  contractReceiptMinFeeCents: z.int().nonnegative().nullish(),
+  contractReceiptMaxFeeCents: z.int().nonnegative().nullish(),
+  wooviWebhookConfigured: z.boolean().optional(),
   withdrawalsSupported: z.boolean().optional(),
   mercadoPagoSignatureConfirmed: z.boolean().optional(),
   mercadoPagoPublicKey: z.string().max(512).nullish(),
@@ -125,6 +135,8 @@ export const liveWalletControlDraft = z.strictObject({
   efiReceiptFeeBps: z.int().min(0).max(9999).optional(),
   contractReceiptFixedFeeCents: z.int().min(0).max(100000).optional(),
   contractReceiptFeeBps: z.int().min(0).max(9999).optional(),
+  contractReceiptMinFeeCents: z.int().min(0).max(100000).optional(),
+  contractReceiptMaxFeeCents: z.int().min(0).max(100000).optional(),
   mercadoPagoSignatureConfirmed: z.boolean().optional(),
   mercadoPagoWebhookConfirmed: z.boolean().optional(),
   mercadoPagoCredentialVersion: z.int().positive().optional(),

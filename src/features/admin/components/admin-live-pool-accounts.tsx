@@ -13,6 +13,8 @@ import { IntegrationConfirmationDialog } from "@/features/integrations/component
 import { ApiError } from "@/lib/api-client";
 import { readEfiWalletCredentials } from "../admin-efi-credentials";
 import { readMercadoPagoCredentials } from "../admin-mercado-pago-credentials";
+import { readWooviCredentials, wooviErrorMessages, wooviLiveCredentialsHelp } from "../admin-woovi-credentials";
+import { SecretInput } from "@/components/ui/secret-input";
 import {
   InterFieldError, interErrorMessages, interFieldFromIssue, interFieldMessages, readInterWalletCredentials, type InterField,
 } from "../admin-inter-credentials";
@@ -59,7 +61,7 @@ export function LiveWalletDialog({ wallet, registrationProviders, onClose, resto
   const canSubmit = Boolean(wallet) || registrationProviders.includes(provider);
   const identifier = provider === "MERCADO_PAGO" ? {
     label: "ID da conta vendedora", help: "Use o ID numérico da conta vendedora de produção.",
-  } : walletIdentifierCopy[provider];
+  } : provider === "WOOVI" ? { label: "ID da conta Woovi", help: wooviLiveCredentialsHelp } : walletIdentifierCopy[provider];
 
   function showFieldError(field: InterField) {
     setFieldError({ field, message: interFieldMessages[field], attempt: ++attempts.current });
@@ -76,6 +78,7 @@ export function LiveWalletDialog({ wallet, registrationProviders, onClose, resto
       input = { ...identity, provider, mercadoPago: { ...readMercadoPagoCredentials(form), payoutAccessToken,
         ...(wallet && { regenerateSigningKey: form.get("regenerateSigningKey") === "on" }) } };
     }
+    if (provider === "WOOVI") input = { ...identity, provider, woovi: readWooviCredentials(form) };
     if (provider === "EFI" || provider === "INTER") {
       setReading(true);
       try {
@@ -99,6 +102,7 @@ export function LiveWalletDialog({ wallet, registrationProviders, onClose, resto
       }
       setFailure(provider === "EFI" ? "Confira a chave Pix aleatória e as credenciais da Efí."
         : provider === "MERCADO_PAGO" ? "Confira o ID da conta vendedora e os tokens de produção do Mercado Pago."
+        : provider === "WOOVI" ? (section === "walletId" ? "Informe o ID da conta Woovi: 24 caracteres hexadecimais." : "Confira o AppID de Produção da Woovi.")
         : section === "name" ? "Confira o nome da carteira."
         : "Confira o ID da carteira e a chave de API de produção.");
       return;
@@ -135,7 +139,7 @@ export function LiveWalletDialog({ wallet, registrationProviders, onClose, resto
           }
         } catch (error) {
           if (error instanceof ApiError && !["INTEGRATION_CODE_REJECTED", "INTEGRATION_PASSKEY_REJECTED"].includes(error.code ?? "")) {
-            setFailure(error.message || interErrorMessages[error.code ?? ""] || "Não foi possível verificar a carteira.");
+            setFailure(wooviErrorMessages[error.code ?? ""] || error.message || interErrorMessages[error.code ?? ""] || "Não foi possível verificar a carteira.");
           }
           throw error;
         } finally {
@@ -148,7 +152,7 @@ export function LiveWalletDialog({ wallet, registrationProviders, onClose, resto
         <CopyableAddress id={id + "-public-key"} value={publicKey} copiedMessage="Chave pública copiada." />
       </div> : <p className="text-pretty text-sm text-muted-foreground">
         {wallet ? "As novas credenciais já estão registradas para esta carteira."
-          : provider === "INTER" ? "Carteira verificada. Em Configurar, informe as tarifas contratadas e habilite recebimentos e saques."
+          : provider === "INTER" || provider === "WOOVI" ? "Carteira verificada. Em Configurar, informe as tarifas contratadas e habilite recebimentos e saques."
           : "As credenciais foram verificadas. A carteira aguarda habilitação para movimentar valores."}
       </p>}>
       <div className="min-w-0 rounded-lg border border-border bg-muted/40 p-4">
@@ -218,6 +222,12 @@ export function LiveWalletDialog({ wallet, registrationProviders, onClose, resto
           </div>}
           {provider === "EFI" && <EfiWalletFields id={id} />}
           {provider === "INTER" && <InterWalletFields id={id} error={fieldError} />}
+          {provider === "WOOVI" && <div className="grid gap-2">
+            <label htmlFor={id + "-woovi-app-id"} className="text-sm font-medium">AppID de produção</label>
+            <SecretInput id={id + "-woovi-app-id"} name="appId" revealLabel="AppID" className="h-11 font-mono" required maxLength={512}
+              autoFocus={Boolean(wallet)} aria-describedby={wallet ? id + "-woovi-help" : undefined} />
+            {wallet && <p id={id + "-woovi-help"} className="text-pretty text-sm text-muted-foreground">{wooviLiveCredentialsHelp}</p>}
+          </div>}
           {provider === "MERCADO_PAGO" && <>
             <div className="grid gap-2">
               <label htmlFor={id + "-mp-token"} className="text-sm font-medium">Access Token de produção</label>

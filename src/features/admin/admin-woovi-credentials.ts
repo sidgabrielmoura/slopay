@@ -27,6 +27,9 @@ export const wooviFieldMessages: Record<WooviField, string> = {
   appId: "Confira o AppID. Copie o valor completo gerado em API/Plugins.",
 };
 
+export const wooviLiveCredentialsHelp =
+  "Use o AppID de uma API criada em Produção na Woovi e o ID da conta exibido em Contas → Detalhes da conta.";
+
 export const wooviCredentialsHelp =
   "Em app.woovi-sandbox.com, API/Plugins → Nova API/Plugin, tipo API: copie o AppID. Em Contas → Detalhes da conta: copie o ID da conta.";
 
@@ -38,4 +41,9 @@ export const wooviWebhookInstructions =
 /** Messages for the backend codes, preferred over the response text. */
 export const wooviErrorMessages: Record<string, string> = {
   WOOVI_SANDBOX_CREDENTIALS_REJECTED: "A Woovi recusou o AppID. Confira se ele é da conta Sandbox informada.",
+  WOOVI_CREDENTIALS_REJECTED: "A Woovi recusou o AppID. Use o AppID de uma API de Produção da conta informada.",
+  WOOVI_WEBHOOK_REQUIRED: "Configure a origem HTTPS do webhook da Woovi no servidor para habilitar a carteira.",
+  WOOVI_WEBHOOK_REJECTED: "A Woovi recusou o cadastro do webhook. Confira a API de Produção desta carteira.",
+  WOOVI_WALLET_TERMS_REQUIRED: "Informe as tarifas contratadas na Woovi para habilitar os recebimentos.",
+  WOOVI_WALLET_CREDENTIAL_CHANGED: "As credenciais desta carteira mudaram. Feche e abra a configuração novamente.",
 };
