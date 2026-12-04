@@ -43,15 +43,15 @@ export function LiveLogin({ returnTo }: { returnTo?: string }) {
     setError(null);
 
     try {
-      const result = await turnstile.withToken(token => authApiService.login(value(data, "email"), value(data, "password"), token));
-
-      if ("requires2FA" in result) {
-        form.reset();
-        setNeedsFactor(true);
-        return;
-      }
-
-      await finishLogin(result.user);
+      await turnstile.withToken(async token => {
+        const result = await authApiService.login(value(data, "email"), value(data, "password"), token);
+        if ("requires2FA" in result) {
+          form.reset();
+          setNeedsFactor(true);
+          return;
+        }
+        await finishLogin(result.user);
+      });
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Não foi possível entrar.");
     } finally {

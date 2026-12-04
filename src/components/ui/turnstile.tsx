@@ -9,7 +9,7 @@ import {
 type TurnstileOptions = {
   sitekey: string;
   action: TurnstileAction;
-  appearance: "interaction-only";
+  appearance: "execute" | "interaction-only";
   execution: "execute";
   language: "pt-br";
   size: "compact" | "flexible";
@@ -79,20 +79,27 @@ function loadTurnstile() {
 }
 
 async function executeChallenge(api: TurnstileApi, element: HTMLDivElement, sitekey: string,
-  action: TurnstileAction, signal: AbortSignal): Promise<string> {
+  action: TurnstileAction, signal: AbortSignal) {
   signal.throwIfAborted();
   let id: string | undefined;
   let timeout: number | undefined;
   let onAbort: (() => void) | undefined;
+  const remove = () => {
+    if (!id) return;
+    const widgetId = id;
+    id = undefined;
+    api.remove(widgetId);
+  };
   try {
-    return await new Promise<string>((resolve, reject) => {
+    const token = await new Promise<string>((resolve, reject) => {
       const fail = () => reject(rejected());
       onAbort = () => reject(signal.reason);
       signal.addEventListener("abort", onAbort, { once: true });
       timeout = window.setTimeout(fail, challengeTimeoutMs);
       try {
         id = api.render(element, {
-          sitekey, action, appearance: "interaction-only", execution: "execute", language: "pt-br", theme: "auto",
+          sitekey, action, appearance: action === "login" ? "execute" : "interaction-only",
+          execution: "execute", language: "pt-br", theme: "auto",
           size: (element.parentElement?.clientWidth ?? 320) < 320 ? "compact" : "flexible",
           retry: "never", "response-field": false, "refresh-expired": "never", "refresh-timeout": "never",
           callback: resolve,
@@ -107,10 +114,13 @@ async function executeChallenge(api: TurnstileApi, element: HTMLDivElement, site
         reject(unavailable());
       }
     });
+    return { token, remove };
+  } catch (error) {
+    remove();
+    throw error;
   } finally {
     window.clearTimeout(timeout);
     if (onAbort) signal.removeEventListener("abort", onAbort);
-    if (id) api.remove(id);
   }
 }
 
@@ -135,22 +145,27 @@ export function useTurnstile(action: TurnstileAction) {
     if (!element || active.current) throw unavailable();
     const attempt = new AbortController();
     active.current = attempt;
-    let token: string | undefined;
+    let challenge: Awaited<ReturnType<typeof executeChallenge>> | undefined;
     let challengeError: ApiError | undefined;
+    const removeWidget = () => challenge?.remove();
+    attempt.signal.addEventListener("abort", removeWidget, { once: true });
     try {
-      token = await executeChallenge(await loadTurnstile(), element, turnstileSiteKey, action, attempt.signal);
-    } catch (error) {
-      if (!(error instanceof ApiError)) throw error;
-      challengeError = error;
-    } finally {
-      active.current = null;
-    }
-    attempt.signal.throwIfAborted();
-    try {
-      return await submit(token);
+      try {
+        challenge = await executeChallenge(await loadTurnstile(), element, turnstileSiteKey, action, attempt.signal);
+      } catch (error) {
+        if (!(error instanceof ApiError)) throw error;
+        challengeError = error;
+      }
+      if (action !== "login") removeWidget();
+      attempt.signal.throwIfAborted();
+      return await submit(challenge?.token);
     } catch (error) {
       if (challengeError && error instanceof ApiError && error.code === "TURNSTILE_REQUIRED") throw challengeError;
       throw error;
+    } finally {
+      attempt.signal.removeEventListener("abort", removeWidget);
+      removeWidget();
+      active.current = null;
     }
   }, [action]);
 
