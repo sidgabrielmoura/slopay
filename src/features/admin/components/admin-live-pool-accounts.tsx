@@ -13,6 +13,7 @@ import { IntegrationConfirmationDialog } from "@/features/integrations/component
 import { ApiError } from "@/lib/api-client";
 import { readEfiWalletCredentials } from "../admin-efi-credentials";
 import { readMercadoPagoCredentials } from "../admin-mercado-pago-credentials";
+import { efiErrorMessages } from "../admin-efi-credentials";
 import { readWooviCredentials, wooviErrorMessages, wooviLiveCredentialsHelp } from "../admin-woovi-credentials";
 import { SecretInput } from "@/components/ui/secret-input";
 import {
@@ -146,7 +147,7 @@ export function LiveWalletDialog({ wallet, registrationProviders, onClose, resto
           }
         } catch (error) {
           if (error instanceof ApiError && !["INTEGRATION_CODE_REJECTED", "INTEGRATION_PASSKEY_REJECTED"].includes(error.code ?? "")) {
-            setFailure(wooviErrorMessages[error.code ?? ""] || error.message || interErrorMessages[error.code ?? ""] || "Não foi possível verificar a carteira.");
+            setFailure(wooviErrorMessages[error.code ?? ""] || error.message || interErrorMessages[error.code ?? ""] || efiErrorMessages[error.code ?? ""] || "Não foi possível verificar a carteira.");
           }
           throw error;
         } finally {

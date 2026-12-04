@@ -21,6 +21,7 @@ import { IntegrationConfirmationDialog } from "@/features/integrations/component
 import { ApiError } from "@/lib/api-client";
 import { formatCentsToBrl } from "@/lib/money";
 import { contractFeeProviders, mtlsWebhookProviders, providerIn, walletProviderLabels, type WalletProviderCode } from "@/lib/payment-providers";
+import { efiErrorMessages } from "../admin-efi-credentials";
 import { interErrorMessages } from "../admin-inter-credentials";
 import { wooviErrorMessages } from "../admin-woovi-credentials";
 import { CopyableAddress } from "./copyable-address";
@@ -74,7 +75,7 @@ export function LiveWalletControlsDialog(props: Props) {
         } catch (error) {
           if (!("sessionConfirmation" in proof && isExpiredOperationConfirmation(error)) &&
               (!(error instanceof ApiError) || !["INTEGRATION_CODE_REJECTED", "INTEGRATION_PASSKEY_REJECTED"].includes(error.code ?? ""))) {
-            setFailure(error instanceof ApiError ? wooviErrorMessages[error.code ?? ""] || error.message || interErrorMessages[error.code ?? ""] || "Não foi possível salvar."
+            setFailure(error instanceof ApiError ? wooviErrorMessages[error.code ?? ""] || error.message || interErrorMessages[error.code ?? ""] || efiErrorMessages[error.code ?? ""] || "Não foi possível salvar."
               : error instanceof Error ? error.message : "Não foi possível salvar.");
           }
           throw error;
@@ -288,12 +289,11 @@ function WalletSettingsForm({ poolId, data, onReview, onCancel }: {
             </p>
           </div>
         ) : inter ? (
-          <MtlsWebhook id={id + "-inter-webhook"} provider={providerLabel} url={data.eventsUrl ?? null} path={data.eventsPath} />
+          <MtlsWebhook id={id + "-inter-webhook"} of="do Inter" target="na chave Pix e no webhook de pagamentos do Inter"
+            url={data.eventsUrl ?? null} path={data.eventsPath} />
         ) : efi ? (
-          <div className="grid gap-1 text-sm">
-            <p className="font-medium">Webhook Pix da Efí</p>
-            <p className="wrap-anywhere text-muted-foreground">{data.eventsUrl ?? "Endereço mTLS pendente no servidor."}</p>
-          </div>
+          <MtlsWebhook id={id + "-efi-webhook"} of="da Efí" target="na chave Pix da carteira na Efí"
+            url={data.eventsUrl ?? null} path={data.eventsPath} />
         ) : <>
         <p className="text-pretty text-sm text-muted-foreground">Use a URL pública do backend, seguida dos caminhos abaixo, na configuração da carteira no provedor.</p>
         <WalletTokenField id={id + "-events"} name="eventsToken" label="Token do webhook de eventos" tokenLabel="do webhook de eventos"
@@ -384,14 +384,15 @@ function WalletTokenField({ id, name, label, tokenLabel, path, configured, requi
   );
 }
 
-function MtlsWebhook({ id, provider, url, path }: { id: string; provider: string; url: string | null; path: string }) {
+/** `of` carries the article ("do Inter", "da Efí"); `target` says where the backend registers the address. */
+function MtlsWebhook({ id, of, target, url, path }: { id: string; of: string; target: string; url: string | null; path: string }) {
   return (
     <div className="grid min-w-0 gap-2 text-sm">
       <div className="flex min-w-0 items-center gap-1">
-        <p className="font-medium">Webhook Pix do {provider}</p>
-        <HelpTooltip label={"Como funciona o webhook do " + provider}>
-          Ao salvar com recebimentos ou saques habilitados, o Slopay registra este endereço na chave Pix e no webhook de pagamentos do {provider}.
-          O servidor precisa aceitar o certificado de cliente do {provider} (mTLS) neste endereço.
+        <p className="font-medium">Webhook Pix {of}</p>
+        <HelpTooltip label={"Como funciona o webhook " + of}>
+          Ao salvar com recebimentos ou saques habilitados, o Slopay registra este endereço {target}.
+          O servidor precisa aceitar o certificado de cliente {of} (mTLS) neste endereço.
         </HelpTooltip>
       </div>
       {!url && <p className="text-pretty text-muted-foreground">Endereço mTLS pendente no servidor. Sem ele, a carteira não pode ser habilitada.</p>}

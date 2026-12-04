@@ -20,3 +20,12 @@ export async function readEfiWalletCredentials(form: FormData) {
     throw new Error("Não foi possível ler o certificado. Selecione o arquivo novamente.");
   }
 }
+
+/** Fallback messages for the backend codes, used when the response carries no message of its own. */
+export const efiErrorMessages: Record<string, string> = {
+  EFI_WEBHOOK_REQUIRED: "Configure o endereço mTLS da Efí no servidor.",
+  EFI_WEBHOOK_DIFFERENT: "A chave Pix já está vinculada a outro webhook na Efí.",
+  EFI_WEBHOOK_REJECTED: "A Efí recusou o cadastro do webhook. Confira o certificado e o endpoint mTLS.",
+  EFI_CERTIFICATE_REJECTED: "A Efí recusou o certificado da carteira. Confira se o arquivo e a senha são de Produção.",
+  EFI_INSUFFICIENT_SCOPES: "Confira as permissões da aplicação na Efí, incluindo Consultar e Alterar Webhooks.",
+};
