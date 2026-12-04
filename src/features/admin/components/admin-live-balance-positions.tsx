@@ -77,11 +77,12 @@ function WalletPositionRow({ item, writable, canRotate, refreshingId, refreshBal
   const switchId = useId();
   const [open, setOpen] = useState(false);
   const { can } = useAdminAccess();
-  const registrationOnly = item.providerCode === "PAGBANK";
-  const canRefresh = !item.closedAt && !registrationOnly && item.providerCode !== "MERCADO_PAGO" && can("admin.wallets.refresh");
+  const pagBank = item.providerCode === "PAGBANK";
+  const registrationOnly = pagBank && item.pagBankReceivingSupported !== true;
+  const canRefresh = !item.closedAt && !pagBank && item.providerCode !== "MERCADO_PAGO" && can("admin.wallets.refresh");
   const canConfigure = !item.closedAt && !registrationOnly && can("admin.wallets.configure");
   const canRotateKey = !item.closedAt && canRotate && can("admin.wallets.rotate");
-  const canClose = !item.closedAt && !registrationOnly && item.providerCode !== "MERCADO_PAGO" && can("admin.wallets.close");
+  const canClose = !item.closedAt && !pagBank && item.providerCode !== "MERCADO_PAGO" && can("admin.wallets.close");
   const canDelete = Boolean(item.closedAt) && can("admin.wallets.delete");
   const nextDialog = useRef<WalletChange | null>(null);
   const withdrawalStatus = item.withdrawalStatus && ruleStatusLabels[item.withdrawalStatus];
@@ -118,6 +119,7 @@ function WalletPositionRow({ item, writable, canRotate, refreshingId, refreshBal
           {item.closedAt ? <Badge variant="secondary">Encerrada</Badge>
             : registrationOnly ? <Badge variant="secondary">Somente cadastro</Badge>
             : item.paused ? <Badge variant="warning">Pausada</Badge>
+              : pagBank ? <Badge variant={item.receives ? "success" : "secondary"}>{item.receives ? "Recebimentos ativos" : "Recebimentos desativados"}</Badge>
               : withdrawalStatus ? <Badge variant={withdrawalStatus.variant}>{withdrawalStatus.label}</Badge>
                 : <span className="text-muted-foreground">—</span>}
         </div>

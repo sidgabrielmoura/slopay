@@ -33,6 +33,8 @@ export async function POST(request: NextRequest) {
           return pixResponse({ message: "O prazo deste link é insuficiente para gerar um Pix. Peça um novo link ao vendedor." }, 409);
         if (error?.code === "PIX_PAYER_EMAIL_REQUIRED")
           return pixResponse({ message: "Informe o e-mail do pagador." }, 422);
+        if (error?.code === "PIX_PAYER_NUMERIC_DOCUMENT_REQUIRED")
+          return pixResponse({ message: "Informe um CPF ou CNPJ numérico para pagar com Pix." }, 422);
       }
       await response.body?.cancel().catch(() => undefined);
       if (response.status === 404) return pixResponse({ message: checkoutLinkUnavailable }, 404);

@@ -98,7 +98,9 @@ export async function forwardPixRequest(
       if (payload && response.status === 422) {
         const data = await response.clone().json().catch(() => null);
         if (data?.code === "PIX_PAYER_EMAIL_REQUIRED")
-          return pixResponse({ code: data.code, message: "Informe o e-mail do pagador para emitir Pix pelo Mercado Pago." }, 422);
+          return pixResponse({ code: data.code, message: "Informe o e-mail do pagador para emitir Pix pela carteira selecionada." }, 422);
+        if (data?.code === "PIX_PAYER_NUMERIC_DOCUMENT_REQUIRED")
+          return pixResponse({ code: data.code, message: "Informe um CPF ou CNPJ numérico para emitir Pix pela carteira selecionada." }, 422);
       }
       if (payload && response.status === 400) {
         const data = await response.json().catch(() => null);

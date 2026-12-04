@@ -86,6 +86,7 @@ export const liveWalletPositionsSchema = z.object({
     verifiedAt: account.shape.verifiedAt.optional(),
     closedAt: z.iso.datetime({ offset: true }).nullish(),
     receives: z.boolean().default(false), withdraws: z.boolean().default(false),
+    pagBankReceivingSupported: z.boolean().optional(),
     defaultRoutingEnabled: z.boolean().optional(), paused: z.boolean().optional(),
     withdrawalStatus: ruleStatusFilter.exclude(["ALL"]).optional(),
     bookedCents: balanceInCents, reservedCents: balanceInCents, providerCents: balanceInCents.nullable(),

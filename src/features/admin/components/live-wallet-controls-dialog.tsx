@@ -136,6 +136,7 @@ function WalletSettingsForm({ poolId, data, onReview, onCancel }: {
   const inter = provider === "INTER";
   const mercadoPago = provider === "MERCADO_PAGO";
   const woovi = provider === "WOOVI";
+  const pagBank = provider === "PAGBANK";
   const contract = providerIn(contractFeeProviders, provider);
   const mtls = providerIn(mtlsWebhookProviders, provider);
   const withdrawalsSupported = data.withdrawalsSupported !== false;
@@ -170,6 +171,10 @@ function WalletSettingsForm({ poolId, data, onReview, onCancel }: {
     }
     if (woovi && (receives || withdraws) && !data.eventsUrl) {
       setError("Configure a origem HTTPS do webhook da Woovi no servidor para habilitar a carteira.");
+      return;
+    }
+    if (pagBank && receives && !data.eventsUrl) {
+      setError("Configure a origem HTTPS do webhook do PagBank no servidor para habilitar recebimentos.");
       return;
     }
     const result = liveWalletControlDraft.safeParse({ poolId, receives, withdraws: withdrawalsSupported && withdraws,
@@ -263,6 +268,14 @@ function WalletSettingsForm({ poolId, data, onReview, onCancel }: {
                 O Mercado Pago liberou Payouts e confirmou a chave pública.
               </label>
             </>}
+          </div>
+        ) : pagBank ? (
+          <div className="grid min-w-0 gap-2 text-sm">
+            <p className="font-medium">Webhook Pix do PagBank</p>
+            {data.eventsUrl ? <>
+              <CopyableAddress id={id + "-pagbank-webhook"} value={data.eventsUrl} />
+              <p className="text-pretty text-muted-foreground">O Slopay inclui esse endereço em cada cobrança para receber a confirmação do PagBank.</p>
+            </> : <p className="text-pretty text-muted-foreground">Endereço HTTPS do webhook pendente no servidor.</p>}
           </div>
         ) : woovi ? (
           <div className="grid min-w-0 gap-2 text-sm">

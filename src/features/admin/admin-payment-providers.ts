@@ -19,6 +19,7 @@ export const providerRecord = providerDraftSchema.extend({
   integrated: z.boolean(),
   supportedInEnvironment: z.boolean().optional(),
   registrationOnly: z.boolean().optional(),
+  receivingOnly: z.boolean().optional(),
   // Older backends omit it; see providerIntegrationStatus.
   supportedEnvironments: z.array(z.enum(["SANDBOX", "LIVE"])).max(2).optional(),
 });
@@ -31,6 +32,7 @@ export function providerIntegrationStatus(provider: ProviderRecord): { label: st
     label: "Cadastro em produção", available: false,
     hint: "Carteiras reais podem ser cadastradas. A ativação das operações Pix será disponibilizada na próxima etapa.",
   };
+  if (provider.receivingOnly) return { label: "Recebimento Pix", available: true, hint: "Habilite os recebimentos na configuração da carteira de produção." };
   if (provider.supportedInEnvironment !== false) return { label: "Integrado", available: true };
   // Older backends omit the environments; Mercado Pago only exists in the sandbox.
   const sandboxOnly = provider.supportedEnvironments ? !provider.supportedEnvironments.includes("LIVE") : provider.code === "MERCADO_PAGO";

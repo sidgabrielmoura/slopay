@@ -37,12 +37,15 @@ Os dois `POST` exigem `Content-Type: application/json`, `Idempotency-Key` e `amo
   "postbackUrl": "https://loja.example.com/webhooks/slopay",
   "payer": {
     "name": "Nome cadastrado do pagador",
-    "document": "<CPF ou CNPJ numérico do pagador>"
+    "document": "<CPF ou CNPJ numérico do pagador>",
+    "email": "pagador@example.com"
   }
 }
 ```
 
 Guarde o `id` da resposta. O campo opcional `externalId` vincula a cobrança à referência do pedido, com 1 a 128 caracteres ASCII sem espaços. O POST entrega em `qrCode` a imagem em Base64 (`encodedImage`), o Pix Copia e Cola (`payload`) e a validade (`expirationDate`). Se a emissão ainda estiver em andamento e `qrCode` vier nulo, repita o POST com a mesma chave de idempotência e o mesmo corpo após um intervalo.
+
+Inclua `payer.email` para emitir Pix pelo PagBank ou Mercado Pago. O PagBank também exige CPF ou CNPJ numérico. Quando o roteamento oferece uma carteira compatível com os dados enviados, o Slopay a utiliza.
 
 Use uma URL HTTPS pública em `postbackUrl` para receber o resultado da cobrança sem cadastro prévio. Para fazer o retorno do comprador pelo checkout do Slopay, informe `successUrl` e `failureUrl` na criação com `POST /v1/checkouts`. [Assinatura do postback](https://doc.slopay.com.br/webhooks/assinatura#postbacks-diretos)
 
