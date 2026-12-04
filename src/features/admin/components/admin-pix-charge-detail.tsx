@@ -12,6 +12,7 @@ import { SkeletonReveal } from "@/components/ui/skeleton-reveal";
 import { ToastNotice } from "@/components/ui/toast-notice";
 import { ApiError } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/dates";
+import { parseWalletProvider, walletProviderLabels } from "@/lib/payment-providers";
 import { formatCNPJ } from "@/lib/validators";
 import { movementOriginLabel } from "../admin-movement-origin";
 import { adminChargeStatusLabels, adminPixCharges, type AdminCharge, type AdminChargeStatus } from "../admin-pix-charges";
@@ -36,6 +37,7 @@ function ChargeFacts({ adminId, charge, qrAllowed, onScope }: {
   adminId: string; charge: AdminCharge; qrAllowed: boolean; onScope: ScopeCharge;
 }) {
   const { companyId, accountId } = charge;
+  const provider = parseWalletProvider(charge.providerCode);
   const settled = charge.status === "COMPLETED" || charge.status === "PARTIALLY_REFUNDED" || charge.status === "REFUNDED";
 
   async function copyId() {
@@ -68,7 +70,7 @@ function ChargeFacts({ adminId, charge, qrAllowed, onScope }: {
           {settled && charge.netInCents !== null && <CompanyField label="Valor líquido"><PanelAmount cents={charge.netInCents} /></CompanyField>}
           {settled && charge.feeInCents !== null && <CompanyField label="Tarifa registrada"><PanelAmount cents={charge.feeInCents} /></CompanyField>}
           {settled && charge.providerFeeInCents != null &&
-            <CompanyField label="Tarifa do provedor"><PanelAmount cents={charge.providerFeeInCents} /></CompanyField>}
+            <CompanyField label={provider ? `Tarifa ${walletProviderLabels[provider]}` : "Tarifa do provedor"}><PanelAmount cents={charge.providerFeeInCents} /></CompanyField>}
           {charge.slopayFeeInCents != null &&<CompanyField label="Tarifa Slopay"><PanelAmount cents={charge.slopayFeeInCents} /></CompanyField>}
           {charge.refundedInCents > 0 && <CompanyField label="Total estornado"><PanelAmount cents={charge.refundedInCents} /></CompanyField>}
           {charge.refundPending && <CompanyField label="Estorno"><Badge variant="warning">Em processamento</Badge></CompanyField>}
