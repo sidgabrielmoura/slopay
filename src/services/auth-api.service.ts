@@ -1,5 +1,6 @@
 import { ApiError } from "@/lib/api-client";
 import { supportRequestHeaders } from "@/lib/support-scope";
+import { turnstileBackendTimeoutMs, turnstileHeader } from "@/lib/turnstile";
 import type { PasskeyList, PasskeyOptions, PasskeyPair } from "@/features/auth/passkey-contract";
 import type { PasswordChangeChallenge, PasswordChangeGrant } from "@/features/auth/password-change-contract";
 import type { RegistrationEmailChallenge } from "@/features/auth/registration-email-contract";
@@ -22,15 +23,17 @@ export type SessionStatus = SessionTimes & {
   accessExpiresAt: number | null;
 };
 
-async function post<T>(path: string, body?: unknown): Promise<T> {
+async function post<T>(path: string, body?: unknown, turnstileToken?: string): Promise<T> {
   const url = `/api/auth/${path}`;
+  const headers: Record<string, string> = body === undefined ? {} : { "Content-Type": "application/json" };
+  if (turnstileToken) headers[turnstileHeader] = turnstileToken;
   const response = await fetch(url, {
     method: "POST",
     credentials: "same-origin",
-    headers: supportRequestHeaders(url, body === undefined ? undefined : { "Content-Type": "application/json" }),
+    headers: supportRequestHeaders(url, headers),
     body: body === undefined ? undefined : JSON.stringify(body),
     cache: "no-store",
-    signal: AbortSignal.timeout(authRequestTimeoutMs),
+    signal: AbortSignal.timeout(turnstileToken ? Math.max(authRequestTimeoutMs, turnstileBackendTimeoutMs + 5_000) : authRequestTimeoutMs),
   }).catch(() => {
     throw new ApiError("Serviço de autenticação indisponível. Tente novamente.", 503);
   });
@@ -48,8 +51,8 @@ async function post<T>(path: string, body?: unknown): Promise<T> {
 }
 
 export const authApiService = {
-  login(email: string, password: string) {
-    return post<LoginResult>("login", { email: email.trim().toLowerCase(), password });
+  login(email: string, password: string, turnstileToken?: string) {
+    return post<LoginResult>("login", { email: email.trim().toLowerCase(), password }, turnstileToken);
   },
   completeLogin(code: string) {
     return post<{ user: LoginUser }>("login/2fa", { code: code.trim() });
@@ -60,14 +63,14 @@ export const authApiService = {
   completeLoginWithPasskey(credential: AuthenticationResponseJSON) {
     return post<{ user: LoginUser }>("passkeys/login", { credential });
   },
-  register(body: { fullName: string; email: string; cpf: string; phone: string; password: string; invitation?: string }) {
-    return post<Success>("register", body);
+  register(body: { fullName: string; email: string; cpf: string; phone: string; password: string; invitation?: string }, turnstileToken?: string) {
+    return post<Success>("register", body, turnstileToken);
   },
-  forgotPassword(email: string) {
-    return post<Success>("forgot-password", { email: email.trim().toLowerCase() });
+  forgotPassword(email: string, turnstileToken?: string) {
+    return post<Success>("forgot-password", { email: email.trim().toLowerCase() }, turnstileToken);
   },
-  resetPassword(token: string, newPassword: string) {
-    return post<Success>("reset-password", { token, newPassword });
+  resetPassword(token: string, newPassword: string, turnstileToken?: string) {
+    return post<Success>("reset-password", { token, newPassword }, turnstileToken);
   },
   requestPasswordChange(expectedUserId: string, confirmedEmail: string, resend: boolean) {
     return post<PasswordChangeChallenge>("password-change/request", { expectedUserId, confirmedEmail, resend });

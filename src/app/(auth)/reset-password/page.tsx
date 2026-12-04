@@ -5,6 +5,7 @@ import NextLink from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { OperationFailure } from "@/components/ui/loading-indicator";
+import { useTurnstile } from "@/components/ui/turnstile";
 import { AUTH_PASSWORD_MAX_LENGTH, getAuthPasswordRequirements } from "@/features/auth/auth-password";
 import {
   AuthActionButton,
@@ -31,6 +32,7 @@ function ResetPasswordContent() {
   const [requestFailure, setRequestFailure] = useState("");
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [confirmTouched, setConfirmTouched] = useState(false);
+  const turnstile = useTurnstile("reset_password");
   const requirements = getAuthPasswordRequirements(newPassword);
   const confirmError = confirmTouched && confirmPassword && confirmPassword !== newPassword
     ? "As senhas digitadas não coincidem."
@@ -63,7 +65,7 @@ function ResetPasswordContent() {
     setRequestFailure("");
     setIsLoading(true);
     try {
-      const res = await authApiService.resetPassword(token, newPassword);
+      const res = await turnstile.withToken(challenge => authApiService.resetPassword(token, newPassword, challenge));
       setNewPassword("");
       setConfirmPassword("");
       window.history.replaceState(null, "", window.location.pathname);
@@ -143,6 +145,7 @@ function ResetPasswordContent() {
           }}
           disabled={isLoading}
         />
+        {turnstile.widget}
         {requestFailure && <OperationFailure message={requestFailure} />}
         <AuthActionButton pending={isLoading} pendingLabel="Salvando nova senha…" className="w-full">
           Salvar nova senha

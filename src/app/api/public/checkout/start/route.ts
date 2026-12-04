@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { checkoutCardRequestTimeoutMs, checkoutLinkUnavailable, checkoutStartInput, checkoutStartResponse, checkoutStartUnavailable } from "@/features/checkout/checkout-gateway";
 import { requestBackend } from "@/lib/server/auth-backend";
-import { pixResponse, validatePixPostOrigin } from "@/lib/server/pix-payments";
+import { pixResponse, requestTurnstileToken, turnstileFailure, validatePixPostOrigin } from "@/lib/server/pix-payments";
 import { readJson } from "@/lib/server/request-json";
 
 export const maxDuration = 30;
@@ -14,7 +14,10 @@ export async function POST(request: NextRequest) {
   try {
     const response = await requestBackend("/checkout/start", {
       method: "POST", body: input.data, signal: request.signal, timeoutMs: checkoutCardRequestTimeoutMs,
+      turnstileToken: requestTurnstileToken(request),
     });
+    const turnstile = await turnstileFailure(response);
+    if (turnstile) return turnstile;
     if (response.ok) {
       const result = checkoutStartResponse.safeParse(await response.json());
       if (result.success) return pixResponse(result.data, 202);

@@ -8,6 +8,7 @@ import { z } from "zod";
 import { sentryDsn } from "@/config/sentry";
 import { adminSessionAccessSchema } from "@/features/admin/admin-access";
 import { backendFailureMessage } from "@/lib/sentry-options";
+import { turnstileHeader } from "@/lib/turnstile";
 import { isSupportBackendPath, supportApiRequestHeader, supportContextChanged, supportPanelSessionSchema, supportScopeCookie, supportScopeHeader } from "@/lib/support-scope";
 
 const requestTimeoutMs = 8_000;
@@ -84,6 +85,8 @@ type BackendRequest = {
   stream?: boolean;
   timeoutMs?: number;
   merchantSupport?: boolean;
+  /** Cloudflare Turnstile token from the browser, already checked with validTurnstileToken. */
+  turnstileToken?: string;
 };
 
 function configuredBackendOrigin() {
@@ -132,6 +135,7 @@ export async function requestBackend(path: `/${string}`, options: BackendRequest
     }
   }
   if (options.idempotencyKey) headers.set("Idempotency-Key", options.idempotencyKey);
+  if (options.turnstileToken) headers.set(turnstileHeader, options.turnstileToken);
 
   const timeout = AbortSignal.timeout(options.timeoutMs ?? (options.stream ? 65_000 : requestTimeoutMs));
   const response = await fetch(url, {

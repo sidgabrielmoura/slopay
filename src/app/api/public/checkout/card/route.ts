@@ -3,7 +3,7 @@ import { developmentFeaturesEnabled } from "@/config/development";
 import { checkoutCardRequestTimeoutMs, checkoutCardStartInput, checkoutCardUnavailable, checkoutLinkUnavailable, hostedCheckoutResponse } from "@/features/checkout/checkout-gateway";
 import { requestBackend } from "@/lib/server/auth-backend";
 import { checkoutReturnCookie } from "@/lib/server/checkout-card-security";
-import { pixResponse, validatePixPostOrigin } from "@/lib/server/pix-payments";
+import { pixResponse, requestTurnstileToken, turnstileFailure, validatePixPostOrigin } from "@/lib/server/pix-payments";
 import { readJson } from "@/lib/server/request-json";
 
 export const maxDuration = 30;
@@ -16,7 +16,10 @@ export async function POST(request: NextRequest) {
   try {
     const response = await requestBackend("/checkout/card", {
       method: "POST", body: input.data, signal: request.signal, timeoutMs: checkoutCardRequestTimeoutMs,
+      turnstileToken: requestTurnstileToken(request),
     });
+    const turnstile = await turnstileFailure(response);
+    if (turnstile) return turnstile;
     if (response.ok) {
       const result = hostedCheckoutResponse.safeParse(await response.json());
       if (result.success && (!result.data.sandbox || developmentFeaturesEnabled())) {

@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { LoadingIndicator } from "@/components/ui/loading-indicator";
 import { ToastNotice } from "@/components/ui/toast-notice";
+import { useTurnstile } from "@/components/ui/turnstile";
 import { ApiError } from "@/lib/api-client";
 import { accountOpeningPath, onboardingDestination, safeReturnTo } from "@/lib/auth-navigation";
 import { cn } from "@/lib/utils";
@@ -30,6 +31,7 @@ export function LiveLogin({ returnTo }: { returnTo?: string }) {
   const [needsFactor, setNeedsFactor] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const turnstile = useTurnstile("login");
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -41,7 +43,7 @@ export function LiveLogin({ returnTo }: { returnTo?: string }) {
     setError(null);
 
     try {
-      const result = await authApiService.login(value(data, "email"), value(data, "password"));
+      const result = await turnstile.withToken(token => authApiService.login(value(data, "email"), value(data, "password"), token));
 
       if ("requires2FA" in result) {
         form.reset();
@@ -83,6 +85,7 @@ export function LiveLogin({ returnTo }: { returnTo?: string }) {
             <form method="post" onSubmit={submit} aria-busy={busy} className="space-y-4">
               <AuthField id="email" label="E-mail" type="email" autoComplete="username" maxLength={254} required />
               <AuthPasswordField id="password" label="Senha" autoComplete="current-password" maxLength={128} required />
+              {turnstile.widget}
               <ToastNotice message={error} persistent />
               <AuthActionButton pending={busy} pendingLabel="Validando…" className="w-full">Entrar</AuthActionButton>
             </form>
@@ -178,6 +181,7 @@ export function LiveRegistration({ invitation }: { invitation?: string } = {}) {
   const [cpfError, setCpfError] = useState<string | null>(null);
   const [password, setPassword] = useState("");
   const [passwordError, setPasswordError] = useState<string | null>(null);
+  const turnstile = useTurnstile("register");
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -204,14 +208,14 @@ export function LiveRegistration({ invitation }: { invitation?: string } = {}) {
 
     setBusy(true);
     try {
-      await authApiService.register({
+      await turnstile.withToken(token => authApiService.register({
         fullName: value(data, "fullName").trim(),
         email: value(data, "email").trim().toLowerCase(),
         cpf,
         phone: cleanDocument(value(data, "phone")),
         password: submittedPassword,
         invitation,
-      });
+      }, token));
       window.location.replace(invitation ? "/conta/seguranca" : accountOpeningPath);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Não foi possível criar o usuário.");
@@ -265,6 +269,7 @@ export function LiveRegistration({ invitation }: { invitation?: string } = {}) {
           />
           <PasswordRequirements id="registration-password-help" requirements={getAuthPasswordRequirements(password)} />
         </div>
+        {turnstile.widget}
         <ToastNotice message={error} persistent />
         <AuthActionButton pending={busy} pendingLabel="Criando usuário…" className="w-full">
           Criar usuário

@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { ImageLoadingSurface } from "@/components/ui/image-loading";
 import { Input } from "@/components/ui/input";
 import { LoadingConfirmation, LoadingIndicator, OperationFailure } from "@/components/ui/loading-indicator";
+import { useTurnstile } from "@/components/ui/turnstile";
 import type { PixReceiptCode } from "@/features/pix-receive/pix-receipt";
 import { ApiError } from "@/lib/api-client";
 import { checkoutLinkUnavailable, checkoutTokenSchema,
@@ -70,6 +71,9 @@ function PublicCheckoutPayment({ token, checkout }: { token: string; checkout: P
   const [waitingPix, setWaitingPix] = useState<CheckoutPayer | null>(null);
   const [startError, setStartError] = useState("");
   const startLock = useRef(false);
+  const pixCheck = useTurnstile("checkout_pix");
+  const cardCheck = useTurnstile("checkout_card");
+  const { withToken: withPixToken } = pixCheck;
 
   useEffect(() => {
     if (expired) return;
@@ -157,7 +161,7 @@ function PublicCheckoutPayment({ token, checkout }: { token: string; checkout: P
     setSubmitting(true);
     setStartError("");
     try {
-      const checkout = await startCheckoutCard(token);
+      const checkout = await cardCheck.withToken(challenge => startCheckoutCard(token, challenge));
       window.location.assign(checkout.redirectUrl);
     } catch (error) {
       setStartError(error instanceof ApiError ? error.message : checkoutCardUnavailable);
@@ -175,7 +179,7 @@ function PublicCheckoutPayment({ token, checkout }: { token: string; checkout: P
     setStartError("");
     setPreviousAmount(null);
     try {
-      const response = await startCheckout(token, payer);
+      const response = await withPixToken(challenge => startCheckout(token, payer, challenge));
       setWaitingPix(response.waitingForCard ? payer : null);
       if (!response.waitingForCard) setSubmitted(true);
       await refetchStatus();
@@ -190,7 +194,7 @@ function PublicCheckoutPayment({ token, checkout }: { token: string; checkout: P
       startLock.current = false;
       setSubmitting(false);
     }
-  }, [expired, refetchStatus, token]);
+  }, [expired, refetchStatus, token, withPixToken]);
 
   useEffect(() => {
     if (!waitingPix || submitting) return;
@@ -245,7 +249,7 @@ function PublicCheckoutPayment({ token, checkout }: { token: string; checkout: P
           settledAt: state.confirmedAt ?? state.settledAt,
           settledDate: state.settledDate,
           returnUrl,
-          payment,
+          payment: <>{payment}{pixCheck.widget}{cardCheck.widget}</>,
         }} />
     </main>
   );

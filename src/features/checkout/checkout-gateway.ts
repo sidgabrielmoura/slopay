@@ -2,6 +2,7 @@ import { z } from "zod";
 import { pixAmountSchema, pixQrCodeSchema } from "@/features/pix-receive/pix-receipt";
 import { shareTokenSchema } from "@/features/receipts/pix-receipt-share";
 import { requestPixGateway } from "@/lib/pix-gateway-client";
+import { turnstileHeader } from "@/lib/turnstile";
 import { checkoutDraftSchema, checkoutPaymentMethod, checkoutPaymentMethods, pixCheckoutMethods, type CheckoutDraft } from "./checkout-draft";
 import { checkoutPayerSchema, type CheckoutPayer } from "./checkout-payer";
 import { checkoutMaximumInstallments, checkoutPaymentTermsSchema, checkoutPricingVersion, merchantCheckoutPricingSchema } from "./checkout-payment-terms";
@@ -78,8 +79,10 @@ export const publicCheckoutResponse = publicCheckoutStatus.extend({
 });
 export type PublicCheckout = z.infer<typeof publicCheckoutResponse>;
 
-function postJson(data: object, signal?: AbortSignal) {
-  return { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data), signal };
+function postJson(data: object, signal?: AbortSignal, turnstileToken?: string) {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (turnstileToken) headers[turnstileHeader] = turnstileToken;
+  return { method: "POST", headers, body: JSON.stringify(data), signal };
 }
 
 export function saveCheckoutDesign(draft: CheckoutDraft) {
@@ -100,14 +103,14 @@ export function createPayableCheckoutLink(input: Omit<z.infer<typeof checkoutLin
   return requestPixGateway("/api/merchant/checkout/links", checkoutLinkResponse, checkoutLinkCreationUnavailable, postJson(input));
 }
 
-export function startCheckout(token: string, payer: CheckoutPayer) {
+export function startCheckout(token: string, payer: CheckoutPayer, turnstileToken?: string) {
   return requestPixGateway("/api/public/checkout/start", checkoutStartResponse, checkoutStartUnavailable,
-    { ...postJson({ shareToken: token, ...payer }), timeoutMs: checkoutCardRequestTimeoutMs + 5_000 });
+    { ...postJson({ shareToken: token, ...payer }, undefined, turnstileToken), timeoutMs: checkoutCardRequestTimeoutMs + 5_000 });
 }
 
-export function startCheckoutCard(shareToken: string) {
+export function startCheckoutCard(shareToken: string, turnstileToken?: string) {
   return requestPixGateway("/api/public/checkout/card", hostedCheckoutResponse, checkoutCardUnavailable,
-    { ...postJson({ shareToken }), timeoutMs: checkoutCardRequestTimeoutMs + 5_000 });
+    { ...postJson({ shareToken }, undefined, turnstileToken), timeoutMs: checkoutCardRequestTimeoutMs + 5_000 });
 }
 
 export function resolveCheckout(token: string, signal: AbortSignal) {

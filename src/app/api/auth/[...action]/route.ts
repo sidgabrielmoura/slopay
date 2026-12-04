@@ -26,6 +26,7 @@ import {
   setAuthCookie,
 } from "@/lib/server/session";
 import { readJson, RequestBodyError } from "@/lib/server/request-json";
+import { turnstileBackendTimeoutMs, turnstileHeader, turnstileMessage, validTurnstileToken } from "@/lib/turnstile";
 import { supportOwnerConfirmationMessage, supportScopeCookie } from "@/lib/support-scope";
 
 const maxBodyBytes = 8192;
@@ -58,10 +59,12 @@ type Action = {
   refreshRequired?: boolean;
   sessionRequired?: boolean;
   challengeRequired?: boolean;
+  /** Forwards the Cloudflare Turnstile token; the backend decides whether it is required. */
+  turnstile?: true;
 };
 
 const actions: Record<string, Action> = {
-  login: { mode: "issue", body: z.object({ email, password }) },
+  login: { mode: "issue", body: z.object({ email, password }), turnstile: true },
   "login/2fa": { mode: "challenge", body: z.object({ code }) },
   "passkeys/login/options": { mode: "data", response: passkeyOptionsSchema, challengeRequired: true },
   "passkeys/login": { mode: "challenge", body: z.object({ credential: passkeyAssertionSchema }), bodyLimit: 32_768 },
@@ -86,9 +89,10 @@ const actions: Record<string, Action> = {
       phone: z.string().min(1).max(20),
       invitation: z.string().regex(/^[a-f0-9]{64}$/).optional(),
     }),
+    turnstile: true,
   },
-  "forgot-password": { mode: "message", body: z.object({ email }) },
-  "reset-password": { mode: "message", body: z.object({ token, newPassword: password }) },
+  "forgot-password": { mode: "message", body: z.object({ email }), turnstile: true },
+  "reset-password": { mode: "message", body: z.object({ token, newPassword: password }), turnstile: true },
   "password-change/request": {
     mode: "data", body: passwordChangeRequest, response: passwordChangeChallenge, sessionRequired: true,
   },
@@ -240,16 +244,23 @@ export async function POST(
   }
 
   try {
+    const turnstileToken = action.turnstile ? validTurnstileToken(request.headers.get(turnstileHeader)) : undefined;
     const backend = await requestAuthBackend(path, {
       method: "POST",
       body,
       accessToken: action.sessionRequired ? accessToken : undefined,
+      turnstileToken,
+      timeoutMs: turnstileToken ? turnstileBackendTimeoutMs : undefined,
     });
     const payload: unknown = await backend.json().catch(() => null);
 
     if (!backend.ok) {
-      if (backend.status >= 500) return unavailable();
       const details = backendMessage.safeParse(payload);
+      const challengeMessage = turnstileMessage(details.data?.code);
+      if (challengeMessage && (backend.status === 403 || backend.status === 503)) {
+        return json({ code: details.data?.code, message: challengeMessage }, backend.status);
+      }
+      if (backend.status >= 500) return unavailable();
       const message = details.data?.message;
       const response = json({
         message: (Array.isArray(message) ? message[0] : message)?.slice(0, 300) ||

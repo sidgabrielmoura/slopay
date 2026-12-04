@@ -5,6 +5,7 @@ import type { ZodType } from "zod";
 import { pixMinimumMessage, type PixPayer } from "@/features/pix-receive/pix-receipt";
 import { developmentFeaturesEnabled } from "@/config/development";
 import { appOrigin, requestBackend } from "./auth-backend";
+import { turnstileHeader, turnstileMessage, validTurnstileToken } from "@/lib/turnstile";
 import { accessCookie } from "./session";
 
 export function pixResponse(body: object, status = 200) {
@@ -19,6 +20,20 @@ const errors: Partial<Record<number, string>> = {
   422: "O gateway não aceitou os dados da cobrança.",
   429: "Aguarde um instante e tente novamente.",
 };
+
+/** Turnstile token sent by the browser, or undefined when absent or malformed. */
+export function requestTurnstileToken(request: NextRequest) {
+  return validTurnstileToken(request.headers.get(turnstileHeader));
+}
+
+/** Maps a backend Turnstile rejection (403) or outage (503) to its fixed message; other responses return null. */
+export async function turnstileFailure(response: Response) {
+  if (response.status !== 403 && response.status !== 503) return null;
+  const body: unknown = await response.clone().json().catch(() => null);
+  const code = body && typeof body === "object" && "code" in body && typeof body.code === "string" ? body.code : "";
+  const message = turnstileMessage(code);
+  return message ? pixResponse({ code, message }, response.status) : null;
+}
 
 export function validatePixPostOrigin(
   request: NextRequest,

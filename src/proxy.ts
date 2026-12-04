@@ -4,6 +4,7 @@ import { isDevelopmentRoute } from "@/config/development-routes";
 import { sentryIngestOrigin } from "@/config/sentry";
 import { supportApiRequestHeader } from "@/lib/support-scope";
 import { firebaseWebPush } from "@/features/push/firebase-web-config";
+import { turnstileOrigin, turnstileSiteKey } from "@/lib/turnstile";
 
 const legacyCookies = ["slopay_access_token", "slopay_refresh_token", "slopay_user"];
 
@@ -26,13 +27,14 @@ export function proxy(request: NextRequest) {
     : [];
   const policy = [
     "default-src 'self'",
-    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'`,
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${turnstileSiteKey ? " " + turnstileOrigin : ""}`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data:",
     ...(pathname === "/capturar-documentos" ? ["media-src 'self' blob:"] : []),
     "font-src 'self'",
     ["connect-src 'self'", publicCheckout ? undefined : sentryIngestOrigin, ...messagingOrigins].filter(Boolean).join(" "),
     ...(firebaseWebPush && !publicCheckout ? ["worker-src 'self'"] : []),
+    `frame-src ${turnstileSiteKey ? turnstileOrigin : "'none'"}`,
     "object-src 'none'",
     "base-uri 'none'",
     "frame-ancestors 'none'",
