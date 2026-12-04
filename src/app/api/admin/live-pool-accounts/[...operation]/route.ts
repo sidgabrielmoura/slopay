@@ -60,7 +60,7 @@ export async function POST(request: NextRequest, context: Context) {
       output: rotationOptions ? livePoolConfirmationSchema : poolUpdated, unavailable,
       timeoutMs: rotationOptions ? undefined : 35_000, unavailableError: [
         walletCredentialStorageUnavailable, providerVerificationUnavailable.inter, providerVerificationUnavailable.mercadoPagoLive,
-        providerVerificationUnavailable.wooviLive,
+        providerVerificationUnavailable.wooviLive, providerVerificationUnavailable.pagBankLive,
       ] });
   const options = operation.length === 2 && action === "options";
   if ((operation.length === 1 || options) && section === "wallet-routing")

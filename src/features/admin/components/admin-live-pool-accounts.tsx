@@ -61,6 +61,8 @@ export function LiveWalletDialog({ wallet, registrationProviders, onClose, resto
   const canSubmit = Boolean(wallet) || registrationProviders.includes(provider);
   const identifier = provider === "MERCADO_PAGO" ? {
     label: "ID da conta vendedora", help: "Use o ID numérico da conta vendedora de produção.",
+  } : provider === "PAGBANK" ? {
+    label: "ID do pedido Pix de produção", help: "Use o ID que começa com ORDE_ de um pedido Pix da mesma conta do token.",
   } : provider === "WOOVI" ? { label: "ID da conta Woovi", help: wooviLiveCredentialsHelp } : walletIdentifierCopy[provider];
 
   function showFieldError(field: InterField) {
@@ -79,6 +81,10 @@ export function LiveWalletDialog({ wallet, registrationProviders, onClose, resto
         ...(wallet && { regenerateSigningKey: form.get("regenerateSigningKey") === "on" }) } };
     }
     if (provider === "WOOVI") input = { ...identity, provider, woovi: readWooviCredentials(form) };
+    if (provider === "PAGBANK") input = {
+      ...identity, provider, walletId: wallet ? "ORDE_" + wallet.walletId : String(identity.walletId ?? "").trim(),
+      pagBank: { accessToken: form.get("accessToken") },
+    };
     if (provider === "EFI" || provider === "INTER") {
       setReading(true);
       try {
@@ -103,6 +109,7 @@ export function LiveWalletDialog({ wallet, registrationProviders, onClose, resto
       setFailure(provider === "EFI" ? "Confira a chave Pix aleatória e as credenciais da Efí."
         : provider === "MERCADO_PAGO" ? "Confira o ID da conta vendedora e os tokens de produção do Mercado Pago."
         : provider === "WOOVI" ? (section === "walletId" ? "Informe o ID da conta Woovi: 24 caracteres hexadecimais." : "Confira o AppID de Produção da Woovi.")
+        : provider === "PAGBANK" ? "Confira o nome, o token de produção e o ID do pedido Pix com o prefixo ORDE_."
         : section === "name" ? "Confira o nome da carteira."
         : "Confira o ID da carteira e a chave de API de produção.");
       return;
@@ -208,7 +215,7 @@ export function LiveWalletDialog({ wallet, registrationProviders, onClose, resto
             </div>
             <div className="grid gap-2">
               <label htmlFor={id + "-wallet"} className="text-sm font-medium"><TextSoft text={identifier.label} /></label>
-              <Input key={provider} id={id + "-wallet"} name="walletId" className="h-11 font-mono" required maxLength={36} spellCheck={false} autoComplete="off"
+              <Input key={provider} id={id + "-wallet"} name="walletId" className="h-11 font-mono" required maxLength={provider === "PAGBANK" ? 41 : 36} spellCheck={false} autoComplete="off"
                 inputMode={provider === "MERCADO_PAGO" ? "numeric" : undefined}
                 aria-invalid={walletInvalid || undefined}
                 aria-describedby={[identifier.help && id + "-wallet-help", walletInvalid && id + "-wallet-error"].filter(Boolean).join(" ") || undefined} />
@@ -222,6 +229,12 @@ export function LiveWalletDialog({ wallet, registrationProviders, onClose, resto
           </div>}
           {provider === "EFI" && <EfiWalletFields id={id} />}
           {provider === "INTER" && <InterWalletFields id={id} error={fieldError} />}
+          {provider === "PAGBANK" && <div className="grid gap-2">
+            <label htmlFor={id + "-pagbank-token"} className="text-sm font-medium">Token de produção</label>
+            <SecretInput id={id + "-pagbank-token"} name="accessToken" revealLabel="Token" className="h-11 font-mono"
+              required maxLength={512} autoFocus={Boolean(wallet)} aria-describedby={id + "-pagbank-token-help"} />
+            <p id={id + "-pagbank-token-help"} className="text-pretty text-sm text-muted-foreground">Na conta PagBank, abra Vendas → Integrações para obter o token.</p>
+          </div>}
           {provider === "WOOVI" && <div className="grid gap-2">
             <label htmlFor={id + "-woovi-app-id"} className="text-sm font-medium">AppID de produção</label>
             <SecretInput id={id + "-woovi-app-id"} name="appId" revealLabel="AppID" className="h-11 font-mono" required maxLength={512}

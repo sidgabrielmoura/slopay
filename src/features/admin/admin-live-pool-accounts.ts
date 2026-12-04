@@ -11,7 +11,7 @@ import { efiCredentialsSchema } from "./admin-efi-credentials";
 import { interCredentialsSchema } from "./admin-inter-credentials";
 import { mercadoPagoLiveCredentialsSchema, mercadoPagoSellerId } from "./admin-mercado-pago-credentials";
 import { wooviAccountId, wooviCredentialsSchema } from "./admin-woovi-credentials";
-import { poolEligibleList, poolOwnersList, poolUpdated, type PoolPolicyInput } from "./admin-pool-accounts";
+import { pagBankPoolDraft, poolEligibleList, poolOwnersList, poolUpdated, type PoolPolicyInput } from "./admin-pool-accounts";
 
 const endpoint = "/api/admin/live-pool-accounts";
 const account = z.object({ id: z.uuid(), name: z.string(), walletId: z.union([z.uuid(), mercadoPagoSellerId, wooviAccountId]),
@@ -42,17 +42,25 @@ const wooviCredential = z.strictObject({
   provider: z.literal("WOOVI"),
   woovi: wooviCredentialsSchema,
 });
+const pagBankCredential = z.strictObject({
+  provider: z.literal("PAGBANK"),
+  pagBank: pagBankPoolDraft.shape.pagBank.pick({ accessToken: true }),
+});
 const asaasWalletDraft = asaasCredential.extend(walletIdentity);
 const efiWalletDraft = efiCredential.extend(walletIdentity);
 const interWalletDraft = interCredential.extend(walletIdentity);
 const mercadoPagoWalletDraft = mercadoPagoCredential.extend({ ...walletIdentity, walletId: mercadoPagoSellerId });
 const wooviWalletDraft = wooviCredential.extend({ ...walletIdentity, walletId: wooviAccountId });
-export const livePoolDraftSchema = z.union([asaasWalletDraft, efiWalletDraft, interWalletDraft, mercadoPagoWalletDraft, wooviWalletDraft]);
+const pagBankWalletDraft = pagBankCredential.extend({ ...walletIdentity,
+  walletId: z.string().startsWith("ORDE_").refine(value => walletIdentity.walletId.safeParse(value.slice(5)).success),
+});
+export const livePoolDraftSchema = z.union([asaasWalletDraft, efiWalletDraft, interWalletDraft, mercadoPagoWalletDraft, wooviWalletDraft, pagBankWalletDraft]);
 export const livePoolConfirmationSchema = passkeyOptionsSchema.extend({ confirmation });
-export const livePoolKeyDraft = z.union([asaasCredential, efiCredential, interCredential, mercadoPagoCredential, wooviCredential]);
+export const livePoolKeyDraft = z.union([asaasCredential, efiCredential, interCredential, mercadoPagoCredential, wooviCredential, pagBankCredential]);
 const confirmationFields = { confirmation, proof: integrationProofSchema };
 export const livePoolKeyProof = z.union([asaasCredential.extend(confirmationFields), efiCredential.extend(confirmationFields),
-  interCredential.extend(confirmationFields), mercadoPagoCredential.extend(confirmationFields), wooviCredential.extend(confirmationFields)]);
+  interCredential.extend(confirmationFields), mercadoPagoCredential.extend(confirmationFields), wooviCredential.extend(confirmationFields),
+  pagBankCredential.extend(confirmationFields)]);
 export const liveWalletCloseDraft = z.strictObject({
   reason: z.string().trim().min(1).max(600).regex(/^(?:[^\p{Cc}\p{Cf}]|[\r\n])*$/u),
 });
@@ -60,7 +68,8 @@ export const liveWalletCloseProof = liveWalletCloseDraft.extend({ proof: integra
 export const liveWalletClosed = z.object({ closed: z.literal(true) });
 export const liveWalletDeleted = z.object({ deleted: z.literal(true) });
 export const livePoolRegisterSchema = z.union([asaasWalletDraft.extend(confirmationFields), efiWalletDraft.extend(confirmationFields),
-  interWalletDraft.extend(confirmationFields), mercadoPagoWalletDraft.extend(confirmationFields), wooviWalletDraft.extend(confirmationFields)]);
+  interWalletDraft.extend(confirmationFields), mercadoPagoWalletDraft.extend(confirmationFields), wooviWalletDraft.extend(confirmationFields),
+  pagBankWalletDraft.extend(confirmationFields)]);
 export const livePoolCreatedSchema = z.object({ account });
 export const livePoolListSchema = z.object({ available: z.boolean(), canRotate: z.boolean().default(false),
   items: z.array(account.extend({ receives: z.boolean().default(false), withdraws: z.boolean().default(false) })).max(8),

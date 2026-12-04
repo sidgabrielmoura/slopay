@@ -77,10 +77,11 @@ function WalletPositionRow({ item, writable, canRotate, refreshingId, refreshBal
   const switchId = useId();
   const [open, setOpen] = useState(false);
   const { can } = useAdminAccess();
-  const canRefresh = !item.closedAt && item.providerCode !== "MERCADO_PAGO" && can("admin.wallets.refresh");
-  const canConfigure = !item.closedAt && can("admin.wallets.configure");
+  const registrationOnly = item.providerCode === "PAGBANK";
+  const canRefresh = !item.closedAt && !registrationOnly && item.providerCode !== "MERCADO_PAGO" && can("admin.wallets.refresh");
+  const canConfigure = !item.closedAt && !registrationOnly && can("admin.wallets.configure");
   const canRotateKey = !item.closedAt && canRotate && can("admin.wallets.rotate");
-  const canClose = !item.closedAt && item.providerCode !== "MERCADO_PAGO" && can("admin.wallets.close");
+  const canClose = !item.closedAt && !registrationOnly && item.providerCode !== "MERCADO_PAGO" && can("admin.wallets.close");
   const canDelete = Boolean(item.closedAt) && can("admin.wallets.delete");
   const nextDialog = useRef<WalletChange | null>(null);
   const withdrawalStatus = item.withdrawalStatus && ruleStatusLabels[item.withdrawalStatus];
@@ -104,7 +105,7 @@ function WalletPositionRow({ item, writable, canRotate, refreshingId, refreshBal
         <div className="grid justify-items-start gap-1">
           <span>{item.name}</span>
           {!item.closedAt && operations && <Badge variant="secondary">{operations}</Badge>}
-          {!item.closedAt && item.defaultRoutingEnabled === false && <Badge variant="outline">Vínculo obrigatório</Badge>}
+          {!item.closedAt && !registrationOnly && item.defaultRoutingEnabled === false && <Badge variant="outline">Vínculo obrigatório</Badge>}
         </div>
       </th>
       <TableCell className="py-3 text-muted-foreground">{walletProviderLabels[item.providerCode]}</TableCell>
@@ -115,6 +116,7 @@ function WalletPositionRow({ item, writable, canRotate, refreshingId, refreshBal
       <TableCell className="py-3">
         <div className="flex items-center gap-1.5">
           {item.closedAt ? <Badge variant="secondary">Encerrada</Badge>
+            : registrationOnly ? <Badge variant="secondary">Somente cadastro</Badge>
             : item.paused ? <Badge variant="warning">Pausada</Badge>
               : withdrawalStatus ? <Badge variant={withdrawalStatus.variant}>{withdrawalStatus.label}</Badge>
                 : <span className="text-muted-foreground">—</span>}
@@ -182,13 +184,13 @@ function WalletPositionRow({ item, writable, canRotate, refreshingId, refreshBal
               <Trash2 aria-hidden="true" />Excluir permanentemente
             </Button>}
             {(canRefresh || canConfigure || canRotateKey || canClose || canDelete) &&
-              (can("admin.movements.read") || can("admin.fees.read")) && <div className="border-t border-border" />}
+              (can("admin.movements.read") || (!registrationOnly && can("admin.fees.read"))) && <div className="border-t border-border" />}
               {can("admin.movements.read") && <Button asChild variant="ghost" className={actionClass}>
                 <Link href={pixTransactionsPath + "?" + new URLSearchParams({ accountId: item.id })} prefetch={false}>
                   <ArrowDownUp aria-hidden="true" />Ver movimentações
                 </Link>
               </Button>}
-              {can("admin.fees.read") && <Button asChild variant="ghost" className={actionClass}>
+              {!registrationOnly && can("admin.fees.read") && <Button asChild variant="ghost" className={actionClass}>
                 <Link href={adminPixFeesPath + "/" + item.id} prefetch={false}>
                   <Percent aria-hidden="true" />Ver tarifas
                 </Link>

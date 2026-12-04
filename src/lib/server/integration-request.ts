@@ -22,6 +22,7 @@ export const providerVerificationUnavailable = {
   inter: { code: "INTER_VERIFICATION_UNAVAILABLE", message: "O Inter está indisponível para verificar a carteira. Tente novamente em instantes." },
   woovi: { code: "WOOVI_SANDBOX_VERIFICATION_UNAVAILABLE", message: "A Woovi está indisponível para verificar a carteira. Tente novamente em instantes." },
   pagBank: { code: "PAGBANK_SANDBOX_VERIFICATION_UNAVAILABLE", message: "O PagBank Sandbox está indisponível para verificar a carteira. Tente novamente em instantes." },
+  pagBankLive: { code: "PAGBANK_LIVE_VERIFICATION_UNAVAILABLE", message: "O PagBank está indisponível para verificar a carteira de produção. Tente novamente em instantes." },
   mercadoPago: {
     code: "MERCADO_PAGO_SANDBOX_VERIFICATION_UNAVAILABLE",
     message: "O Mercado Pago está indisponível para verificar a carteira. Tente novamente em instantes.",
