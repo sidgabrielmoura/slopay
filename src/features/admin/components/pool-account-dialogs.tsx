@@ -358,7 +358,7 @@ export function MercadoPagoWebhook({ id, path }: { id: string; path: string }) {
     <div className="grid w-full min-w-0 gap-3 rounded-lg border border-border p-4">
       <h3 className="text-balance font-medium">Configurar webhook no Mercado Pago</h3>
       <p className="text-pretty text-sm text-muted-foreground">
-        Em Configuração de webhooks → Teste, use o endereço público do backend com o caminho abaixo e marque Pedidos comerciais.
+        Em Configuração de webhooks → Teste, use o endereço público do backend com o caminho abaixo e marque o evento Order (Mercado Pago).
       </p>
       <CopyableAddress id={id} value={path} copiedMessage="Caminho do webhook copiado." />
       <p className="text-pretty text-sm text-muted-foreground">{mercadoPagoPublicUrlNotice}</p>

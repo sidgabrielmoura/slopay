@@ -258,7 +258,7 @@ export function LiveWalletDialog({ wallet, registrationProviders, onClose, resto
               <Input id={id + "-mp-secret"} name="webhookSecret" type="password" maxLength={256}
                 className="h-11 font-mono" spellCheck={false} autoComplete="new-password" aria-describedby={id + "-mp-secret-help"} />
               <p id={id + "-mp-secret-help"} className="text-sm text-muted-foreground">
-                {wallet ? "Deixe em branco para manter a assinatura salva." : "Você pode informar depois de cadastrar o webhook de Pedidos comerciais."}
+                {wallet ? "Deixe em branco para manter a assinatura salva." : "Você pode informar depois de cadastrar o webhook do evento Order (Mercado Pago)."}
               </p>
             </div>
             {wallet && <label className="flex min-h-8 items-center gap-2 text-sm">

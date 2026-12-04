@@ -31,7 +31,7 @@ export const mercadoPagoFieldMessages: Record<MercadoPagoField, string> = {
 };
 
 export const mercadoPagoWebhookHelp =
-  "Suas integrações → aplicação → Configuração de webhooks → Teste. Marque Pedidos comerciais, informe a URL do webhook desta carteira e salve. " +
+  "Suas integrações → aplicação → Configuração de webhooks → Teste. Marque o evento Order (Mercado Pago), informe a URL do webhook desta carteira e salve. " +
   "Copie a assinatura secreta gerada. Sem ela, a carteira confere os pagamentos só por consulta.";
 
 export const mercadoPagoWebhookSecretChangeHelp =

@@ -157,7 +157,7 @@ function WalletSettingsForm({ poolId, data, onReview, onCancel }: {
     const webhookConfirmed = form.get("mercadoPagoWebhookConfirmed") === "on";
     const signatureConfirmed = form.get("mercadoPagoSignatureConfirmed") === "on";
     if (mercadoPago && (receives || withdraws) && (!data.eventsUrl || !webhookConfirmed || (withdraws && !signatureConfirmed))) {
-      setError("Confirme o webhook de Pedidos comerciais e, para saques, a aceitação da chave pública pelo Mercado Pago.");
+      setError("Confirme o webhook do evento Order (Mercado Pago) e, para saques, a aceitação da chave pública pelo Mercado Pago.");
       return;
     }
     if (contract && receives && !/^\d{1,2}(?:[.,]\d{1,2})?$/.test(percentage)) {
@@ -246,7 +246,7 @@ function WalletSettingsForm({ poolId, data, onReview, onCancel }: {
         </fieldset>
         {mercadoPago ? (
           <div className="grid min-w-0 gap-3 text-sm">
-            <p className="font-medium">Webhook de Pedidos comerciais</p>
+            <p className="font-medium">Webhook do evento Order (Mercado Pago)</p>
             {data.eventsUrl ? <CopyableAddress id={id + "-mp-webhook"} value={data.eventsUrl} /> :
               <p className="text-muted-foreground">Endereço HTTPS pendente no servidor.</p>}
             <label className="flex min-h-8 items-center gap-2">
