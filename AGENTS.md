@@ -8,6 +8,64 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
+## Visão geral do projeto
+
+Slopay é o frontend de um gateway de pagamentos Pix corporativo: painel do lojista, administração (superadmin), abertura de conta, checkout público, comprovantes e suporte. O backend é um serviço NestJS separado, que este repositório nunca acessa diretamente pelo navegador.
+
+- **Stack:** Next.js 16 (App Router, webpack, React Compiler), React 19, TypeScript strict, Tailwind CSS v4, shadcn/ui sobre Radix, TanStack Query e Table, React Hook Form com Zod 4, Recharts, Motion, Hugeicons, Sentry, Firebase (Web Push) e SimpleWebAuthn.
+- **Idioma:** interface, mensagens de erro, rotas e documentação em português do Brasil. Nomes de código em inglês.
+- **Gerenciador de pacotes:** Yarn Classic (`yarn.lock`). Não gere `package-lock.json`.
+
+## Comandos
+
+| Comando | Uso |
+| --- | --- |
+| `yarn install --frozen-lockfile` | Instala as dependências. |
+| `yarn dev` | Servidor de desenvolvimento em `http://localhost:3000`. O `predev` gera o service worker do Firebase. |
+| `yarn tsc --noEmit` | Verificação de tipos. Rode após toda alteração em TypeScript. |
+| `yarn build` | Build de produção. Use para validar mudanças em rotas, `next.config.ts` ou extensões de página. |
+
+Não há suíte de testes nem script de lint configurados. Valide com `tsc`, com o build e abrindo a tela afetada no navegador.
+
+Copie `.env.example` para `.env.local`. `SLOPAY_BACKEND_URL` aponta para o Nest local e `SLOPAY_APP_ORIGIN` para a origem do Next. Nunca leia, exiba ou commite `.env` e `.env.local`.
+
+## Estrutura
+
+```
+src/
+├── app/               # Rotas do App Router
+│   ├── (auth)/        # Login, cadastro, abertura de conta, biometria, captura de documentos
+│   ├── (panel)/       # Painel do lojista
+│   ├── admin/         # Telas do superadmin
+│   ├── checkout/      # Checkout público
+│   ├── comprovante/, pix/, suporte/
+│   └── api/           # Rotas BFF que encaminham ao Nest
+├── features/<domínio>/ # Lógica, contratos Zod e componentes de cada domínio (checkout, pix-receive, admin, auth…)
+├── components/
+│   ├── ui/            # Primitivas compartilhadas (CurrencyInput, BrazilianInput, GlideSelect, Checkbox, Code Slots…)
+│   ├── shared/        # Componentes reutilizáveis (TablePagination, FilterSheet, CommandSearch…)
+│   └── layout/        # Shell do painel: sidebar, topbar, bottom nav, notificações
+├── config/            # Política de ambiente, rotas de desenvolvimento, marca, Sentry
+├── lib/               # Utilitários (money, dates, validators, api-client, query-keys)
+│   └── server/        # Código exclusivo do servidor: sessão, chamadas ao backend, integrações
+├── services/, providers/, mocks/   # Contratos, repositório demonstrativo e providers React
+└── proxy.ts           # Middleware: correlation id, CSP com nonce e bloqueio de rotas de desenvolvimento
+```
+
+Documentos de referência: [DESIGN.md](DESIGN.md) (tokens e diretrizes visuais), [FRONTEND-ARCHITECTURE.md](FRONTEND-ARCHITECTURE.md), [docs/INTEGRACAO_API.md](docs/INTEGRACAO_API.md), [docs/AUDITORIA_GO_LIVE.md](docs/AUDITORIA_GO_LIVE.md), [docs/CATALOGO_MICROINTERACOES.md](docs/CATALOGO_MICROINTERACOES.md) e [docs/GLIDE_SELECT.md](docs/GLIDE_SELECT.md). O README e o FRONTEND-ARCHITECTURE descrevem a fase demonstrativa original. Quando divergirem do código, o código e este arquivo prevalecem.
+
+## Convenções de arquitetura
+
+- **Páginas demo e live:** `next.config.ts` escolhe as extensões de página. Com `SLOPAY_DEMO_MODE=1` em `next dev`, o Next resolve `page.demo.tsx`, usa `.next-demo` e `tsconfig.demo.json`. Nos demais casos resolve `page.live.tsx`. Ao alterar uma rota que tenha as duas variantes, avalie se as duas precisam da mudança. Produção nunca carrega arquivos `.demo`.
+- **BFF:** o navegador chama apenas `src/app/api/**`. As rotas validam entrada com Zod (`z.strictObject`) e encaminham ao Nest pelos helpers de `src/lib/server` (por exemplo, `forwardIntegrationRequest` e `integrationResponse` em `integration-request.ts`). Não chame o backend a partir de componentes cliente nem exponha `SLOPAY_BACKEND_URL` ao bundle.
+- **Sessão:** as credenciais ficam em cookies HttpOnly gravados pelo Next. Não use `localStorage` para tokens.
+- **Segurança:** a CSP com nonce é aplicada em produção pelo `proxy.ts`. Não adicione scripts inline, origens externas ou `eval`. Inclua novas origens de `connect-src` apenas quando a integração exigir.
+- **Dinheiro:** valores monetários trafegam e são calculados em centavos inteiros (`amountInCents`). Formate com os helpers de `src/lib/money.ts`. Valores e datas usam `tabular-nums`.
+- **Documentos:** valide CPF e CNPJ com `src/lib/validators.ts`. O CNPJ aceita letras nas 12 primeiras posições.
+- **Mensagens:** erros exibidos ao usuário são frases curtas em português que orientam a próxima ação. Não exiba detalhes internos do backend.
+- **Estilo:** use os tokens semânticos de `src/app/globals.css` (`bg-background`, `text-foreground`, `--primary`…) e CSS Modules para animações específicas. Não use cores fixas fora dos tokens, exceto as definidas nas primitivas.
+- **Código do fornecedor:** `src/components/GlideSelect.*`, `SlideCommit.*` e o Code Slots vêm do React Bits. Altere-os somente pela camada de integração e consulte a documentação correspondente antes.
+
 ## Ambientes do gateway
 
 Use o mesmo layout e a mesma navegação em produção e em desenvolvimento para as páginas do produto. Oculte apenas rótulos, ações e dados de teste. Quando a integração de produção ainda estiver indisponível, mantenha a tela acessível com um estado claro de indisponibilidade e sem ações ativas que dependam dessa integração.
@@ -15,6 +73,16 @@ Use o mesmo layout e a mesma navegação em produção e em desenvolvimento para
 Configure `AMBIENTE=dev` para desenvolvimento e `AMBIENTE=producao` no frontend e no backend de produção. `NODE_ENV=production` também bloqueia as funções de desenvolvimento. Flags de demonstração, simulação e Sandbox podem habilitar recursos apenas dentro do ambiente permitido.
 
 Ao adicionar uma tela, rota, ação, worker ou consulta exclusiva de teste, use a política de ambiente no servidor. Inclua a rota no [mapa do frontend](src/config/development-routes.ts) e proteja o endpoint no Nest com `DevelopmentOnly` ou com a verificação de ambiente já utilizada pelo serviço. Em páginas mistas, carregue somente os dados autorizados para aquele ambiente e derive os controles visíveis da configuração do servidor. Use bancos, integrações e credenciais separados por ambiente.
+
+## Integração de novos provedores de pagamento
+
+Antes de concluir a integração de um provedor (Asaas, Efí, Inter, Mercado Pago ou outro), faça estas verificações:
+
+1. Comece por [payment-providers.ts](src/lib/payment-providers.ts). Depois de incluir o código, rode `yarn tsc --noEmit` e preencha cada `Record<WalletProviderCode, …>` apontado. Não use um provedor padrão para códigos desconhecidos.
+2. Use o [HelpTooltip](src/components/ui/help-tooltip.tsx) para ajuda em campos. Ele já inclui o próprio `TooltipProvider`. Diálogos e formulários ficam fora do provider da sidebar, então todo `Tooltip` do Radix usado diretamente precisa de um `TooltipProvider` em volta.
+3. Aceite o formato de identificador do provedor nos schemas de carteira, transferência e comprovante. Não presuma UUID, porque uma resposta fora do schema derruba a tela.
+4. Mantenha opcionais os campos novos das respostas, até o backend correspondente ser publicado.
+5. Abra no navegador o cadastro de carteira em produção e no sandbox. Alterne entre todos os provedores no seletor e confira que a página continua de pé e que o console não mostra erros. Faça o mesmo nos controles da carteira, na cobrança e no saque afetados.
 
 ## Preferência por biometria na autenticação
 
