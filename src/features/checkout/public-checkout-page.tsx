@@ -15,7 +15,7 @@ import { ApiError } from "@/lib/api-client";
 import { checkoutLinkUnavailable, checkoutTokenSchema,
   checkoutCardUnavailable, checkoutStartUnavailable, resolveCheckout, resolveCheckoutStatus, startCheckout,
   startCheckoutCard, type PublicCheckout } from "./checkout-gateway";
-import { defaultCheckoutDraft, type CheckoutPaymentMethod } from "./checkout-draft";
+import { checkoutMethodsForWallet, defaultCheckoutDraft, type CheckoutPaymentMethod } from "./checkout-draft";
 import { CheckoutNoticeStrip } from "./checkout-notice-strip";
 import type { CheckoutPayer } from "./checkout-payer";
 import { CheckoutPayerForm } from "./checkout-payer-form";
@@ -101,6 +101,7 @@ function PublicCheckoutPayment({ token, checkout }: { token: string; checkout: P
       const current = query.state.data?.status;
       if (expired || (query.state.error instanceof ApiError && query.state.error.status === 404)) return false;
       const startingPix = current === "ready" && (waitingPix || (submitted && !query.state.data?.paymentError));
+      if (current === "review") return 20_000;
       if (current === "pending" || current === "preparing" || startingPix) {
         return query.state.error ? 15_000 : current === "pending" ? 6_000 : 2_500;
       }
@@ -115,16 +116,17 @@ function PublicCheckoutPayment({ token, checkout }: { token: string; checkout: P
   const returnUrl = expired || missing ? undefined : paid ? state.successUrl : status === "failed" ? state.failureUrl : undefined;
   const pendingCard = status === "preparing" && state.method === "CREDIT_CARD";
   const waitingForClosure = (status === "ready" || pendingCard) && Boolean(state.cardCancellationPending || waitingPix);
-  const canChoose = status === "ready" || (pendingCard && (state.resumeCardAvailable || state.pixSwitchAvailable));
-  const cardUnavailable = pendingCard && !state.resumeCardAvailable ? "Aguardando o encerramento do link de cartão."
-    : state.cardCheckoutAvailable === false ? "Cartão de crédito indisponível neste checkout." : undefined;
+  const methods = checkoutMethodsForWallet(checkout.paymentMethods,
+    state.cardCheckoutAvailable === true && (!pendingCard || state.resumeCardAvailable === true));
+  const canChoose = methods.length > 0 && (status === "ready" || (pendingCard && (state.resumeCardAvailable || state.pixSwitchAvailable)));
+  const selectedMethod = methods.includes(method) ? method : methods[0] ?? defaultMethod;
   const paymentTerms = checkout.paymentTerms ?? defaultCheckoutPaymentTerms;
   const subtotal = checkout.subtotalInCents ?? checkout.amountInCents;
-  const activeMethod = canChoose || waitingForClosure ? method : state.method ?? defaultMethod;
+  const activeMethod = canChoose || waitingForClosure ? selectedMethod : state.method ?? defaultMethod;
   const quote = checkoutQuote(subtotal, paymentTerms, activeMethod);
 
   function changePayment(next: CheckoutPaymentMethod) {
-    if (next !== method) setPreviousAmount(quote.totalInCents);
+    if (next !== selectedMethod) setPreviousAmount(quote.totalInCents);
     setStartError("");
     setMethod(next);
   }
@@ -151,12 +153,13 @@ function PublicCheckoutPayment({ token, checkout }: { token: string; checkout: P
   const code = !expired && !missing && status === "pending" &&
     (!codeExpiry || Date.parse(codeExpiry) > Date.now()) ? checkout.code ?? fetchedCode : null;
   const message = expired || missing ? checkoutLinkUnavailable
+    : status === "ready" && !methods.length ? "Peça um novo link à loja para concluir o pagamento."
     : status === "refunded" ? state.paymentError ?? "Esta cobrança foi encerrada após um estorno."
     : status === "failed" ? state.paymentError ?? "O pagamento desta cobrança foi encerrado sem confirmação."
     : "O pagamento desta cobrança está indisponível.";
 
   async function openCard() {
-    if (startLock.current || expired || cardUnavailable) return;
+    if (startLock.current || expired || !methods.includes("CREDIT_CARD")) return;
     startLock.current = true;
     setSubmitting(true);
     setStartError("");
@@ -198,7 +201,8 @@ function PublicCheckoutPayment({ token, checkout }: { token: string; checkout: P
 
   useEffect(() => {
     if (!waitingPix || submitting) return;
-    if (expired || missing || state.status === "paid" || state.status === "failed" || state.status === "refunded" || state.status === "unavailable") {
+    if (expired || missing || state.status === "paid" || state.status === "failed" || state.status === "refunded" ||
+      state.status === "review" || state.status === "unavailable") {
       setWaitingPix(null);
     } else if (state.status === "ready" && !updates.isError) {
       setWaitingPix(null);
@@ -212,9 +216,10 @@ function PublicCheckoutPayment({ token, checkout }: { token: string; checkout: P
   } else if (waitingForClosure) {
     payment = <CheckoutPreparing card switchingToPix error={startError} />;
   } else if (canChoose) {
-    payment = <CheckoutPayerForm buttonText={draft.buttonText} methods={checkout.paymentMethods} busy={submitting}
+    payment = <CheckoutPayerForm buttonText={draft.buttonText} methods={methods} busy={submitting}
+      payerCpfRequired={checkout.payerCpfRequired}
       resumeCard={pendingCard && state.resumeCardAvailable} switchingFromCard={pendingCard && state.pixSwitchAvailable}
-      cardUnavailable={cardUnavailable} method={method} onMethodChange={changePayment} onOpenCard={() => void openCard()}
+      method={selectedMethod} onMethodChange={changePayment} onOpenCard={() => void openCard()}
       error={startError || state.paymentError} onSubmit={(payer) => void generate(payer)} />;
   } else if (code) {
     payment = <CheckoutCode code={code} statusUnavailable={updates.isError} />;
@@ -228,6 +233,11 @@ function PublicCheckoutPayment({ token, checkout }: { token: string; checkout: P
     );
   } else if (status === "preparing" || status === "pending") {
     payment = <CheckoutPreparing card={state.method === "CREDIT_CARD"} error={startError} />;
+  } else if (status === "review") {
+    payment = <div role="status" className="grid gap-1.5 rounded-lg border border-border bg-card p-4 text-sm">
+      <p className="font-semibold">Pix em revisão</p>
+      <p className="text-pretty text-muted-foreground">{state.paymentError ?? "A confirmação deste Pix está em revisão."}</p>
+    </div>;
   } else {
     payment = <OperationFailure message={message} />;
   }
@@ -242,7 +252,7 @@ function PublicCheckoutPayment({ token, checkout }: { token: string; checkout: P
           previousAmountInCents: canChoose ? previousAmount : null,
           onTotalMotionEnd: () => setPreviousAmount(null),
           recipientName: checkout.brandName,
-          methods: checkout.paymentMethods,
+          methods: !canChoose && state.method ? [state.method] : methods,
           method: activeMethod,
           sandbox: checkout.sandbox,
           description: checkout.description,

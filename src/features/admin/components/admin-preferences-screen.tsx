@@ -21,6 +21,8 @@ import { AdminConnectionStatus } from "./admin-activity-provider";
 import { useAdminPreferences } from "./admin-preferences-provider";
 import { CompanyField, CompanyReadError } from "./company-display";
 import { AdminPanel, type AdminIdentity } from "./layout/admin-panel";
+import { useAdminAccess } from "./admin-access-provider";
+import { AdminPixPayerPolicyCard } from "./admin-pix-payer-policy-card";
 
 const densityOptions = [
   { value: "comfortable", label: "Confortável" },
@@ -189,6 +191,7 @@ function PreferencesSkeleton() {
 
 export function AdminPreferencesScreen({ user }: { user: AdminIdentity }) {
   const { view, loading, readError, retry } = useAdminPreferences();
+  const { can } = useAdminAccess();
 
   return (
     <AdminPanel user={user}>
@@ -204,6 +207,7 @@ export function AdminPreferencesScreen({ user }: { user: AdminIdentity }) {
           <PanelPolicy view={view} />
         </div> : readError && <CompanyReadError title="Preferências indisponíveis" retry={retry} />}
       </SkeletonReveal>
+      {can("admin.accounts.policy") && <AdminPixPayerPolicyCard adminId={user.id} />}
     </AdminPanel>
   );
 }

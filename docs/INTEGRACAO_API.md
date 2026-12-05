@@ -47,6 +47,8 @@ Guarde o `id` da resposta. O campo opcional `externalId` vincula a cobrança à 
 
 Inclua `payer.email` para emitir Pix pelo PagBank ou Mercado Pago. O PagBank também exige CPF ou CNPJ numérico. Quando o roteamento oferece uma carteira compatível com os dados enviados, o Slopay a utiliza.
 
+Se a conta estiver sujeita à verificação do CPF do pagador, envie em `payer.document` os 11 dígitos do CPF do titular da conta que fará o Pix. A regra vale para novas cobranças e exige uma carteira compatível. Na consulta da cobrança, `state: "REVIEW"` pode vir com `payerVerificationIssue: "PIX_PAYER_CPF_MISMATCH"` quando o documento bancário é diferente ou `"PIX_PAYER_CPF_UNVERIFIED"` quando o provedor ainda não retornou prova suficiente. Aguarde `status: "PAID"` ou o evento `PIX_RECEIVED` para confirmar a venda.
+
 Use uma URL HTTPS pública em `postbackUrl` para receber o resultado da cobrança sem cadastro prévio. Para fazer o retorno do comprador pelo checkout do Slopay, informe `successUrl` e `failureUrl` na criação com `POST /v1/checkouts`. [Assinatura do postback](https://doc.slopay.com.br/webhooks/assinatura#postbacks-diretos)
 
 O endpoint do QR Code confirma a situação no Asaas. Se devolver `409 PIX_QR_UNAVAILABLE`, atualize o detalhe da cobrança antes de oferecer pagamento. Se devolver `503 ASAAS_QR_UNAVAILABLE`, faça uma nova consulta ao mesmo identificador após um intervalo. Acompanhe cobranças em revisão pelo campo `state`. Confirme o recebimento pelo evento `PIX_RECEIVED` ou pelo estado `PAID` no detalhe da cobrança. Use `updatedAt` para acompanhar alterações e `refund` para os estornos.

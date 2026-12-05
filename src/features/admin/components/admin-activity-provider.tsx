@@ -14,6 +14,7 @@ import { useHydrated } from "@/hooks/use-hydrated";
 import { adminActivitySchema, fetchAdminActivity, markAdminNotices, presentAdminNotice, showAdminNoticeToast, type AdminActivity, type AdminNotice } from "../admin-activity";
 import { openingsPath } from "../account-openings";
 import type { PendingSummary } from "../admin-pending";
+import { withdrawalReviewHref, withdrawalReviewQuery } from "../admin-withdrawal-review";
 import { AdminPreferencesProvider, useAdminPreferences } from "./admin-preferences-provider";
 
 type Connection = "connecting" | "live" | "reconnecting" | "paused";
@@ -162,6 +163,12 @@ function AdminActivityFeed({ accountId, children }: { accountId: string; childre
           {notice.referenceKey.startsWith("ACCOUNT:") ? (
             <Button asChild className="h-11" onClick={() => setNotice(null)}>
               <Link href={openingsPath + "/" + encodeURIComponent(notice.referenceKey.split(":")[1])} prefetch={false}>Abrir cadastro</Link>
+            </Button>
+          ) : notice.type === "WITHDRAWAL_REVIEW" && notice.sourceState.startsWith("SIMULATED_") ? (
+            <Button asChild className="h-11" onClick={() => setNotice(null)}>
+              <Link href={withdrawalReviewHref(withdrawalReviewQuery.parse({ search: notice.referenceKey.split(":")[1] }))} prefetch={false}>
+                Abrir revisão operacional
+              </Link>
             </Button>
           ) : presentAdminNotice(notice).pending ? <Button asChild className="h-11" onClick={() => setNotice(null)}>
             <Link href={"/admin/pendencias?item=" + encodeURIComponent(notice.referenceKey)}>Consultar pendência</Link>

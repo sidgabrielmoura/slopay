@@ -4,6 +4,7 @@ const developmentRoutes = [
   "/api/push/test",
   "/api/admin/operational-accounts",
   "/api/admin/balance-positions",
+  "/api/admin/withdrawal-approvals/operational-queue/simulations",
 ];
 
 export function isDevelopmentRoute(pathname: string, method: string) {

@@ -17,6 +17,14 @@ export const pixReceiptDatesSchema = z.object({
   paidAt: z.iso.datetime().nullable(),
   recordedAt: z.iso.datetime(),
 });
+const pixPayerVerificationIssueSchema = z.enum(["PIX_PAYER_CPF_MISMATCH", "PIX_PAYER_CPF_UNVERIFIED"]);
+type PixPayerVerificationIssue = z.infer<typeof pixPayerVerificationIssueSchema>;
+
+export const pixPayerVerificationMessages: Record<PixPayerVerificationIssue, string> = {
+  PIX_PAYER_CPF_MISMATCH: "O CPF do titular da conta que fez o Pix é diferente do CPF informado. A cobrança está em revisão.",
+  PIX_PAYER_CPF_UNVERIFIED: "Ainda não foi possível confirmar o CPF de quem fez o Pix. A cobrança está em revisão.",
+};
+
 export const pixPaymentSchema = z.object({
   id: pixPaymentIdSchema,
   environment: z.enum(["sandbox", "live"]),
@@ -30,6 +38,7 @@ export const pixPaymentSchema = z.object({
   qrCodeAvailable: z.boolean(),
   createdAt: z.iso.datetime().optional(),
   receipt: pixReceiptDatesSchema.nullish(),
+  payerVerificationIssue: pixPayerVerificationIssueSchema.nullish(),
   refund: z.object({ completedInCents: z.int().nonnegative(), pending: z.boolean() }).optional(),
 });
 export const pixQrCodeSchema = z.object({
@@ -50,6 +59,7 @@ export type PixReceipt = {
   providerCode?: WalletProviderCode;
   externalId?: string | null;
   qrCode?: PixReceiptCode | null;
+  payerVerificationIssue?: PixPayerVerificationIssue | null;
 };
 
 export type PixReceiptCode = z.infer<typeof pixQrCodeSchema>;

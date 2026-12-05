@@ -28,6 +28,7 @@ import { CompanySupportAction } from "./company-support-action";
 import { AdminClientUserDeleteDialog } from "./admin-client-user-delete-dialog";
 import { useAdminAccess } from "./admin-access-provider";
 import { AdminPixPricingCard } from "./admin-pix-pricing-card";
+import { AdminPixPayerPolicyCard } from "./admin-pix-payer-policy-card";
 import { CompanyAccessBadge, CompanyField, CompanyReadError, CompanyRowsSkeleton } from "./company-display";
 import { AdminPanel, type AdminIdentity } from "./layout/admin-panel";
 
@@ -200,6 +201,7 @@ function CompanyDetails({ company, adminId, editHref, onChange }: {
       </div>
 
       {!company.owner.operationalClosedAt && can("admin.pricing.company") && <AdminPixPricingCard adminId={adminId} companyId={company.id} />}
+      {!company.owner.operationalClosedAt && can("admin.companies.pixpolicy") && <AdminPixPayerPolicyCard adminId={adminId} companyId={company.id} />}
       {development ? <Tabs defaultValue="account" className="grid min-w-0 gap-3">
         <TabsList aria-label="Dados operacionais da empresa" className="grid h-auto w-full grid-cols-[1fr_1.35fr_1fr] gap-1 sm:w-fit sm:grid-cols-3">
           <TabsTrigger value="account" className="min-h-11 min-w-0 px-2 text-xs sm:px-4 sm:text-sm">Vínculo</TabsTrigger>

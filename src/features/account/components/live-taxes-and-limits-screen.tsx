@@ -45,7 +45,7 @@ export function LiveTaxesAndLimitsScreen({ merchantId }: { merchantId: string })
       <PixConditionsLayout
         source={conditions?.environment === "sandbox" ? "Sandbox" : undefined}
         checkedAt={conditions?.checkedAt}
-        fees={conditions ? <><PixFeeCards data={conditions.fees} /><StatementFeesLink /></> : fallback}
+        fees={conditions ? <><PixFeeCards data={conditions.fees} platformFees={conditions.platformFees} /><StatementFeesLink /></> : fallback}
         limits={conditions ? <AccountLimits data={conditions} /> : fallback}
         refresh={{ busy: report.isFetching, run: () => void report.refetch() }}
       />

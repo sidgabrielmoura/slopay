@@ -61,6 +61,12 @@ const openingNotices: Record<string, NoticeCopy> = {
 };
 
 export function presentAdminNotice(notice: AdminNotice) {
+  if (notice.type === "WITHDRAWAL_REVIEW" && notice.sourceState === "SIMULATED_FAILED") {
+    return { ...adminNoticePresentation.WITHDRAWAL_REVIEW, detail: "Tentativa de saque simulado falhou" };
+  }
+  if (notice.type === "WITHDRAWAL_REVIEW" && notice.sourceState === "SIMULATED_UNCERTAIN") {
+    return { ...adminNoticePresentation.WITHDRAWAL_REVIEW, detail: "Saque simulado aguarda conciliação" };
+  }
   return notice.type === "ACCOUNT_UPDATED" && Object.hasOwn(openingNotices, notice.sourceState)
     ? openingNotices[notice.sourceState]
     : adminNoticePresentation[notice.type];

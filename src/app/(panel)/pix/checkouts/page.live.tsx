@@ -7,11 +7,11 @@ import { CheckoutEditor } from "@/features/checkout/checkout-editor";
 export const metadata: Metadata = { title: checkoutTitle };
 
 export default async function CheckoutPage() {
-  const { storageKey, initialDraft, example, serverDesign, cardCheckoutAvailable } = await requireCheckoutAccess(checkoutPath);
+  const { storageKey, initialDraft, example, serverDesign, cardCheckoutAvailable, pixCheckoutAvailable } = await requireCheckoutAccess(checkoutPath);
 
   return (
     <CheckoutEditor key={storageKey} storageKey={storageKey} initialDraft={initialDraft} example={example} serverDesign={serverDesign}
-      cardCheckoutAvailable={cardCheckoutAvailable}
+      cardCheckoutAvailable={cardCheckoutAvailable} pixCheckoutAvailable={pixCheckoutAvailable}
       heading={<PanelHeading title={checkoutTitle} />} />
   );
 }

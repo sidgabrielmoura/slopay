@@ -13,11 +13,10 @@ const checkoutActionClass = "h-auto min-h-11 w-full rounded-md bg-(--checkout-ac
 const fieldClass = "h-11 bg-card text-base";
 type FieldErrors = Partial<Record<keyof CheckoutPayer, string>>;
 
-export function CheckoutPayerForm({ buttonText, methods = pixCheckoutMethods, cardUnavailable, onSubmit, previewName,
-  simulation, busy, error, method: selectedMethod, onMethodChange, onOpenCard, resumeCard, switchingFromCard }: {
+export function CheckoutPayerForm({ buttonText, methods = pixCheckoutMethods, onSubmit, previewName,
+  simulation, busy, error, method: selectedMethod, onMethodChange, onOpenCard, resumeCard, switchingFromCard, payerCpfRequired }: {
   buttonText: string;
   methods?: CheckoutPaymentMethod[];
-  cardUnavailable?: string;
   previewName?: string;
   simulation?: { onConfirm: (method: CheckoutPaymentMethod) => void; disabled: boolean };
   onSubmit?: (payer: CheckoutPayer) => void;
@@ -28,6 +27,7 @@ export function CheckoutPayerForm({ buttonText, methods = pixCheckoutMethods, ca
   onOpenCard?: () => void;
   resumeCard?: boolean;
   switchingFromCard?: boolean;
+  payerCpfRequired?: boolean;
 }) {
   const id = useId();
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -36,11 +36,10 @@ export function CheckoutPayerForm({ buttonText, methods = pixCheckoutMethods, ca
   const method = methods.includes(selected) ? selected : methods[0] ?? "PIX";
   const card = method === "CREDIT_CARD";
   const preview = !onSubmit;
-  const cardBlocked = Boolean(cardUnavailable);
   const actionLabel = card ? resumeCard ? "Voltar ao pagamento" : "Pagar com cartão" : buttonText;
 
   function choose(option: CheckoutPaymentMethod) {
-    if (busy || (option === "CREDIT_CARD" && cardBlocked)) return;
+    if (busy) return;
     setErrors({});
     if (onMethodChange) onMethodChange(option);
     else setLocalMethod(option);
@@ -54,7 +53,7 @@ export function CheckoutPayerForm({ buttonText, methods = pixCheckoutMethods, ca
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (card || !onSubmit || busy) return;
-    const result = readCheckoutPayer(new FormData(event.currentTarget));
+    const result = readCheckoutPayer(new FormData(event.currentTarget), payerCpfRequired);
     if (result.success) {
       setErrors({});
       onSubmit(result.data);
@@ -97,12 +96,14 @@ export function CheckoutPayerForm({ buttonText, methods = pixCheckoutMethods, ca
         </div>
         <div className="grid gap-1.5">
           <div className="flex min-h-6 items-center gap-1">
-            <label htmlFor={id + "-document"} className="text-sm font-medium">CPF ou CNPJ</label>
-            <HelpTooltip label="Por que pedimos seu CPF ou CNPJ?" className="size-7 pointer-coarse:size-11">
+            <label htmlFor={id + "-document"} className="text-sm font-medium">{payerCpfRequired ? "CPF do pagador" : "CPF ou CNPJ"}</label>
+            {!payerCpfRequired && <HelpTooltip label="Por que pedimos seu CPF ou CNPJ?" className="size-7 pointer-coarse:size-11">
               Seu documento identifica o pagador na emissão do Pix.
-            </HelpTooltip>
+            </HelpTooltip>}
           </div>
-          <BrazilianInput {...field("document")} mask="CPF_OR_CNPJ" autoComplete="off" />
+          <BrazilianInput {...field("document")} mask={payerCpfRequired ? "CPF" : "CPF_OR_CNPJ"} autoComplete="off"
+            aria-describedby={errors.document ? id + "-error-document" : payerCpfRequired ? id + "-cpf-help" : undefined} />
+          {payerCpfRequired && <p id={id + "-cpf-help"} className="text-sm text-muted-foreground">Informe o CPF do titular da conta que vai pagar este Pix.</p>}
           {errors.document && <p id={id + "-error-document"} className="text-sm text-destructive" role="alert">{errors.document}</p>}
         </div>
       </div>
@@ -114,8 +115,7 @@ export function CheckoutPayerForm({ buttonText, methods = pixCheckoutMethods, ca
             const Icon = credit ? CreditCard : QrCode;
             return (
               <Button key={option} type="button" variant="outline" aria-pressed={option === method}
-                aria-describedby={credit && cardUnavailable ? id + "-card-unavailable" : undefined}
-                disabled={credit && cardBlocked} onClick={() => choose(option)}
+                onClick={() => choose(option)}
                 className={cn("h-auto min-h-14 min-w-0 justify-start gap-2 rounded-lg bg-card px-3 py-2.5 shadow-none",
                   option === method && "border-(--checkout-accent) bg-(--checkout-accent)/10 ring-1 ring-inset ring-(--checkout-accent)")}>
                 <Icon className="size-4 shrink-0" aria-hidden="true" />
@@ -126,8 +126,7 @@ export function CheckoutPayerForm({ buttonText, methods = pixCheckoutMethods, ca
           })}
         </fieldset>
       )}
-      {cardUnavailable && <p id={id + "-card-unavailable"} className="text-pretty text-sm text-muted-foreground" role="status">{cardUnavailable}</p>}
-      {card && !cardBlocked && (
+      {card && (
         <p className="text-pretty text-sm text-muted-foreground">
           {resumeCard ? "Seu link de cartão está ativo. Você pode retomar o pagamento." : "Preencha os dados do cartão no checkout do provedor."}
         </p>
@@ -139,7 +138,7 @@ export function CheckoutPayerForm({ buttonText, methods = pixCheckoutMethods, ca
       {preview && !simulation ? (
         <span className={cn(checkoutActionClass, "flex items-center justify-center wrap-anywhere")}>{actionLabel}</span>
       ) : (
-        <Button type={card || simulation ? "button" : "submit"} disabled={busy || simulation?.disabled || (card && cardBlocked)}
+        <Button type={card || simulation ? "button" : "submit"} disabled={busy || simulation?.disabled}
           onClick={simulation ? () => simulation.onConfirm(method) : card ? onOpenCard : undefined}
           className={cn(checkoutActionClass, "wrap-anywhere shadow-none hover:bg-(--checkout-accent) hover:brightness-95 focus-visible:ring-(--checkout-accent)")}>
           {busy && <LoadingIndicator />}

@@ -9,12 +9,13 @@ import type { CheckoutDraft, CheckoutExample, CheckoutPaymentMethod, CheckoutSer
 import { CheckoutPreview } from "./checkout-preview";
 import { readCheckoutPreview, readSavedCheckout } from "./checkout-storage";
 
-export function CheckoutPreviewPage({ storageKey, initialDraft, example, sessionAction, serverDesign }: {
+export function CheckoutPreviewPage({ storageKey, initialDraft, example, sessionAction, serverDesign, cardCheckoutAvailable }: {
   storageKey: string;
   initialDraft: CheckoutDraft;
   example?: CheckoutExample;
   sessionAction?: ReactNode;
   serverDesign?: CheckoutServerDesign;
+  cardCheckoutAvailable?: boolean;
 }) {
   const [draft, setDraft] = useState(initialDraft);
   const [previewExample, setPreviewExample] = useState(example);
@@ -30,7 +31,7 @@ export function CheckoutPreviewPage({ storageKey, initialDraft, example, session
 
   return (
     <main className="flex min-h-dvh min-w-0 flex-col">
-      <CheckoutPreview draft={draft} example={previewExample} stage={simulated ? "confirmation" : "payment"}
+      <CheckoutPreview draft={draft} example={previewExample} stage={simulated ? "confirmation" : "payment"} cardCheckoutAvailable={cardCheckoutAvailable}
         toolbar={<div className="border-b border-border bg-background">
           <div className="mx-auto flex min-h-13 max-w-6xl flex-wrap items-center justify-between gap-x-3 px-3 sm:px-6">
             <Button asChild variant="ghost" className="h-11 px-2 text-muted-foreground">

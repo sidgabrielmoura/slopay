@@ -12,10 +12,14 @@ export const checkoutPayerSchema = z.strictObject({
   ),
 });
 export type CheckoutPayer = z.infer<typeof checkoutPayerSchema>;
+const checkoutCpfPayerSchema = checkoutPayerSchema.extend({
+  document: z.string().regex(/^\d{11}$/, "Informe um CPF válido.").refine(isValidCPF, "Informe um CPF válido."),
+});
 
-export function readCheckoutPayer(form: FormData) {
+export function readCheckoutPayer(form: FormData, payerCpfRequired = false) {
   const phone = cleanDocument(String(form.get("phone") ?? ""));
-  return checkoutPayerSchema.safeParse({
+  const schema = payerCpfRequired ? checkoutCpfPayerSchema : checkoutPayerSchema;
+  return schema.safeParse({
     name: String(form.get("name") ?? ""),
     email: String(form.get("email") ?? ""),
     phone: "+" + (/^55\d{10,11}$/.test(phone) ? phone : "55" + phone),

@@ -15,6 +15,10 @@ const checkoutLogoFormat = z.enum(["square", "free"]);
 export const checkoutPaymentMethod = z.enum(["PIX", "CREDIT_CARD"]);
 export type CheckoutPaymentMethod = z.infer<typeof checkoutPaymentMethod>;
 export const pixCheckoutMethods: CheckoutPaymentMethod[] = ["PIX"];
+export function checkoutMethodsForWallet(methods: CheckoutPaymentMethod[], cardAvailable: boolean) {
+  return cardAvailable ? methods : methods.filter(method => method === "PIX");
+}
+
 export const checkoutPaymentMethods = z.array(checkoutPaymentMethod).min(1).max(2)
   .refine((methods) => new Set(methods).size === methods.length);
 const checkoutSummaryImageFit = z.enum(["contain", "cover"]);

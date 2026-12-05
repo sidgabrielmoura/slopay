@@ -7,7 +7,7 @@ import { PanelAmount } from "@/components/layout/panel-privacy";
 import { Button } from "@/components/ui/button";
 import { LoadingConfirmation, LoadingIndicator } from "@/components/ui/loading-indicator";
 import { cn } from "@/lib/utils";
-import type { PixReceipt } from "../pix-receipt";
+import { pixPayerVerificationMessages, type PixReceipt } from "../pix-receipt";
 
 export const receiptStatusLabels = {
   preparing: "Preparando cobrança",
@@ -77,6 +77,9 @@ export function PixReceiptCard({ receipt, environment, checkingError, onOpen, on
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold">{headline}</p>
           <p className="text-xs text-muted-foreground">{statusLabel}</p>
+          {status === "review" && receipt.payerVerificationIssue && (
+            <p className="mt-1 text-pretty text-xs text-muted-foreground">{pixPayerVerificationMessages[receipt.payerVerificationIssue]}</p>
+          )}
           <p className="mt-0.5 break-words text-lg font-semibold tabular-nums">
             <PanelAmount cents={receipt.amountInCents} />
           </p>

@@ -16,6 +16,7 @@ import { formatCentsToBrl } from "@/lib/money";
 import { requestPixGateway } from "@/lib/pix-gateway-client";
 import { pixConditionsSchema, pixConditionsUnavailable } from "@/features/account/pix-conditions";
 import { cn } from "@/lib/utils";
+import { isValidCPF } from "@/lib/validators";
 import { usePreferences } from "@/providers/preferences-provider";
 import { pixMinimumMessage, EFI_SANDBOX_AUTO_CONFIRM_LIMIT_IN_CENTS, MAX_PIX_AMOUNT_IN_CENTS, MIN_PIX_AMOUNT_IN_CENTS, pixAmountSchema, pixExternalIdSchema, pixPayerSchema, pixPaymentIdSchema, type PixReceipt, type PixReceiveGateway } from "../pix-receipt";
 import { PixAmountField } from "./pix-amount-field";
@@ -127,7 +128,8 @@ export function DashboardPixReceive({ gateway, environment, accountId, available
     staleTime: 60_000,
   });
   const minimumCharge = conditions.data?.environment ? conditions.data.minimumChargeInCents : MIN_PIX_AMOUNT_IN_CENTS;
-  const payerEmailSupported = live && conditions.data?.environment === "live" && conditions.data.payerEmailSupported;
+  const payerCpfRequired = Boolean(conditions.data?.environment && conditions.data.payerCpfRequired);
+  const payerEmailSupported = live && !payerCpfRequired && conditions.data?.environment === "live" && conditions.data.payerEmailSupported;
   const payerEmailRequired = payerEmailSupported && conditions.data?.environment === "live" && conditions.data.payerEmailRequired === true;
   const minimumMessage = minimumCharge === MIN_PIX_AMOUNT_IN_CENTS ? pixMinimumMessage
     : `O valor mínimo para receber Pix é ${formatCentsToBrl(minimumCharge)}.`;
@@ -239,7 +241,11 @@ export function DashboardPixReceive({ gateway, environment, accountId, available
       setPayerEmailError("Informe o e-mail do pagador para gerar o Pix.");
       return;
     }
-    const payer = live ? pixPayerSchema.safeParse({ name: payerName, document: payerDocument.replace(/[./-]/g, ""),
+    if (payerCpfRequired && !isValidCPF(payerDocument)) {
+      toast.error("Informe o CPF válido do titular da conta que vai pagar este Pix.");
+      return;
+    }
+    const payer = live || payerCpfRequired ? pixPayerSchema.safeParse({ name: payerName, document: payerDocument.replace(/[./-]/g, ""),
       email: payerEmailSupported ? payerEmail.trim() || undefined : undefined }) : undefined;
     if (payer && !payer.success) {
       toast.error("Confira os dados do pagador.");
@@ -449,17 +455,19 @@ export function DashboardPixReceive({ gateway, environment, accountId, available
               />
               {amountError && <span id={amountId + "-error"} className="sr-only">{amountError}</span>}
               <ToastNotice message={amountError} persistent />
-              {live && <fieldset className="grid gap-3" disabled={submitting}>
+              {(live || payerCpfRequired) && <fieldset className="grid gap-3" disabled={submitting}>
                 <legend className="mb-2 text-sm font-semibold">Pagador</legend>
                 <label className="grid gap-1.5 text-sm font-medium">
-                  Nome completo ou razão social
+                  {payerCpfRequired ? "Nome completo" : "Nome completo ou razão social"}
                   <Input value={payerName} onChange={event => setPayerName(event.currentTarget.value)} maxLength={100} required className="h-11" />
                 </label>
                 <label className="grid gap-1.5 text-sm font-medium">
-                  CPF ou CNPJ
-                  <BrazilianInput mask="CPF_OR_CNPJ" inputMode="numeric" value={payerDocument}
+                  {payerCpfRequired ? "CPF do pagador" : "CPF ou CNPJ"}
+                  <BrazilianInput mask={payerCpfRequired ? "CPF" : "CPF_OR_CNPJ"} inputMode="numeric" value={payerDocument}
+                    aria-describedby={payerCpfRequired ? amountId + "-payer-cpf" : undefined}
                     onChange={event => setPayerDocument(event.currentTarget.value)} required className="h-11" />
                 </label>
+                {payerCpfRequired && <p id={amountId + "-payer-cpf"} className="text-sm text-muted-foreground">Informe o CPF do titular da conta que vai pagar este Pix.</p>}
                 {payerEmailSupported && <label className="grid gap-1.5 text-sm font-medium">
                   E-mail {!payerEmailRequired && <span className="font-normal text-muted-foreground">Obrigatório para Mercado Pago</span>}
                   <Input type="email" autoComplete="email" value={payerEmail} maxLength={254} aria-required={payerEmailRequired || undefined}

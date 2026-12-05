@@ -25,7 +25,9 @@ function toReceipt(payment: z.infer<typeof pixPaymentSchema>): PixReceipt {
   if (status === "FAILED") {
     return { ...details, status: "failed", qrCodeAvailable: false };
   }
-  if (state === "REVIEW") return { ...details, status: "review", qrCodeAvailable: false };
+  if (state === "REVIEW") {
+    return { ...details, status: "review", qrCodeAvailable: false, payerVerificationIssue: payment.payerVerificationIssue };
+  }
   return {
     ...details,
     status: state === "OPEN" ? "pending" : "preparing",

@@ -38,6 +38,13 @@ export async function POST(request: NextRequest) {
           return pixResponse({ message: "Informe o e-mail do pagador." }, 422);
         if (error?.code === "PIX_PAYER_NUMERIC_DOCUMENT_REQUIRED")
           return pixResponse({ message: "Informe um CPF ou CNPJ numérico para pagar com Pix." }, 422);
+        if (error?.code === "PIX_PAYER_VERIFICATION_UNAVAILABLE")
+          return pixResponse({ message: "A carteira deste checkout não permite verificar o CPF do pagador. Peça um novo link ao vendedor." }, 422);
+      }
+      if (response.status === 400) {
+        const error = await response.clone().json().catch(() => null);
+        if (error?.code === "PIX_PAYER_CPF_REQUIRED")
+          return pixResponse({ message: "Informe o CPF válido do titular da conta que vai pagar este Pix." }, 400);
       }
       await response.body?.cancel().catch(() => undefined);
       if (response.status === 404) return pixResponse({ message: checkoutLinkUnavailable }, 404);

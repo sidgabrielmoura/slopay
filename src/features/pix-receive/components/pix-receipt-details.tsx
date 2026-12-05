@@ -11,7 +11,7 @@ import { LoadingConfirmation, LoadingIndicator, OperationFailure } from "@/compo
 import { ShareReceiptButton } from "@/features/receipts/share-receipt-button";
 import { ShareCheckoutButton } from "@/features/checkout/share-checkout-button";
 import { formatDateTime } from "@/lib/dates";
-import type { PixReceipt, PixReceiptCode } from "../pix-receipt";
+import { pixPayerVerificationMessages, type PixReceipt, type PixReceiptCode } from "../pix-receipt";
 import { PixFlowTitle } from "./pix-operation-surface";
 import { receiptStatusLabels } from "./pix-receipt-card";
 import styles from "./dashboard-pix-receive.module.css";
@@ -129,6 +129,9 @@ export function PixReceiptDetails({
         <p role="status" className="mt-2 text-sm font-medium">
           {waiting && simulationRequested ? "Simulação solicitada. Aguardando confirmação." : receiptStatusLabels[receipt.status]}
         </p>
+        {receipt.status === "review" && receipt.payerVerificationIssue && (
+          <p className="mt-2 text-pretty text-sm text-muted-foreground">{pixPayerVerificationMessages[receipt.payerVerificationIssue]}</p>
+        )}
         {receipt.externalId && (
           <p className="mt-1 wrap-anywhere text-sm text-muted-foreground">Referência externa {receipt.externalId}</p>
         )}

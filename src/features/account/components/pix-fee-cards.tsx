@@ -1,6 +1,6 @@
 import { PanelAmount } from "@/components/layout/panel-privacy";
 import { formatDateTime } from "@/lib/dates";
-import type { PixFees } from "../pix-conditions";
+import type { PixFees, PlatformPixFees } from "../pix-conditions";
 import { PixFeeCard } from "./pix-conditions-layout";
 
 const percentage = new Intl.NumberFormat("pt-BR", { style: "percent", maximumFractionDigits: 4 });
@@ -19,7 +19,26 @@ function Promotion({ offer }: { offer: { cents: number; expiresAt: string | null
   );
 }
 
-export function PixFeeCards({ data }: { data: PixFees | null }) {
+function platformTerms(fee: PlatformPixFees["receipt"]): Parameters<typeof PixFeeCard>[0]["terms"] {
+  return [
+    ["Tarifa fixa", <PanelAmount key="fixed" cents={fee.fixed} />],
+    ["Percentual sobre o valor bruto", percentage.format(fee.percent / 1_000_000)],
+    ["Tarifa mínima", <PanelAmount key="minimum" cents={fee.minimum} />],
+    ["Franquia mensal", fee.monthly ? `${quantity.format(fee.monthly)} Pix sem tarifa` : "Sem franquia"],
+  ];
+}
+
+export function PixFeeCards({ data, platformFees }: { data: PixFees | null; platformFees?: PlatformPixFees }) {
+  if (platformFees) return (
+    <div className="space-y-3">
+      <div className="grid min-w-0 gap-4 md:grid-cols-2">
+        <PixFeeCard direction="receive" terms={platformTerms(platformFees.receipt)} />
+        <PixFeeCard direction="withdraw" terms={platformTerms(platformFees.transfer)} />
+      </div>
+      <p className="text-sm text-muted-foreground">Tarifas do Slopay para sua conta. Consulte no extrato os valores cobrados em cada operação.</p>
+    </div>
+  );
+
   const receive: Parameters<typeof PixFeeCard>[0]["terms"] = [];
   const withdraw: Parameters<typeof PixFeeCard>[0]["terms"] = [];
   const receipt = data?.receipt;

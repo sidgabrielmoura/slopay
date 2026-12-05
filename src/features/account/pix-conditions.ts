@@ -27,6 +27,10 @@ export const pixFeesSchema = z.object({
 
 export type PixFees = z.infer<typeof pixFeesSchema>;
 
+const platformPixFeeSchema = z.object({ fixed: cents, minimum: cents, percent: cents.max(1_000_000), monthly: cents });
+const platformPixFeesSchema = z.object({ receipt: platformPixFeeSchema, transfer: platformPixFeeSchema });
+export type PlatformPixFees = z.infer<typeof platformPixFeesSchema>;
+
 export const pixConditionsSchema = z.union([
   z.object({ environment: z.null() }),
   z.object({
@@ -34,6 +38,8 @@ export const pixConditionsSchema = z.union([
     minimumChargeInCents: cents.positive(),
     payerEmailSupported: z.boolean().optional(),
     payerEmailRequired: z.boolean().nullish(),
+    payerCpfRequired: z.boolean().optional(),
+    platformFees: platformPixFeesSchema.optional(),
     batchLimits: z.object({ minimum: z.int().positive(), maximum: z.int().positive() })
       .refine(({ minimum, maximum }) => minimum <= maximum).nullable(),
     fees: pixFeesSchema.nullable(),

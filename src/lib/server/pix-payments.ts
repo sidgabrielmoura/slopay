@@ -116,12 +116,16 @@ export async function forwardPixRequest(
           return pixResponse({ code: data.code, message: "Informe o e-mail do pagador para emitir Pix pela carteira selecionada." }, 422);
         if (data?.code === "PIX_PAYER_NUMERIC_DOCUMENT_REQUIRED")
           return pixResponse({ code: data.code, message: "Informe um CPF ou CNPJ numérico para emitir Pix pela carteira selecionada." }, 422);
+        if (data?.code === "PIX_PAYER_VERIFICATION_UNAVAILABLE")
+          return pixResponse({ code: data.code, message: "A carteira selecionada não permite verificar o CPF do pagador deste Pix." }, 422);
       }
       if (payload && response.status === 400) {
         const data = await response.json().catch(() => null);
         if (data?.code === "PIX_AMOUNT_BELOW_MINIMUM") {
           return pixResponse({ code: data.code, message: pixMinimumMessage }, 400);
         }
+        if (data?.code === "PIX_PAYER_CPF_REQUIRED")
+          return pixResponse({ code: data.code, message: "Informe o CPF válido do titular da conta que vai pagar este Pix." }, 400);
         if (["INVALID_PIX_PAYER", "PIX_PAYER_REQUIRED"].includes(data?.code))
           return pixResponse({ code: data.code, message: "Confira o nome e o CPF ou CNPJ do pagador." }, 400);
       } else {

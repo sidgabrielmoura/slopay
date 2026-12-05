@@ -11,11 +11,12 @@ export const metadata: Metadata = {
 };
 
 export default async function PreviewPage() {
-  const { user, storageKey, initialDraft, example, serverDesign } = await requireCheckoutAccess(checkoutPreviewPath);
+  const { user, storageKey, initialDraft, example, serverDesign, cardCheckoutAvailable } = await requireCheckoutAccess(checkoutPreviewPath);
 
   return <>
     <SessionMonitor />
     <CheckoutPreviewPage key={storageKey} storageKey={storageKey} initialDraft={initialDraft} example={example} serverDesign={serverDesign}
+      cardCheckoutAvailable={cardCheckoutAvailable}
       sessionAction={user.support && <SupportAccessControl session={user.support} />} />
   </>;
 }

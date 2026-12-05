@@ -9,9 +9,10 @@ import { checkoutLinksPath, checkoutPath, checkoutPreviewPath } from "./checkout
 import { defaultCheckoutDraft, type CheckoutDraft, type CheckoutExample } from "./checkout-draft";
 import { checkoutDesignResponse } from "./checkout-gateway";
 
-export const demoCheckout: { storageKey: string; initialDraft: CheckoutDraft; example: CheckoutExample } = {
+export const demoCheckout: { storageKey: string; initialDraft: CheckoutDraft; example: CheckoutExample; cardCheckoutAvailable: boolean } = {
   storageKey: "slopay:checkout-demo:draft:v1",
   initialDraft: defaultCheckoutDraft,
+  cardCheckoutAvailable: true,
   example: {
     chargeTitle: "Consultoria de marca", amountInCents: 14_990, payerName: "Marina Costa",
     adjustments: { serviceFeeInCents: 99, discountInCents: 500 },

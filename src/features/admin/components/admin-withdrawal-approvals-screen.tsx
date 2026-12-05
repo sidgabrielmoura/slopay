@@ -17,16 +17,19 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ToastNotice } from "@/components/ui/toast-notice";
 import { ApiError } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/dates";
+import { cn } from "@/lib/utils";
 import { adminDatePeriod, adminDatePeriodLabels } from "../admin-date-period";
 import { pixStatusLabels, pixTransactionsPath } from "../admin-pix-transactions";
 import { retryAdminRead } from "../admin-query";
 import {
-  adminApprovalHref, adminApprovalQuery, adminApprovalQueryFrom, adminApprovalSearch,
+  adminApprovalHref, adminApprovalQuery, adminApprovalQueryFrom, adminApprovalSearch, adminApprovalsPath,
   adminWithdrawalApprovals, approvalStates, type AdminApprovalQuery, type AdminApprovalSummary, type AdminWithdrawalApproval,
 } from "../admin-withdrawal-approvals";
 import { AdminPanel, type AdminIdentity } from "./layout/admin-panel";
 import { WithdrawalApprovalPolicy } from "./withdrawal-approval-policy";
 import { CompanyReadError } from "./company-display";
+import { withdrawalReviewHref, withdrawalReviewTab } from "../admin-withdrawal-review";
+import { AdminWithdrawalReviewQueue } from "./admin-withdrawal-review-queue";
 
 const number = new Intl.NumberFormat("pt-BR");
 const initialQuery = adminApprovalQuery.parse({});
@@ -180,12 +183,40 @@ function EmptyResults({ query, onChange }: { query: AdminApprovalQuery; onChange
 
 export function AdminWithdrawalApprovalsScreen({ user }: { user: AdminIdentity }) {
   const development = useDevelopmentFeatures();
+  const reviewing = useSearchParams().get("aba") === withdrawalReviewTab;
+  const views = [
+    { title: "Autorizações", href: adminApprovalsPath, active: !reviewing },
+    { title: "Revisão operacional", href: withdrawalReviewHref(), active: reviewing },
+  ];
+
+  return (
+    <AdminPanel user={user}>
+      <header className="min-w-0 space-y-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="text-balance text-2xl font-semibold sm:text-3xl">Aprovações de saque</h1>
+          {development && <Badge variant="secondary">Sandbox</Badge>}
+        </div>
+        <p className="text-pretty text-sm text-muted-foreground">{reviewing
+          ? "Acompanhe saques com pendências na carteira ou no provedor."
+          : "Acompanhe as solicitações de saque via API e as decisões dos titulares."}</p>
+      </header>
+      <nav aria-label="Visões de aprovação de saque" className="flex w-fit max-w-full flex-wrap gap-1 rounded-lg bg-muted p-1">
+        {views.map(view => <Link key={view.href} href={view.href} prefetch={false} aria-current={view.active ? "page" : undefined}
+          className={cn("inline-flex min-h-11 items-center rounded-md px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring",
+            view.active ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>{view.title}</Link>)}
+      </nav>
+      {reviewing ? <AdminWithdrawalReviewQueue accountId={user.id} /> : <ApprovalRequests accountId={user.id} />}
+    </AdminPanel>
+  );
+}
+
+function ApprovalRequests({ accountId }: { accountId: string }) {
   const query = adminApprovalQueryFrom(useSearchParams());
   const filters = adminApprovalHref({ ...query, page: 1 });
   const result = useQuery({
-    queryKey: ["admin-withdrawal-approvals", user.id, filters, query.page],
+    queryKey: ["admin-withdrawal-approvals", accountId, filters, query.page],
     queryFn: ({ signal }) => adminWithdrawalApprovals.list(query, signal),
-    placeholderData: (previous, request) => request?.queryKey[1] === user.id && request.queryKey[2] === filters ? previous : undefined,
+    placeholderData: (previous, request) => request?.queryKey[1] === accountId && request.queryKey[2] === filters ? previous : undefined,
     staleTime: 15_000, refetchInterval: 30_000, retry: retryAdminRead,
   });
   const denied = result.error instanceof ApiError && [401, 403].includes(result.error.status);
@@ -196,14 +227,7 @@ export function AdminWithdrawalApprovalsScreen({ user }: { user: AdminIdentity }
   }
 
   return (
-    <AdminPanel user={user}>
-      <header className="min-w-0 space-y-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-balance text-2xl font-semibold sm:text-3xl">Aprovações de saque</h1>
-          {development && <Badge variant="secondary">Sandbox</Badge>}
-        </div>
-        <p className="text-pretty text-sm text-muted-foreground">Acompanhe as solicitações de saque via API e as decisões dos titulares.</p>
-      </header>
+    <>
       <WithdrawalApprovalPolicy channels={data?.channels} />
       {(result.isLoading || data) && <ApprovalSummary summary={data?.summary} loading={result.isLoading} />}
       <ToastNotice message={result.error?.message} />
@@ -230,6 +254,6 @@ export function AdminWithdrawalApprovalsScreen({ user }: { user: AdminIdentity }
             : result.isError && <CompanyReadError title="Não foi possível carregar as solicitações" retry={() => void result.refetch()} />}
         </SkeletonReveal>
       </Card>
-    </AdminPanel>
+    </>
   );
 }

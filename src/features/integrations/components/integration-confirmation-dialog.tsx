@@ -12,7 +12,7 @@ import type { IntegrationProof } from "../integration-proof";
 
 export function IntegrationConfirmationDialog<Result, Options extends PasskeyOptions>({ scope, title, description, completed,
   children, options, apply, retryExpiredConfirmation, onSuccess, onClose, restoreFocus, resultContent, preventOutsideClose,
-  confirmationLabel }: {
+  confirmationLabel, renderResult }: {
   scope: string;
   title: string;
   description: string;
@@ -25,16 +25,18 @@ export function IntegrationConfirmationDialog<Result, Options extends PasskeyOpt
   onClose: () => void;
   restoreFocus?: () => void;
   resultContent?: ReactNode;
+  renderResult?: (result: Result) => ReactNode;
   preventOutsideClose?: boolean;
   confirmationLabel?: string;
 }) {
   const fieldId = useId();
-  const [finished, setFinished] = useState(false);
+  const [result, setResult] = useState<{ value: Result } | null>(null);
+  const finished = result !== null;
   const [open, setOpen] = useState(true);
   const closing = useRef(false);
 
   function complete(result: Result) {
-    setFinished(true);
+    setResult({ value: result });
     onSuccess(result);
   }
 
@@ -67,10 +69,9 @@ export function IntegrationConfirmationDialog<Result, Options extends PasskeyOpt
           <DialogTitle>{finished ? completed : title}</DialogTitle>
           <DialogDescription>{finished ? "O Slopay registrou a operação." : description}</DialogDescription>
         </DialogHeader>
-        {finished ? (
+        {result ? (
           <div className="grid min-w-0 justify-items-start gap-4">
-            <LoadingConfirmation size={48} animate />
-            {resultContent}
+            {renderResult ? renderResult(result.value) : <><LoadingConfirmation size={48} animate />{resultContent}</>}
             <Button type="button" autoFocus onClick={close}>Concluir</Button>
           </div>
         ) : (

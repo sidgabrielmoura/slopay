@@ -51,13 +51,14 @@ const tabClass = "relative z-10 h-11 gap-2 px-2 transition-colors data-[state=ac
 
 type UpdateDraft = <Field extends keyof CheckoutDraft>(field: Field, value: CheckoutDraft[Field]) => void;
 
-export function CheckoutEditor({ heading, storageKey, initialDraft, example, serverDesign, cardCheckoutAvailable }: {
+export function CheckoutEditor({ heading, storageKey, initialDraft, example, serverDesign, cardCheckoutAvailable, pixCheckoutAvailable }: {
   heading: ReactNode;
   storageKey: string;
   initialDraft: CheckoutDraft;
   example?: CheckoutExample;
   serverDesign?: CheckoutServerDesign;
   cardCheckoutAvailable?: boolean;
+  pixCheckoutAvailable?: boolean;
 }) {
   const id = useId();
   const [draft, setDraft] = useState(initialDraft);
@@ -192,7 +193,7 @@ export function CheckoutEditor({ heading, storageKey, initialDraft, example, ser
       </div>
       <div className={styles.workspace}>
         <div key={stage} role="region" tabIndex={0} aria-label="Área de visualização do checkout" className={styles.previewCanvas}>
-          <CheckoutPreview draft={draft} device={device} stage={stage} example={previewExample}
+          <CheckoutPreview draft={draft} device={device} stage={stage} example={previewExample} cardCheckoutAvailable={cardCheckoutAvailable}
             onReorder={(blocks) => update("blocks", blocks)}
             summaryImageControl={<CheckoutSummaryImageEditor image={draft.summaryImage} fit={draft.summaryImageFit}
               onChange={(image) => update("summaryImage", image)} onFitChange={(fit) => update("summaryImageFit", fit)}
@@ -229,7 +230,7 @@ export function CheckoutEditor({ heading, storageKey, initialDraft, example, ser
                 </TabsList>
                 <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4">
                   <TabsContent value="appearance" className="mt-0"><AppearanceFields draft={draft} update={update}
-                    cardCheckoutAvailable={cardCheckoutAvailable} /></TabsContent>
+                    cardCheckoutAvailable={cardCheckoutAvailable} pixCheckoutAvailable={pixCheckoutAvailable} /></TabsContent>
                   <TabsContent value="content" className="mt-0"><ContentFields draft={draft} update={update} /></TabsContent>
                   <TabsContent value="preview" className="mt-0 grid min-w-0 gap-4">
                     <div className="grid min-w-0 gap-2">
@@ -276,14 +277,14 @@ export function CheckoutEditor({ heading, storageKey, initialDraft, example, ser
   );
 }
 
-function AppearanceFields({ draft, update, cardCheckoutAvailable }: {
-  draft: CheckoutDraft; update: UpdateDraft; cardCheckoutAvailable?: boolean;
+function AppearanceFields({ draft, update, cardCheckoutAvailable, pixCheckoutAvailable }: {
+  draft: CheckoutDraft; update: UpdateDraft; cardCheckoutAvailable?: boolean; pixCheckoutAvailable?: boolean;
 }) {
   const id = useId();
 
   return (
     <div className="grid min-w-0 gap-4">
-      <fieldset className="grid min-w-0 gap-1">
+      {cardCheckoutAvailable ? <fieldset className="grid min-w-0 gap-1">
         <legend className={cn(labelClass, "mb-2")}>Métodos de pagamento</legend>
         {(["PIX", "CREDIT_CARD"] as const).map((method) => (
           <label key={method} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md border border-border px-3 text-sm">
@@ -293,11 +294,15 @@ function AppearanceFields({ draft, update, cardCheckoutAvailable }: {
             {method === "PIX" ? "Pix" : "Cartão de crédito"}
           </label>
         ))}
-        {!cardCheckoutAvailable && draft.paymentMethods.includes("CREDIT_CARD") && (
-          <p className="mt-1 text-pretty text-sm text-muted-foreground">O cartão está disponível na prévia. A emissão depende da habilitação da carteira de recebimento.</p>
-        )}
         {!draft.paymentMethods.length && <p role="status" className="mt-1 text-sm text-destructive">Ative pelo menos um método.</p>}
-      </fieldset>
+      </fieldset> : pixCheckoutAvailable && !draft.paymentMethods.includes("PIX") && (
+        <div className="grid gap-2">
+          <p className="text-pretty text-sm text-muted-foreground">Sua personalização usa apenas cartão. Ative o Pix para emitir novos links com esta carteira.</p>
+          <Button type="button" variant="outline" className="h-11 justify-self-start" onClick={() => update("paymentMethods", ["PIX"])}>
+            Usar Pix nos novos links
+          </Button>
+        </div>
+      )}
       <div className="grid min-w-0 gap-2">
         <label htmlFor={id + "-brand"} className={labelClass}>Nome da marca</label>
         <Input id={id + "-brand"} className="h-11" value={draft.brandName} maxLength={checkoutTextLimits.brandName}

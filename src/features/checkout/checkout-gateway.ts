@@ -49,7 +49,7 @@ export const hostedCheckoutResponse = z.object({
 });
 
 export const publicCheckoutStatus = z.object({
-  status: z.enum(["ready", "preparing", "pending", "paid", "failed", "refunded", "unavailable"]),
+  status: z.enum(["ready", "preparing", "pending", "review", "paid", "failed", "refunded", "unavailable"]),
   settledAt: z.iso.datetime().nullable(),
   settledDate: z.iso.date().nullable(),
   confirmedAt: z.iso.datetime().nullish(),
@@ -76,6 +76,7 @@ export const publicCheckoutResponse = publicCheckoutStatus.extend({
   subtotalInCents: pixAmountSchema.optional(),
   paymentTerms: checkoutPaymentTermsSchema.optional(),
   paymentMethods: checkoutPaymentMethods.default(pixCheckoutMethods),
+  payerCpfRequired: z.boolean().optional(),
 });
 export type PublicCheckout = z.infer<typeof publicCheckoutResponse>;
 

@@ -8,7 +8,7 @@ import { NumberPopIn } from "@/components/ui/value-motion";
 import { PixReceiptDocument, PixReceiptTicket } from "@/features/receipts/pix-receipt-ticket";
 import { formatCentsToBrl } from "@/lib/money";
 import { cn } from "@/lib/utils";
-import { checkoutLogoSize, defaultCheckoutDraft, type CheckoutBlocks, type CheckoutDraft, type CheckoutExample, type CheckoutPaymentMethod } from "./checkout-draft";
+import { checkoutLogoSize, checkoutMethodsForWallet, defaultCheckoutDraft, type CheckoutBlocks, type CheckoutDraft, type CheckoutExample, type CheckoutPaymentMethod } from "./checkout-draft";
 import { CheckoutGrid } from "./checkout-grid";
 import { CheckoutNoticeStrip } from "./checkout-notice-strip";
 import { CheckoutPayerForm } from "./checkout-payer-form";
@@ -46,7 +46,8 @@ function accentInk(accent: string) {
   return red * 0.2126 + green * 0.7152 + blue * 0.0722 >= 0.179 ? "#000000" : "#FFFFFF";
 }
 
-export function CheckoutPreview({ draft, device, stage, example, simulation, summaryImageControl, charge, toolbar, onReorder }: {
+export function CheckoutPreview({ draft, device, stage, example, simulation, summaryImageControl, charge, toolbar, onReorder,
+  cardCheckoutAvailable = false }: {
   draft: CheckoutDraft;
   device?: CheckoutPreviewDevice;
   stage: CheckoutPreviewStage;
@@ -56,6 +57,7 @@ export function CheckoutPreview({ draft, device, stage, example, simulation, sum
   charge?: PublishedCharge;
   toolbar?: ReactNode;
   onReorder?: (blocks: CheckoutBlocks) => void;
+  cardCheckoutAvailable?: boolean;
 }) {
   const returnUrl = charge?.returnUrl;
   useEffect(() => {
@@ -75,8 +77,8 @@ export function CheckoutPreview({ draft, device, stage, example, simulation, sum
   const brand = draft.brandName.trim();
   const freeLogo = draft.logoFormat === "free";
   const receiptRecipient = brand || charge?.recipientName;
-  const methods = charge?.methods ?? draft.paymentMethods;
-  const defaultTitle = methods.includes("CREDIT_CARD")
+  const methods = charge?.methods ?? checkoutMethodsForWallet(draft.paymentMethods, cardCheckoutAvailable);
+  const defaultTitle = !methods.length ? "Pagamento" : methods.includes("CREDIT_CARD")
     ? methods.includes("PIX") ? "Pagamento" : "Pagar com cartão"
     : defaultCheckoutDraft.title;
   const title = !draft.title.trim() || draft.title.trim() === defaultCheckoutDraft.title ? defaultTitle : draft.title.trim();
@@ -128,7 +130,7 @@ export function CheckoutPreview({ draft, device, stage, example, simulation, sum
         </header>
       ) : embedded && <div className={styles.brandBar} aria-hidden="true" />}
 
-      {stage === "confirmation" ? (
+      {stage === "confirmation" && methods.length > 0 ? (
         <section className={cn(styles.confirmation, returnUrl && "gap-4")}
           aria-label={charge ? "Pagamento aprovado" : settledAt ? "Pagamento aprovado na simulação" : "Confirmação"}>
           {method === "CREDIT_CARD" ? (
@@ -216,7 +218,7 @@ export function CheckoutPreview({ draft, device, stage, example, simulation, sum
                 {charge?.sandbox && <p className="text-sm text-muted-foreground">Checkout de teste · Sandbox</p>}
                 <p className="wrap-anywhere whitespace-pre-line text-pretty text-sm text-muted-foreground">{instructions}</p>
               </div>
-              {charge ? <>{charge.payment}{returnAction}</> : (
+              {charge ? <>{charge.payment}{returnAction}</> : methods.length ? (
                 <>
                   <CheckoutPayerForm key={methods.join()} buttonText={buttonText} methods={methods} previewName={example?.payerName}
                     simulation={simulation ? { onConfirm: simulation.onConfirm, disabled: example?.amountInCents === 0 } : undefined} />
@@ -224,7 +226,7 @@ export function CheckoutPreview({ draft, device, stage, example, simulation, sum
                     <p className="text-sm text-muted-foreground">Defina um valor de exemplo maior que zero na personalização.</p>
                   )}
                 </>
-              )}
+              ) : <p role="status" className="text-sm text-muted-foreground">Nenhuma forma de pagamento disponível para esta prévia.</p>}
             </section>
           ),
         }} />
