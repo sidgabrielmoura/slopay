@@ -39,6 +39,9 @@ export type SplitSettingsView = z.infer<typeof splitSettingsView>;
 const api = "/api" + adminPixSplitPath;
 const json = (body: object) => ({ body: JSON.stringify(body), method: "POST", headers: { "Content-Type": "application/json" } });
 export const adminPixSplit = {
+  readWallet: (walletId: string, signal: AbortSignal) =>
+    requestPixGateway(api + "?" + new URLSearchParams({ scope: "WALLET", targetId: walletId }),
+      splitSettingsView, splitSettingsUnavailable, { signal }),
   read: (companyId: string | undefined, signal: AbortSignal) => {
     const query = companyId ? { scope: "COMPANY", targetId: companyId } : { scope: "PLATFORM" };
     return requestPixGateway(api + "?" + new URLSearchParams(query as Record<string, string>), splitSettingsView, splitSettingsUnavailable, { signal });

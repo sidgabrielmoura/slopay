@@ -3,7 +3,8 @@ import { integrationProofSchema } from "@/features/integrations/integration-proo
 import { integrationLogPageQuery, integrationLogPagination } from "@/features/integrations/sandbox-api";
 
 export const sandboxWebhookEvents = ["PIX_CHARGE_CREATED", "PIX_RECEIVED", "PIX_REFUNDED", "APPROVAL_REQUIRED", "PIX_SENT", "WITHDRAWAL_FAILED"] as const;
-export const integrationWebhookEvents = [...sandboxWebhookEvents, "PIX_CHARGE_FAILED", "CHECKOUT_PAID", "CHECKOUT_REFUNDED", "CHECKOUT_EXPIRED", "CHECKOUT_FAILED"] as const;
+export const integrationWebhookEvents = [...sandboxWebhookEvents, "PIX_CHARGE_FAILED", "CHECKOUT_PAID", "CHECKOUT_REFUNDED",
+  "CHECKOUT_EXPIRED", "CHECKOUT_FAILED", "PIX_SPLIT_SETTLED", "PIX_SPLIT_CREDITED", "PIX_SPLIT_REVERSED"] as const;
 const eventType = z.enum(integrationWebhookEvents);
 const webhookMode = z.enum(["SEQUENTIAL", "PARALLEL"]);
 export const webhookIdSchema = z.uuidv4();

@@ -7,12 +7,19 @@ import { PreferencesProvider } from "@/providers/preferences-provider";
 import { toast, Toaster } from "sonner";
 
 const DevelopmentFeatures = createContext(false);
+const LivePixSplit = createContext(false);
 
 export function useDevelopmentFeatures() {
   return useContext(DevelopmentFeatures);
 }
 
-export function AppProviders({ children, developmentFeatures }: { children: ReactNode; developmentFeatures: boolean }) {
+export function useLivePixSplit() {
+  return useContext(LivePixSplit);
+}
+
+export function AppProviders({ children, developmentFeatures, livePixSplit = false }: {
+  children: ReactNode; developmentFeatures: boolean; livePixSplit?: boolean;
+}) {
   useEffect(() => {
     try {
       window.sessionStorage.removeItem("slopay_demo_session");
@@ -49,7 +56,7 @@ export function AppProviders({ children, developmentFeatures }: { children: Reac
   return (
     <QueryProvider>
       <PreferencesProvider>
-        <DevelopmentFeatures value={developmentFeatures}>{children}</DevelopmentFeatures>
+        <DevelopmentFeatures value={developmentFeatures}><LivePixSplit value={livePixSplit}>{children}</LivePixSplit></DevelopmentFeatures>
         <Toaster
           position="top-right"
           theme="dark"

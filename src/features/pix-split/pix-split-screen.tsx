@@ -78,10 +78,12 @@ function PixSplitSkeleton({ canManage }: { canManage: boolean }) {
   );
 }
 
-export function PixSplitScreen({ merchantId, supportId, canManage }: { merchantId: string; supportId?: string; canManage: boolean }) {
+export function PixSplitScreen({ merchantId, supportId, canManage, sandbox }: {
+  merchantId: string; supportId?: string; canManage: boolean; sandbox: boolean;
+}) {
   const [[recipientsPage, rulesPage], setPages] = useState([1, 1]);
   const cache = useQueryClient();
-  const queryScope = ["sandbox-pix-split", merchantId, supportId ?? null];
+  const queryScope = ["pix-split", sandbox, merchantId, supportId ?? null];
   const list = useQuery({
     queryKey: [...queryScope, recipientsPage, rulesPage],
     queryFn: ({ signal }) => requestPixGateway(`${pixSplitApiPath}?recipientsPage=${recipientsPage}&rulesPage=${rulesPage}`,
@@ -232,8 +234,7 @@ export function PixSplitScreen({ merchantId, supportId, canManage }: { merchantI
       <header className="space-y-1">
         <h1 className="text-balance text-2xl font-semibold sm:text-3xl">Split de pagamentos</h1>
         <p className="text-pretty text-sm text-muted-foreground">
-          {canManage ? "Gerencie quem recebe parte das suas cobranças Pix no Sandbox."
-            : "Consulte os vínculos e as regras de divisão da empresa no Sandbox."}
+          {canManage ? "Gerencie quem recebe parte das suas cobranças Pix." : "Consulte os vínculos e as regras de divisão da empresa."}
         </p>
       </header>
 

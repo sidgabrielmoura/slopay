@@ -30,6 +30,7 @@ export const checkoutLinkInput = z.strictObject({
   idempotencyKey: z.uuidv4(),
   amountInCents: pixAmountSchema,
   description: z.string().trim().max(80).refine((value) => !/[\p{Cc}\p{Cf}]/u.test(value)).optional(),
+  splitRuleId: z.uuidv4().optional(),
   pricingVersion: checkoutPricingVersion.optional(),
   paymentTerms: checkoutPaymentTermsSchema.optional(),
 });

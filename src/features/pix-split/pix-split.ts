@@ -2,6 +2,9 @@ import { z } from "zod";
 
 export const pixSplitPath = "/pix/split";
 export const pixSplitApiPath = "/api/merchant/pix-split";
+export const selectableSplitRules = z.object({ rules: z.array(z.object({
+  id: z.uuidv4(), name: z.string().max(80), version: z.int().positive(),
+})) });
 export const maxSplitCents = 2_147_483_647;
 const cents = z.number().int().min(0).max(maxSplitCents);
 export const splitId = z.uuidv4();

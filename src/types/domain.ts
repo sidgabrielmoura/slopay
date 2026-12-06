@@ -226,6 +226,9 @@ export interface ApprovalRequest {
 export type WebhookEventType =
   | "PIX_CHARGE_CREATED"
   | "PIX_CHARGE_FAILED"
+  | "PIX_SPLIT_SETTLED"
+  | "PIX_SPLIT_CREDITED"
+  | "PIX_SPLIT_REVERSED"
   | "PIX_RECEIVED"
   | "PIX_CHARGE_EXPIRED"
   | "PIX_REFUNDED"

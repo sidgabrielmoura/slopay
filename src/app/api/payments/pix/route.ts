@@ -8,6 +8,7 @@ export const maxDuration = 30;
 
 const bodySchema = z.strictObject({
   amountInCents: pixAmountSchema, payer: pixPayerSchema.optional(), externalId: pixExternalIdSchema.optional(),
+  splitRuleId: z.uuidv4().optional(),
 });
 
 export async function POST(request: NextRequest) {

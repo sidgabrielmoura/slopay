@@ -14,6 +14,7 @@ import { publicCheckoutPath } from "./checkout";
 import type { CheckoutPaymentMethod } from "./checkout-draft";
 import { checkoutLinkCreationUnavailable, createPayableCheckoutLink, readCheckoutPricing } from "./checkout-gateway";
 import { checkoutMinimumInstallment, checkoutQuote } from "./checkout-payment-terms";
+import { PixSplitRuleSelect } from "@/features/pix-split/pix-split-rule-select";
 
 const paymentLabels = { PIX: "Pix", CREDIT_CARD: "Cartão de crédito" };
 
@@ -28,6 +29,7 @@ export function CheckoutLinkDialog({ pixLimit, cardLimit, methods, sandbox, onCr
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState(0);
   const [description, setDescription] = useState("");
+  const [splitRuleId, setSplitRuleId] = useState("");
   const [url, setUrl] = useState("");
   const [error, setError] = useState("");
   const [copyStatus, setCopyStatus] = useState("");
@@ -41,7 +43,7 @@ export function CheckoutLinkDialog({ pixLimit, cardLimit, methods, sandbox, onCr
   const terms = pricing.data;
   const limits = { PIX: pixLimit, CREDIT_CARD: cardLimit };
   const minimums = { PIX: terms?.minimumChargeInCents ?? MIN_PIX_AMOUNT_IN_CENTS, CREDIT_CARD: checkoutMinimumInstallment };
-  const quotes = terms ? methods.map(method => {
+  const quotes = terms ? (splitRuleId ? methods.filter(method => method === "PIX") : methods).map(method => {
     const quote = checkoutQuote(amount, terms, method);
     const issue = quote.discountInCents > amount ? "O valor base precisa cobrir o desconto da plataforma."
       : quote.totalInCents < minimums[method] || quote.totalInCents > limits[method]
@@ -55,14 +57,15 @@ export function CheckoutLinkDialog({ pixLimit, cardLimit, methods, sandbox, onCr
     if (!canCreate || !terms || requesting.current) return;
     const title = description.trim();
     const pricingVersion = terms.version;
-    const payload = JSON.stringify([amount, title, pricingVersion]);
+    const payload = JSON.stringify([amount, title, pricingVersion, splitRuleId]);
     const key = attempt.current?.payload === payload ? attempt.current.key : crypto.randomUUID();
     attempt.current = { key, payload };
     requesting.current = true;
     setBusy(true);
     setError("");
     try {
-      const response = await createPayableCheckoutLink({ idempotencyKey: key, amountInCents: amount, description: title, pricingVersion });
+      const response = await createPayableCheckoutLink({ idempotencyKey: key, amountInCents: amount, description: title, pricingVersion,
+        splitRuleId: splitRuleId || undefined });
       setUrl(new URL(publicCheckoutPath + "#" + response.shareToken, window.location.origin).href);
       onCreated();
     } catch (failure) {
@@ -80,6 +83,7 @@ export function CheckoutLinkDialog({ pixLimit, cardLimit, methods, sandbox, onCr
       setUrl("");
       setAmount(0);
       setDescription("");
+      setSplitRuleId("");
       setCopyStatus("");
       attempt.current = null;
     }
@@ -124,6 +128,8 @@ export function CheckoutLinkDialog({ pixLimit, cardLimit, methods, sandbox, onCr
               <CurrencyInput id={id + "-amount"} valueInCents={amount} maxInCents={MAX_PIX_AMOUNT_IN_CENTS}
                 onValueChange={value => { setAmount(value); setError(""); }} disabled={busy} />
             </div>
+            {!sandbox && methods.includes("PIX") && <PixSplitRuleSelect value={splitRuleId}
+              onChange={value => { setSplitRuleId(value); setError(""); }} active={open && !url} disabled={busy} checkout />}
             {pricing.isError ? (
               <div className="grid justify-items-start gap-2">
                 <p className="text-sm text-destructive" role="alert">{pricing.error.message}</p>

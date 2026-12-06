@@ -7,12 +7,14 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { CurrencyInput } from "@/components/ui/currency-input";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { GlideSelect } from "@/components/ui/glide-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { maxSplitCents } from "@/features/pix-split/pix-split";
 import { IntegrationConfirmationDialog } from "@/features/integrations/components/integration-confirmation-dialog";
 import { formatCentsToBrl } from "@/lib/money";
+import { useLivePixSplit } from "@/providers/app-providers";
 import { adminPixSplit, splitSettingsDraft, type SplitSettingsDraft, type SplitSettingsView } from "../admin-pix-split";
 import { retryAdminRead } from "../admin-query";
 
@@ -28,10 +30,12 @@ export function AdminPixSplitSettings({ adminId, companyId, development }: {
   const title = useId();
   const Heading = companyId ? "h2" : "h3";
   const cache = useQueryClient();
+  const live = useLivePixSplit();
+  const available = development || live;
   const settings = useQuery({
     queryKey: ["admin-pix-split-settings", adminId, companyId ?? "platform"],
     queryFn: ({ signal }) => adminPixSplit.read(companyId, signal),
-    enabled: development,
+    enabled: available,
     retry: retryAdminRead,
   });
   const view = settings.isSuccess ? settings.data : undefined;
@@ -39,24 +43,24 @@ export function AdminPixSplitSettings({ adminId, companyId, development }: {
     : companyId && !view.platform.enabled ? "Desativado globalmente" : "Desativado");
 
   return (
-    <Card role="region" aria-labelledby={title} aria-busy={development && settings.isPending} className="@container min-w-0">
+    <Card role="region" aria-labelledby={title} aria-busy={available && settings.isPending} className="@container min-w-0">
       <header className="flex flex-col gap-3 px-5 py-4 @lg:flex-row @lg:justify-between">
         <div className="min-w-0 space-y-1">
           <Heading id={title} className="text-balance text-lg font-semibold">Split de pagamentos</Heading>
           <p className="text-pretty text-sm text-muted-foreground">
-            {!development ? "A configuração de split está disponível no Sandbox."
+            {!available ? "O split Pix está indisponível neste ambiente."
               : companyId ? "Use a regra global ou defina uma exceção para esta empresa."
-                : "Defina as regras globais de split no Sandbox."}
+                : live ? "Defina as regras globais de split em produção." : "Defina as regras globais de split no Sandbox."}
           </p>
         </div>
-        {development && view && (
+        {available && view && (
           <div className="flex shrink-0 flex-wrap items-center gap-2 self-start" aria-live="polite">
             <span className="text-xs text-muted-foreground">Status atual</span>
             <Badge variant={view.effectiveEnabled ? "success" : "secondary"}>{status}</Badge>
           </div>
         )}
       </header>
-      {development && (settings.isPending ? (
+      {available && (settings.isPending ? (
         <div className="space-y-5 border-t border-border p-5" aria-hidden="true">
           <Skeleton className="h-11 max-w-2xl animate-none" />
           <div className="grid max-w-2xl gap-4 @lg:grid-cols-2">
@@ -72,14 +76,14 @@ export function AdminPixSplitSettings({ adminId, companyId, development }: {
           </Button>
         </div>
       ) : (
-        <SplitPolicyForm key={settings.data.version + ":" + settings.data.platform.version} view={settings.data} companyId={companyId}
+        <SplitPolicyForm key={settings.data.version + ":" + settings.data.platform.version} view={settings.data} companyId={companyId} live={live}
           onSaved={() => void cache.invalidateQueries({ queryKey: ["admin-pix-split-settings", adminId] })} />
       ))}
     </Card>
   );
 }
 
-function SplitPolicyForm({ view, companyId, onSaved }: { view: SplitSettingsView; companyId?: string; onSaved: () => void }) {
+function SplitPolicyForm({ view, companyId, live, onSaved }: { view: SplitSettingsView; companyId?: string; live: boolean; onSaved: () => void }) {
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
   const [rule, setRule] = useState(view.enabled === null ? "inherit" : "manual");
@@ -114,7 +118,7 @@ function SplitPolicyForm({ view, companyId, onSaved }: { view: SplitSettingsView
         </div>}
         {!followsGlobal && <div className="flex items-center justify-between gap-4 border-b border-border pb-3">
           <label htmlFor={id} className="flex min-h-11 min-w-0 cursor-pointer items-center text-pretty text-sm font-medium">
-            {companyId ? "Habilitar split para esta empresa" : "Habilitar split no Sandbox"}
+            {companyId ? "Habilitar split para esta empresa" : live ? "Habilitar split em produção" : "Habilitar split no Sandbox"}
           </label>
           <Switch id={id} checked={enabled} disabled={!view.eligible && !enabled} onCheckedChange={setEnabled} />
         </div>}
@@ -163,7 +167,7 @@ export function AdminPixSplitConfirmation({ draft, walletName, onClose, onChange
   const saved = useRef(false);
   return <IntegrationConfirmationDialog
     scope={JSON.stringify(draft)} title="Confirmar configuração de split"
-    description="Confirme sua identidade para aplicar a configuração no Sandbox." completed="Configuração salva"
+    description="Confirme sua identidade para aplicar a configuração." completed="Configuração salva"
     options={() => adminPixSplit.options(draft)} apply={proof => adminPixSplit.save(draft, proof)}
     onSuccess={() => { saved.current = true; }} restoreFocus={restoreFocus} preventOutsideClose
     onClose={() => { onClose(); if (saved.current) onChange(); }}>
@@ -180,4 +184,40 @@ export function AdminPixSplitConfirmation({ draft, walletName, onClose, onChange
       </dl>}
     </div>
   </IntegrationConfirmationDialog>;
+}
+
+export function LiveWalletSplitSettings({ wallet, onClose, onChange, restoreFocus }: {
+  wallet: { id: string; name: string }; onClose: () => void; onChange: () => void; restoreFocus: () => void;
+}) {
+  const id = useId();
+  const [draft, setDraft] = useState<SplitSettingsDraft>();
+  const [enabled, setEnabled] = useState<boolean>();
+  const settings = useQuery({ queryKey: ["admin-live-wallet-split", wallet.id],
+    queryFn: ({ signal }) => adminPixSplit.readWallet(wallet.id, signal), gcTime: 0, retry: retryAdminRead });
+  const current = settings.data;
+  const choice = enabled ?? current?.enabled ?? false;
+  if (draft) return <AdminPixSplitConfirmation draft={draft} walletName={wallet.name} onClose={onClose}
+    onChange={onChange} restoreFocus={restoreFocus} />;
+  return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
+    <DialogContent onCloseAutoFocus={event => { event.preventDefault(); if (!draft) restoreFocus(); }}>
+      <DialogTitle>Split Pix da carteira</DialogTitle>
+      <DialogDescription>{wallet.name}</DialogDescription>
+      {current ? <div className="grid gap-4">
+        <div className="flex items-center justify-between gap-3">
+          <label htmlFor={id} className="text-sm font-medium">Habilitar split nesta carteira</label>
+          <Switch id={id} checked={choice} disabled={!current.eligible && !current.enabled} onCheckedChange={setEnabled} />
+        </div>
+        <p className="text-sm text-muted-foreground">
+          {current.eligible ? "O repasse usa o saldo desta carteira e segue as regras globais."
+            : "A carteira precisa estar ativa e habilitada para recebimentos e saques Pix."}
+        </p>
+        <Button type="button" disabled={choice === current.enabled || (choice && !current.eligible)}
+          onClick={() => setDraft({ scope: "WALLET", targetId: wallet.id, version: current.version, enabled: choice })}>
+          Revisar configuração
+        </Button>
+      </div> : settings.isError ? <Button type="button" variant="outline" onClick={() => void settings.refetch()}>
+        Tentar consultar novamente
+      </Button> : <Skeleton className="h-24" />}
+    </DialogContent>
+  </Dialog>;
 }

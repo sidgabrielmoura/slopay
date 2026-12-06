@@ -30,6 +30,7 @@ export const pixPaymentSchema = z.object({
   environment: z.enum(["sandbox", "live"]),
   providerCode: walletProviderSchema.optional(),
   amountInCents: pixAmountSchema,
+  splitRuleId: z.uuidv4().optional(),
   externalId: pixExternalIdSchema.nullish(),
   currency: z.literal("BRL"),
   state: z.enum(["QUEUED", "SUBMITTING", "RECONCILING", "OPEN", "RECEIVED", "REVIEW"]),
@@ -72,7 +73,7 @@ export const pixPayerSchema = z.strictObject({
 export type PixPayer = z.infer<typeof pixPayerSchema>;
 
 export type PixReceiveGateway = {
-  create: (amountInCents: number, key: string, payer?: PixPayer, externalId?: string) => Promise<PixReceipt>;
+  create: (amountInCents: number, key: string, payer?: PixPayer, externalId?: string, splitRuleId?: string) => Promise<PixReceipt>;
   get: (id: string, signal?: AbortSignal) => Promise<PixReceipt>;
   qrCode?: (id: string, signal?: AbortSignal) => Promise<PixReceiptCode>;
   simulate?: (id: string) => Promise<PixReceipt>;

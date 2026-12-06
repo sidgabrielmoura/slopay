@@ -1,9 +1,9 @@
 import type { NextRequest } from "next/server";
 import { z } from "zod";
-import { developmentFeaturesEnabled } from "@/config/development";
+import { livePixSplitEnabled, pixSplitScreensEnabled } from "@/config/development";
 import {
   splitId, splitInviteInput, splitList, splitPreview, splitPreviewInput, splitRecipientAction, splitRecord, splitRule,
-  splitRuleInput, splitRuleReference,
+  splitRuleInput, splitRuleReference, selectableSplitRules,
 } from "@/features/pix-split/pix-split";
 import { forwardIntegrationRequest, integrationResponse } from "@/lib/server/integration-request";
 
@@ -24,7 +24,11 @@ const actions = new Map<string, { path: `/${string}`; input: z.ZodType<object>; 
 ]);
 
 export async function GET(request: NextRequest, context: Context) {
-  if (!developmentFeaturesEnabled() || (await context.params).action?.length) return notFound();
+  const action = (await context.params).action?.join("/") ?? "";
+  if (action === "selectable" && livePixSplitEnabled()) return forwardIntegrationRequest(request, {
+    path: "/payments/pix/split-rules", output: selectableSplitRules, unavailable,
+  });
+  if (!pixSplitScreensEnabled() || action) return notFound();
   const query = request.nextUrl.searchParams;
   const parsed = pages.safeParse({ recipientsPage: query.get("recipientsPage") ?? 1, rulesPage: query.get("rulesPage") ?? 1 });
   if (!parsed.success) return integrationResponse({ message: "Página inválida." }, 400);
@@ -35,7 +39,7 @@ export async function GET(request: NextRequest, context: Context) {
 }
 
 export async function POST(request: NextRequest, context: Context) {
-  if (!developmentFeaturesEnabled()) return notFound();
+  if (!pixSplitScreensEnabled()) return notFound();
   const action = (await context.params).action?.join("/") ?? "";
   const operation = actions.get(action);
   if (!operation) return notFound();

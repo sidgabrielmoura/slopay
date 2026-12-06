@@ -15,6 +15,8 @@ import { ApiError } from "@/lib/api-client";
 import { formatCentsToBrl } from "@/lib/money";
 import { requestPixGateway } from "@/lib/pix-gateway-client";
 import { pixConditionsSchema, pixConditionsUnavailable } from "@/features/account/pix-conditions";
+import { PixSplitRuleSelect } from "@/features/pix-split/pix-split-rule-select";
+import { splitId } from "@/features/pix-split/pix-split";
 import { cn } from "@/lib/utils";
 import { isValidCPF } from "@/lib/validators";
 import { usePreferences } from "@/providers/preferences-provider";
@@ -24,7 +26,7 @@ import { PixFlowTitle, PixOperationSurface } from "./pix-operation-surface";
 import { PixReceiptCard, receiptStatusLabels } from "./pix-receipt-card";
 import { PixReceiptDetails } from "./pix-receipt-details";
 
-type ChargeIntent = { amountInCents: number; key: string; externalId?: string };
+type ChargeIntent = { amountInCents: number; key: string; externalId?: string; splitRuleId?: string };
 type Tracking =
   | { receipt: PixReceipt }
   | { reference: { id: string; amountInCents: number } };
@@ -73,6 +75,7 @@ export function DashboardPixReceive({ gateway, environment, accountId, available
   const [payerEmail, setPayerEmail] = useState("");
   const [payerEmailError, setPayerEmailError] = useState("");
   const [externalId, setExternalId] = useState("");
+  const [splitRuleId, setSplitRuleId] = useState("");
   const [externalIdError, setExternalIdError] = useState("");
   const live = environment === "live";
   const remember = environment !== "demo";
@@ -109,10 +112,12 @@ export function DashboardPixReceive({ gateway, environment, accountId, available
         setTracking({ reference: saved.receipt });
       } else if ("intent" in saved && pixPaymentIdSchema.safeParse(saved.intent?.key).success &&
         pixAmountSchema.safeParse(saved.intent.amountInCents).success &&
-        pixExternalIdSchema.optional().safeParse(saved.intent.externalId).success) {
+        pixExternalIdSchema.optional().safeParse(saved.intent.externalId).success &&
+        splitId.optional().safeParse(saved.intent.splitRuleId).success) {
         setIntent(saved.intent);
         setAmountInCents(saved.intent.amountInCents);
         setExternalId(saved.intent.externalId ?? "");
+        setSplitRuleId(saved.intent.splitRuleId ?? "");
       }
     } catch {
       // Ignore stale or unavailable session storage.
@@ -258,14 +263,15 @@ export function DashboardPixReceive({ gateway, environment, accountId, available
       return;
     }
 
-    const currentIntent = intent ?? { amountInCents: amount.data, key: crypto.randomUUID(), externalId: reference.data };
+    const currentIntent = intent ?? { amountInCents: amount.data, key: crypto.randomUUID(), externalId: reference.data,
+      splitRuleId: splitRuleId || undefined };
     submittingLock.current = true;
     setSubmitting(true);
     setIntent(currentIntent);
     setSubmitError("");
     if (remember) writeTracking(storeKey, { intent: currentIntent });
     try {
-      const result = await gateway.create(currentIntent.amountInCents, currentIntent.key, payer?.data, currentIntent.externalId);
+      const result = await gateway.create(currentIntent.amountInCents, currentIntent.key, payer?.data, currentIntent.externalId, currentIntent.splitRuleId);
       setTracking({ receipt: result });
       setIntent(null);
       setPayerName("");
@@ -273,6 +279,7 @@ export function DashboardPixReceive({ gateway, environment, accountId, available
       setPayerEmail("");
       setPayerEmailError("");
       setExternalId("");
+      setSplitRuleId("");
       setAnimateOutcome((result.status === "paid" || result.status === "failed") &&
         !reduceMotion && !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
       if (remember) {
@@ -283,7 +290,8 @@ export function DashboardPixReceive({ gateway, environment, accountId, available
       const message = getError(error, "Não foi possível gerar a cobrança Pix.");
       const belowMinimum = error instanceof ApiError && error.code === "PIX_AMOUNT_BELOW_MINIMUM";
       if (belowMinimum || environment === "demo" ||
-        (!intent && error instanceof ApiError && [400, 401, 403, 404, 422, 429].includes(error.status))) {
+        (!intent && error instanceof ApiError && ([400, 401, 403, 404, 422, 429].includes(error.status) ||
+          error.code === "SPLIT_ROUTE_UNAVAILABLE"))) {
         setIntent(null);
         if (remember) writeTracking(storeKey, null);
       }
@@ -487,6 +495,8 @@ export function DashboardPixReceive({ gateway, environment, accountId, available
                   onChange={event => { setExternalId(event.currentTarget.value); setExternalIdError(""); }} className="h-11" />
                 {externalIdError && <p id={amountId + "-external-id-error"} role="alert" className="text-sm text-destructive">{externalIdError}</p>}
               </div>}
+              {live && <PixSplitRuleSelect value={splitRuleId} onChange={setSplitRuleId}
+                active={open || inline} disabled={submitting || !!intent} />}
               {submitError && (intent
                 ? <p role="status" className="text-sm text-muted-foreground">{submitError}</p>
                 : <OperationFailure message={submitError} />)}

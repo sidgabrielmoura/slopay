@@ -36,11 +36,11 @@ function toReceipt(payment: z.infer<typeof pixPaymentSchema>): PixReceipt {
 }
 
 export const asaasPixReceive: PixReceiveGateway = {
-  async create(amountInCents, key, payer, externalId) {
+  async create(amountInCents, key, payer, externalId, splitRuleId) {
     const send = () => request(endpoint, pixCreatedPaymentSchema, {
       method: "POST",
       headers: { "Content-Type": "application/json", "Idempotency-Key": key },
-      body: JSON.stringify({ amountInCents, payer, externalId }),
+      body: JSON.stringify({ amountInCents, payer, externalId, splitRuleId }),
       timeoutMs: 30_000,
     });
     const payment = await send().catch((error: unknown) => {
@@ -48,7 +48,7 @@ export const asaasPixReceive: PixReceiveGateway = {
       if (error instanceof ApiError && [502, 503, 504].includes(error.status)) return send();
       throw error;
     });
-    if (payment.amountInCents !== amountInCents || (payment.externalId ?? undefined) !== externalId)
+    if (payment.amountInCents !== amountInCents || (payment.externalId ?? undefined) !== externalId || payment.splitRuleId !== splitRuleId)
       throw new ApiError(unavailable, 503);
     const receipt = toReceipt(payment);
     return { ...receipt, qrCode: receipt.qrCodeAvailable ? payment.qrCode : undefined };
