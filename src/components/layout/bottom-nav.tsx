@@ -22,6 +22,7 @@ import {
   ExternalLink,
 } from "lucide-react";
 import { integrationsItem, isIntegrationRoute } from "@/features/integrations/navigation";
+import { pixSplitPath } from "@/features/pix-split/pix-split";
 import { cn } from "@/lib/utils";
 import {
   Sheet,
@@ -33,10 +34,11 @@ import { IntegrationNavigation, IntegrationsBackButton } from "./integration-nav
 import { PanelNavDisclosure } from "./panel-nav-disclosure";
 import { checkoutNavigation } from "./panel-navigation";
 
-export function BottomNav({ pendingApprovals = 0, demoControls, member = false }: {
+export function BottomNav({ pendingApprovals = 0, demoControls, member = false, showPixSplit = false }: {
   pendingApprovals?: number;
   demoControls?: ReactNode;
   member?: boolean;
+  showPixSplit?: boolean;
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -188,6 +190,16 @@ export function BottomNav({ pendingApprovals = 0, demoControls, member = false }
             <div className="rounded-xl border border-border bg-card/60 p-2">
               <PanelNavDisclosure {...checkoutNavigation} onNavigate={() => setPixSheetOpen(false)} />
             </div>
+
+            {showPixSplit && <button
+              type="button" onClick={() => navigateTo(pixSplitPath)}
+              className="flex items-center gap-3.5 rounded-xl border border-border bg-card/60 p-3.5 text-left hover:bg-accent"
+            >
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-secondary text-secondary-foreground">
+                <GitBranch className="size-5" />
+              </span>
+              <span className="text-sm font-semibold text-foreground">Split de pagamentos</span>
+            </button>}
 
             <button
               onClick={() => navigateTo("/pix/saque-direto")}

@@ -23,6 +23,7 @@ import { CompanyField, CompanyReadError } from "./company-display";
 import { AdminPanel, type AdminIdentity } from "./layout/admin-panel";
 import { useAdminAccess } from "./admin-access-provider";
 import { AdminPixPayerPolicyCard } from "./admin-pix-payer-policy-card";
+import { AdminPixSplitSettings } from "./admin-pix-split-settings";
 
 const densityOptions = [
   { value: "comfortable", label: "Confortável" },
@@ -192,6 +193,7 @@ function PreferencesSkeleton() {
 export function AdminPreferencesScreen({ user }: { user: AdminIdentity }) {
   const { view, loading, readError, retry } = useAdminPreferences();
   const { can } = useAdminAccess();
+  const development = useDevelopmentFeatures();
 
   return (
     <AdminPanel user={user}>
@@ -207,7 +209,11 @@ export function AdminPreferencesScreen({ user }: { user: AdminIdentity }) {
           <PanelPolicy view={view} />
         </div> : readError && <CompanyReadError title="Preferências indisponíveis" retry={retry} />}
       </SkeletonReveal>
-      {can("admin.accounts.policy") && <AdminPixPayerPolicyCard adminId={user.id} />}
+      {(can("admin.accounts.policy") || can("admin.accounts.split")) && <section className="grid min-w-0 gap-4" aria-labelledby="admin-accounts-settings">
+        <h2 id="admin-accounts-settings" className="text-lg font-semibold">Contas</h2>
+        {can("admin.accounts.policy") && <AdminPixPayerPolicyCard adminId={user.id} />}
+        {can("admin.accounts.split") && <AdminPixSplitSettings adminId={user.id} development={development} />}
+      </section>}
     </AdminPanel>
   );
 }

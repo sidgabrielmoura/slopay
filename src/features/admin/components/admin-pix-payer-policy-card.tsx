@@ -13,6 +13,7 @@ import { CompanyReadError } from "./company-display";
 
 export function AdminPixPayerPolicyCard({ adminId, companyId }: { adminId: string; companyId?: string }) {
   const heading = useId();
+  const Heading = companyId ? "h2" : "h3";
   const client = useQueryClient();
   const result = useQuery({
     queryKey: ["admin-pix-payer-policy", adminId, companyId ?? "global"],
@@ -22,7 +23,7 @@ export function AdminPixPayerPolicyCard({ adminId, companyId }: { adminId: strin
   return (
     <Card role="region" aria-labelledby={heading} className="min-w-0">
       <div className="px-5 py-4">
-        <h2 id={heading} className="text-balance text-lg font-semibold">{companyId ? "Verificação do pagador Pix" : "Contas"}</h2>
+        <Heading id={heading} className="text-balance text-lg font-semibold">Verificação do pagador Pix</Heading>
         <p className="mt-1 text-pretty text-sm text-muted-foreground">
           {companyId ? "Regra de recebimento Pix aplicada a esta empresa." : "Configure o padrão de recebimento Pix para todas as contas."}
         </p>

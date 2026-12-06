@@ -45,6 +45,7 @@ export async function forwardIntegrationRequest(request: NextRequest, operation:
   inputMaxBytes?: number;
   searchParams?: URLSearchParams;
   timeoutMs?: number;
+  idempotencyKey?: string;
   unavailable: string;
   unavailableError?: UnavailableError | UnavailableError[];
 }) {
@@ -79,6 +80,7 @@ export async function forwardIntegrationRequest(request: NextRequest, operation:
   try {
     const response = await requestBackend(operation.path, {
       method: operation.input ? "POST" : "GET", body: input, accessToken, searchParams: operation.searchParams,
+      idempotencyKey: operation.idempotencyKey,
       timeoutMs: operation.timeoutMs, signal: request.signal,
     });
     if (response.status >= 500) {

@@ -33,6 +33,7 @@ export const poolOperationMode = z.enum(["PIX", "WITHDRAWAL", "BOTH"]);
 const poolAccount = poolAccountChoice.extend({
   verifiedAt: z.iso.datetime({ offset: true }), webhookPath: webhookPath.nullable(), payoutConfigured: z.boolean().optional(),
   defaultRoutingEnabled: z.boolean().default(true), operationMode: poolOperationMode.default("BOTH"),
+  splitEnabled: z.boolean().optional(), splitVersion: z.int().min(0).optional(),
 });
 const poolMode = z.enum(["RANDOM", "FIXED", "RESTRICTED"]);
 const owner = z.object({

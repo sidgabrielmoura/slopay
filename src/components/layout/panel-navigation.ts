@@ -6,6 +6,7 @@ import { financialControlPath } from "@/features/expenses/expenses";
 import { integrationsItem } from "@/features/integrations/navigation";
 import { approvalRulesPath } from "@/features/approval-rules/approval-rules";
 import { checkoutLinksPath, checkoutPath } from "@/features/checkout/checkout";
+import { pixSplitPath } from "@/features/pix-split/pix-split";
 
 export const checkoutNavigation = {
   title: "Checkout",
@@ -30,6 +31,7 @@ export const panelNavigation = [
     items: [
       { title: "Receber Pix", path: "/pix/receber", icon: ArrowDownLeft },
       checkoutNavigation,
+      { title: "Split de pagamentos", path: pixSplitPath, icon: GitBranch },
       { title: "Saque direto", path: "/pix/saque-direto", icon: ArrowUpRight },
       { title: "Saques em lote", path: "/pix/saques-em-lote", icon: Layers },
       { title: "Aprovações", path: "/aprovacoes", icon: CheckCircle2 },
@@ -57,11 +59,12 @@ export const panelNavigation = [
 
 const ownerPaths = new Set([financialControlPath, "/conta/taxas-e-limites", approvalRulesPath, "/integracoes"]);
 
-export function merchantNavigation(member = false, demo = false) {
+export function merchantNavigation(member = false, demo = false, showPixSplit = false) {
   return panelNavigation.map(({ label, items }) => ({
     label: member && label === "Conta & Integrações" ? "Conta" : label,
     items: items.filter(({ path }) =>
       (demo || path !== approvalRulesPath) &&
+      (showPixSplit || path !== pixSplitPath) &&
       (!member || (!path.startsWith("/pix") && path !== "/aprovacoes" && !ownerPaths.has(path)))),
   })).filter(({ items }) => items.length > 0);
 }

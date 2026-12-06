@@ -11,15 +11,16 @@ const footerLinks = [
   { title: "Ajustes", path: "/preferencias", icon: Settings },
 ];
 
-export function Sidebar({ pendingApprovals = 0, restricted = false, demo = false, member = false }: {
+export function Sidebar({ pendingApprovals = 0, restricted = false, demo = false, member = false, showPixSplit = false }: {
   pendingApprovals?: number;
   restricted?: boolean;
   demo?: boolean;
   member?: boolean;
+  showPixSplit?: boolean;
 }) {
   const groups = restricted
     ? [{ ...panelNavigation[0], items: panelNavigation[0].items.slice(0, 1) }]
-    : merchantNavigation(member, demo).map(({ label, items }) => ({
+    : merchantNavigation(member, demo, showPixSplit).map(({ label, items }) => ({
       label,
       items: items
         .filter(({ path }) => !demo || path !== financialControlPath)

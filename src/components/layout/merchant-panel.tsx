@@ -28,6 +28,7 @@ export function MerchantPanel({
   children: ReactNode;
 }) {
   const member = user.role === "OPERATOR" || user.role === "AUDITOR";
+  const showPixSplit = user.role === "MERCHANT" && developmentFeaturesEnabled();
   const notifications = !restricted &&
     (user.role === "MERCHANT" || (user.role === "OPERATOR" && user.merchantId)) && user.status === "ACTIVE" &&
     user.isEmailVerified && user.isTwoFactorEnabled && user.mfaVerified;
@@ -37,7 +38,7 @@ export function MerchantPanel({
       notice={notifications && user.role === "MERCHANT"
         ? <MerchantPanelNotices key={user.support?.id ?? user.id} accountId={user.id} />
         : <PanelNoticeStrip entries={restricted ? restrictedTips : memberPanelTips} />}
-      sidebar={<Sidebar restricted={restricted} member={member} />}
+      sidebar={<Sidebar restricted={restricted} member={member} showPixSplit={showPixSplit} />}
       topbar={
         <PanelTopbar user={user} actions={!restricted && (
           <>
@@ -46,7 +47,7 @@ export function MerchantPanel({
           </>
         )} sessionAction={user.support ? <SupportAccessControl session={user.support} /> : <LogoutButton compact />} />
       }
-      bottomNav={!restricted && <BottomNav member={member} />}
+      bottomNav={!restricted && <BottomNav member={member} showPixSplit={showPixSplit} />}
     >
       {children}
     </PanelFrame>
