@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { openingDraftSchema } from "@/features/account-validation/account-opening-application";
+import { livenessStatusSchema } from "@/features/account-validation/opening-liveness";
 import { openingDocumentSchema } from "@/features/account-validation/opening-documents";
 import { passkeyOptionsSchema } from "@/features/auth/passkey-contract";
 import { integrationProofSchema, type IntegrationProof } from "@/features/integrations/integration-proof";
@@ -57,6 +58,7 @@ const reviewAction = z.enum(["START_REVIEW", "REQUEST_CHANGES", "FOR_DECISION", 
 const historyAction = z.enum([
   "REGISTERED", "EMAIL_VERIFIED", "MFA_ENABLED", "SUBMIT", "RESUBMIT", "APPROVE", "LINKED",
   "DOCUMENT_UPLOADED", "DOCUMENT_VIEWED", "DOCUMENT_VERIFIED", "DOCUMENT_REPLACEMENT_REQUESTED",
+  "LIVENESS_UNLOCKED", "LIVENESS_COMPARED", "LIVENESS_RECAPTURE_REQUESTED", "LIVENESS_EVIDENCE_VIEWED",
   ...reviewAction.options,
 ]);
 export const openingHistoryLabels: Record<z.infer<typeof historyAction>, string> = {
@@ -69,6 +71,10 @@ export const openingHistoryLabels: Record<z.infer<typeof historyAction>, string>
   DOCUMENT_VIEWED: "Documento visualizado",
   DOCUMENT_VERIFIED: "Documento verificado",
   DOCUMENT_REPLACEMENT_REQUESTED: "Reenvio de documento solicitado",
+  LIVENESS_UNLOCKED: "Novas tentativas de prova de vida liberadas",
+  LIVENESS_COMPARED: "Comparação visual registrada",
+  LIVENESS_RECAPTURE_REQUESTED: "Nova captura solicitada",
+  LIVENESS_EVIDENCE_VIEWED: "Imagem da prova de vida visualizada",
   REQUEST_CHANGES: "Ajustes solicitados",
   FOR_DECISION: "Encaminhado para decisão",
   RESUBMIT: "Cadastro reenviado",
@@ -88,6 +94,7 @@ export const accountOpeningDetailSchema = z.object({
     reviewedAt: instant.nullable(), linkedAt: instant.nullable(), webhookPath: webhookPath.nullable(),
     submittedAt: instant.nullish(), submittedData: openingDraftSchema.nullish(),
     identityDocumentsRequired: z.boolean().optional(),
+    liveness: livenessStatusSchema.optional(),
     documents: z.array(openingDocumentSchema).max(2).optional(),
     sandboxEnabled: z.boolean(),
   }),

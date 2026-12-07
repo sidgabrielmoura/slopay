@@ -7,12 +7,12 @@ export function BrandImage({
   decorative = false,
   className,
 }: {
-  variant?: "logo" | "symbol" | "graphite";
+  variant?: "logo" | "symbol" | "graphite" | "white";
   decorative?: boolean;
   className?: string;
 }) {
   const symbol = variant === "symbol";
-  const file = variant === "graphite" ? "logo-graphite" : variant;
+  const file = variant === "graphite" || variant === "white" ? `logo-${variant}` : variant;
 
   return (
     <Image

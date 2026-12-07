@@ -8,6 +8,7 @@ import { openingDocumentSchema } from "./opening-documents";
 
 export const accountOpeningSteps = ["Tipo de conta", "Identificação", "Endereço", "Revisão"] as const;
 export const identityOpeningSteps = ["Tipo de conta", "Identificação", "Endereço", "Documentos", "Revisão"] as const;
+export const livenessOpeningSteps = ["Tipo de conta", "Identificação", "Endereço", "Documentos", "Prova de vida", "Revisão"] as const;
 export const companyTypes = [
   { value: "MEI", label: "Microempreendedor individual" },
   { value: "LIMITED", label: "Sociedade limitada" },
@@ -70,7 +71,7 @@ export function formatOpeningIncome(draft: OpeningDraft) {
 }
 
 const version = z.int().min(0).max(2_000_000_000);
-const stepNumber = z.int().min(1).max(identityOpeningSteps.length);
+const stepNumber = z.int().min(1).max(livenessOpeningSteps.length);
 const endpoint = "/api/account-opening/application";
 const unavailable = "Não foi possível consultar sua solicitação.";
 export const accountOpeningApplicationSchema = z.object({
@@ -78,6 +79,7 @@ export const accountOpeningApplicationSchema = z.object({
   state: z.enum(["DRAFT", "SUBMITTED", "UNDER_REVIEW", "CHANGES_REQUESTED", "RESUBMITTED", "REJECTED", "APPROVED"]),
   draft: openingDraftSchema.nullable(),
   identityDocumentsRequired: z.boolean().optional(),
+  livenessRequired: z.boolean().optional(),
   documents: z.array(openingDocumentSchema).max(2).optional(),
   nextStep: stepNumber,
   version,

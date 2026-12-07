@@ -1,0 +1,268 @@
+"use client";
+
+import { useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { MessageCircle, RotateCcw, ScanFace } from "lucide-react";
+import { z } from "zod";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { GlideSelect } from "@/components/ui/glide-select";
+import { Textarea } from "@/components/ui/textarea";
+import { TextSoft } from "@/components/ui/transitions";
+import { OpeningDocumentImage } from "@/features/account-validation/components/opening-document-image";
+import { openingLivenessRequest } from "@/features/account-validation/opening-liveness-client";
+import type { LivenessReview, OpeningLiveness } from "@/features/account-validation/opening-liveness";
+import { passkeyOptionsSchema } from "@/features/auth/passkey-contract";
+import { IntegrationConfirmationDialog } from "@/features/integrations/components/integration-confirmation-dialog";
+import { formatDateTime } from "@/lib/dates";
+
+const status = {
+  READY: "Aguardando captura", CAPTURING: "Captura iniciada", ANALYZING: "Em análise",
+  RETRY: "Aguardando nova captura", LOCKED: "Bloqueada", VERIFIED: "Captura validada",
+};
+const reviewCopy = {
+  UNLOCK: { title: "Liberar novas tentativas", completed: "Novas tentativas liberadas" },
+  RECAPTURE: { title: "Solicitar nova captura", completed: "Nova captura solicitada" },
+  COMPARE: { title: "Registrar comparação visual", completed: "Comparação visual registrada" },
+};
+const reviewResult = z.object({ updated: z.literal(true) });
+
+const otherReason = "Outro motivo";
+const recaptureReasons = [
+  "Imagem desfocada",
+  "Iluminação inadequada",
+  "Rosto fora do enquadramento",
+  "Rosto parcialmente encoberto",
+  "Divergência com a foto do documento",
+  otherReason,
+];
+
+const desktopQuery = "(min-width: 48rem)";
+const comparisonInstruction = "Confira a foto do documento com a imagem da captura.";
+
+function subscribeToDesktop(onChange: () => void) {
+  const media = window.matchMedia(desktopQuery);
+  media.addEventListener("change", onChange);
+  return () => media.removeEventListener("change", onChange);
+}
+
+function LivenessComparison({ documentUrl, captureUrl, children }: {
+  documentUrl: string; captureUrl: string; children: (imagesReady: boolean) => ReactNode;
+}) {
+  const [documentReady, setDocumentReady] = useState(false);
+  const [captureReady, setCaptureReady] = useState(false);
+  const imageClass = "h-auto aspect-square max-h-80 data-[image-loading=ready]:bg-background sm:aspect-4/3";
+
+  return (
+    <div className="grid min-w-0 gap-3">
+      <div className="grid min-w-0 grid-cols-2 gap-2 sm:gap-3">
+        <figure className="min-w-0 space-y-1.5">
+          <figcaption className="text-sm font-medium">Documento</figcaption>
+          <OpeningDocumentImage src={documentUrl} alt="Frente do documento de identidade" className={imageClass}
+            onReady={() => setDocumentReady(true)} />
+        </figure>
+        <figure className="min-w-0 space-y-1.5">
+          <figcaption className="text-sm font-medium">Prova de vida</figcaption>
+          <OpeningDocumentImage src={captureUrl} alt="Rosto registrado na prova de vida" className={imageClass}
+            onReady={() => setCaptureReady(true)} />
+        </figure>
+      </div>
+      {children(documentReady && captureReady)}
+    </div>
+  );
+}
+
+export function OpeningLivenessReview({ ownerId, version, data, frontId, whatsapp, canUnlock, canCompare, canReadEvidence, onChange }: {
+  ownerId: string; version: number; data: OpeningLiveness; frontId?: string; whatsapp?: string;
+  canUnlock: boolean; canCompare: boolean; canReadEvidence: boolean; onChange: () => void;
+}) {
+  const desktop = useSyncExternalStore(subscribeToDesktop, () => window.matchMedia(desktopQuery).matches, () => false);
+  const [comparisonOpen, setComparisonOpen] = useState(false);
+  const [review, setReview] = useState<"UNLOCK" | "RECAPTURE">();
+  const [confirmation, setConfirmation] = useState<LivenessReview>();
+  const [recaptureReason, setRecaptureReason] = useState("");
+  const [reason, setReason] = useState("");
+  const heading = useRef<HTMLHeadingElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const mobileTrigger = useRef<HTMLButtonElement>(null);
+  const uri = `/api/admin/account-openings/${ownerId}`;
+  const locked = data.state === "LOCKED";
+  const contact = whatsapp && /^\+55[1-9]\d9\d{8}$/.test(whatsapp) ? "https://wa.me/" + whatsapp.slice(1) : null;
+  const canView = canReadEvidence && Boolean(data.evidenceId && frontId);
+  const mobileComparisonOpen = canView && !desktop && comparisonOpen;
+  const pendingComparison = data.state === "VERIFIED" && !data.compared && canCompare;
+  const isRecapture = review === "RECAPTURE";
+  const showReasonDetails = !isRecapture || recaptureReason === otherReason;
+  const reviewReason = showReasonDetails ? reason.trim() : recaptureReason;
+
+  function open(action: "UNLOCK" | "RECAPTURE", button: HTMLButtonElement) {
+    trigger.current = button;
+    setComparisonOpen(false);
+    setRecaptureReason("");
+    setReason("");
+    setReview(action);
+  }
+
+  function restoreFocus() {
+    const previous = trigger.current;
+    (previous?.isConnected ? previous : mobileTrigger.current ?? heading.current)?.focus();
+  }
+
+  function confirm(action: LivenessReview["action"]) {
+    setConfirmation({ action, version, ...(action !== "COMPARE" && { reason: reviewReason }) });
+    setComparisonOpen(false);
+    setReview(undefined);
+  }
+
+  function comparisonActions(imagesReady: boolean) {
+    if (!pendingComparison) return null;
+    return (
+      <div className="flex flex-wrap gap-2">
+        {canView && <Button type="button" className="h-auto min-h-11 max-w-full whitespace-normal"
+          disabled={!imagesReady} onClick={(event) => {
+            trigger.current = event.currentTarget;
+            confirm("COMPARE");
+          }}>
+          Registrar comparação visual
+        </Button>}
+        <Button type="button" variant="outline" className="h-auto min-h-11 max-w-full whitespace-normal"
+          onClick={(event) => open("RECAPTURE", event.currentTarget)}>Solicitar nova captura</Button>
+      </div>
+    );
+  }
+
+  const comparison = canView && (
+    <LivenessComparison key={`${frontId}/${data.evidenceId}`} documentUrl={`${uri}/documents/${frontId}`}
+      captureUrl={`${uri}/liveness/evidence/${data.evidenceId}`}>
+      {comparisonActions}
+    </LivenessComparison>
+  );
+  return (
+    <section aria-labelledby="opening-liveness-review"
+      className="grid min-w-0 content-start gap-3 rounded-lg border border-border bg-background/40 p-4">
+      <div className="flex items-start gap-3">
+        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
+          <ScanFace aria-hidden="true" className="size-4" />
+        </span>
+        <div className="flex min-h-9 min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+          <h3 ref={heading} id="opening-liveness-review" tabIndex={-1} className="text-balance text-sm font-semibold sm:text-base">
+            Prova de vida
+          </h3>
+          <Badge role="status" variant={data.compared ? "success" : "secondary"}>
+            <TextSoft text={status[data.state]} className="[--text-soft-blur:0px]" />
+          </Badge>
+        </div>
+      </div>
+      {data.state !== "VERIFIED" && (
+        <p className="text-pretty text-sm tabular-nums text-muted-foreground">{data.attempts} de 3 tentativas recusadas</p>
+      )}
+      {(data.qrExpiredAt || data.cameraIssue || data.analysisUnavailableAt) && (
+        <div className="grid gap-3 border-t border-border pt-3 text-sm">
+          {data.qrExpiredAt && (
+            <div className="grid gap-1">
+              <p className="font-medium">QR Code expirado</p>
+              <p className="text-pretty text-xs tabular-nums text-muted-foreground">
+                Expirou em <time dateTime={data.qrExpiredAt}>{formatDateTime(data.qrExpiredAt, "short")}</time>.
+                O titular pode gerar um novo código no cadastro.
+              </p>
+            </div>
+          )}
+          {data.cameraIssue && (
+            <div className="grid gap-1">
+              <p className="font-medium">{data.cameraIssue.reason === "PERMISSION_DENIED"
+                ? "Acesso à câmera negado" : "Câmera indisponível no dispositivo"}</p>
+              <p className="text-pretty text-xs tabular-nums text-muted-foreground">
+                Último problema informado em <time dateTime={data.cameraIssue.reportedAt}>{formatDateTime(data.cameraIssue.reportedAt, "short")}</time>
+              </p>
+            </div>
+          )}
+          {data.analysisUnavailableAt && (
+            <div className="grid gap-1">
+              <p className="font-medium">Análise indisponível após captura</p>
+              <p className="text-pretty text-xs tabular-nums text-muted-foreground">
+                Ocorreu em <time dateTime={data.analysisUnavailableAt}>{formatDateTime(data.analysisUnavailableAt, "short")}</time>.
+                O titular pode iniciar uma nova captura.
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+      <div className="grid min-w-0 gap-3 empty:hidden">
+        {locked && canUnlock && <div className="flex flex-wrap gap-2">
+          <Button type="button" className="h-auto min-h-11 max-w-full whitespace-normal text-left"
+            onClick={(event) => open("UNLOCK", event.currentTarget)}>
+            <RotateCcw aria-hidden="true" />Liberar novas tentativas
+          </Button>
+          {contact ? <Button asChild variant="outline" className="h-auto min-h-11 max-w-full whitespace-normal text-left">
+            <a href={contact} target="_blank" rel="noreferrer noopener">
+              <MessageCircle aria-hidden="true" />Conversar no WhatsApp
+            </a>
+          </Button> : <p className="self-center text-sm text-muted-foreground">WhatsApp indisponível no cadastro.</p>}
+        </div>}
+        {data.compared && <p className="text-sm text-muted-foreground">Comparação visual registrada.</p>}
+        {desktop && canView && <>
+          {pendingComparison && <p className="text-pretty text-sm text-muted-foreground">{comparisonInstruction}</p>}
+          {comparison}
+        </>}
+        {!desktop && canView && (
+          <Dialog open={mobileComparisonOpen && !review && !confirmation} onOpenChange={setComparisonOpen}>
+            <DialogTrigger asChild>
+              <Button ref={mobileTrigger} variant="outline" className="min-h-11 w-fit">Abrir comparação</Button>
+            </DialogTrigger>
+            <DialogContent className="max-h-[calc(100dvh-1rem)] w-[calc(100%-1rem)] overflow-x-hidden overflow-y-auto p-4 sm:p-6"
+              onCloseAutoFocus={(event) => { if (review || confirmation) event.preventDefault(); }}>
+              <DialogHeader className="pr-7 text-left">
+                <DialogTitle className="text-balance">Comparação visual</DialogTitle>
+                <DialogDescription className="text-pretty">{comparisonInstruction}</DialogDescription>
+              </DialogHeader>
+              {comparison}
+            </DialogContent>
+          </Dialog>
+        )}
+        {!canView && comparisonActions(false)}
+      </div>
+      <Dialog open={Boolean(review)} onOpenChange={open => { if (!open) setReview(undefined); }}>
+        <DialogContent onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          if (!confirmation) restoreFocus();
+        }}>
+          <DialogHeader>
+            <DialogTitle>{isRecapture ? "Solicitar nova captura" : "Liberar novas tentativas"}</DialogTitle>
+            <DialogDescription>{isRecapture ? "Selecione o motivo para habilitar a confirmação."
+              : "Registre a orientação que motivou a abertura de uma nova sessão."}</DialogDescription>
+          </DialogHeader>
+          <div className="grid min-w-0 gap-3">
+            {isRecapture && <div className="grid min-w-0 gap-2">
+              <label htmlFor="liveness-recapture-reason" className="text-sm font-medium">Motivo</label>
+              <GlideSelect id="liveness-recapture-reason" options={recaptureReasons} value={recaptureReason}
+                onChange={setRecaptureReason} placeholder="Selecione um motivo" size="lg" className="w-full"
+                required />
+            </div>}
+            {showReasonDetails && <div className="grid gap-2">
+              <label htmlFor="liveness-retry-reason" className="text-sm font-medium">
+                {isRecapture ? "Detalhe o motivo" : "Motivo"}
+              </label>
+              <Textarea id="liveness-retry-reason" value={reason} onChange={event => setReason(event.target.value)}
+                maxLength={300} rows={3} required />
+            </div>}
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setReview(undefined)}>Cancelar</Button>
+            <Button type="button" disabled={!reviewReason} onClick={() => { if (review) confirm(review); }}>
+              Revisar ação
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      {confirmation && (
+        <IntegrationConfirmationDialog scope={`opening-liveness:${ownerId}:${confirmation.action}:${confirmation.version}`}
+          {...reviewCopy[confirmation.action]} description="Confirme sua identidade para registrar esta ação na prova de vida."
+          options={() => openingLivenessRequest(uri + "/liveness/options", passkeyOptionsSchema, confirmation)}
+          apply={proof => openingLivenessRequest(uri + "/liveness", reviewResult, { ...confirmation, proof })}
+          retryExpiredConfirmation onSuccess={onChange} onClose={() => setConfirmation(undefined)} restoreFocus={restoreFocus}>
+          {confirmation.reason && <p className="wrap-anywhere rounded-lg border border-border p-4 text-sm">{confirmation.reason}</p>}
+        </IntegrationConfirmationDialog>
+      )}
+    </section>
+  );
+}

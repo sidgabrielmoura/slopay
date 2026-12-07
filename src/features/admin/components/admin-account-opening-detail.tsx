@@ -10,12 +10,13 @@ import { ArrowLeft, Building2, Check, Circle, Fingerprint, Mail } from "lucide-r
 import { TablePagination } from "@/components/shared/table-pagination";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SkeletonReveal } from "@/components/ui/skeleton-reveal";
 import { ToastNotice } from "@/components/ui/toast-notice";
 import { ApiError } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/dates";
+import { cn } from "@/lib/utils";
 import { formatBrazilianInput, formatCNPJ } from "@/lib/validators";
 import { accountTypeLabels, companyTypes, formatOpeningDate, formatOpeningIncome, formatPostalCode, openingCompanySections } from "@/features/account-validation/account-opening-application";
 import {
@@ -31,6 +32,7 @@ type Application = OpeningDetail["application"];
 type Action = OpeningReview["action"] | "APPROVE";
 import { openingDocumentsComplete } from "@/features/account-validation/opening-documents";
 import { OpeningDocumentReview } from "./opening-document-review";
+import { OpeningLivenessReview } from "./opening-liveness-review";
 import { useAdminAccess } from "./admin-access-provider";
 
 const actionStates: OpeningStatus[] = ["READY", "UNDER_REVIEW", "RESUBMITTED"];
@@ -72,6 +74,8 @@ export function AdminAccountOpeningDetail({ user, ownerId }: { user: AdminIdenti
   const nextStepStatus = application?.status === "UNDER_REVIEW" && !analysisAssignedToAdmin
     ? "READY"
     : application?.status;
+  const showDocuments = application?.submittedAt && application.identityDocumentsRequired;
+  const liveness = development && application?.submittedAt ? application.liveness : undefined;
 
   function update() {
     for (const key of ["admin-account-openings", "admin-account-opening-detail", "admin-pending", "admin-notifications", "admin-dashboard"]) {
@@ -112,37 +116,54 @@ export function AdminAccountOpeningDetail({ user, ownerId }: { user: AdminIdenti
       <SkeletonReveal flow revealed={!result.isPending} skeleton={<DetailSkeleton />}>
         {record && application ? (
           <div className="grid min-w-0 gap-5">
-            <Card className="min-w-0">
-              <CardHeader className="gap-2 p-5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="text-balance text-lg font-semibold">Próxima etapa</h2>
+            <Card className="min-w-0" role="region" aria-labelledby="opening-next-step">
+              <CardHeader className="p-4 sm:p-5">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <h2 id="opening-next-step" className="text-balance text-lg font-semibold">Próxima etapa</h2>
                   {development && <Badge variant="secondary">Sandbox</Badge>}
                 </div>
                 <p className="text-pretty text-sm text-muted-foreground">
                   {analysisAssignedToAdmin && !application.submittedAt
                     ? "A aprovação fica disponível após o titular enviar a solicitação de abertura."
-                    : nextStep[nextStepStatus ?? application.status]}
+                    : liveness?.state === "LOCKED" && actionStates.includes(application.status)
+                      ? "A prova de vida precisa de uma nova rodada antes da aprovação."
+                      : nextStep[nextStepStatus ?? application.status]}
                 </p>
-              </CardHeader>
-              <CardContent className="grid gap-4 px-5 pb-5">
                 {application.reason && (
-                  <div className="grid min-w-0 gap-1 rounded-lg border border-border bg-muted/50 p-4">
+                  <div className="grid min-w-0 gap-1 rounded-lg border border-border bg-muted/50 p-3">
                     <span className="text-xs font-medium text-muted-foreground">
                       {application.status === "CHANGES_REQUESTED" || application.status === "RESUBMITTED" ? "Orientação registrada" : "Motivo registrado"}
                     </span>
                     <p className="wrap-anywhere whitespace-pre-wrap text-pretty text-sm">{application.reason}</p>
                   </div>
                 )}
+              </CardHeader>
+              {(showDocuments || liveness) && (
+                <CardContent className={cn("grid min-w-0 gap-3 p-4 pt-0 sm:px-5", showDocuments && liveness && "lg:grid-cols-2")}>
+                  {showDocuments && (
+                    <OpeningDocumentReview key={application.id + application.version} ownerId={application.id}
+                      version={application.version} documents={application.documents ?? []}
+                      canReview={can("admin.openings.review") && analysisAssignedToAdmin && !application.decisionReady}
+                      canViewForDecision={can("admin.openings.decide") && application.decisionReady}
+                      onChange={update} />
+                  )}
+                  {liveness && (
+                    <OpeningLivenessReview key={liveness.evidenceId ?? application.id}
+                      ownerId={application.id} version={application.version} data={liveness}
+                      frontId={application.documents?.find(document => document.side === "FRONT")?.id}
+                      whatsapp={application.submittedData?.whatsapp}
+                      canUnlock={can("admin.openings.review") && ["READY", "UNDER_REVIEW", "RESUBMITTED", "CHANGES_REQUESTED"].includes(application.status)}
+                      canCompare={can("admin.openings.review") && analysisAssignedToAdmin && !application.decisionReady}
+                      canReadEvidence={(can("admin.openings.review") && analysisAssignedToAdmin && !application.decisionReady) ||
+                        (can("admin.openings.decide") && application.decisionReady)}
+                      onChange={update} />
+                  )}
+                </CardContent>
+              )}
+              <CardFooter className="block border-t border-border px-4 py-3 empty:hidden sm:px-5">
                 <ApplicationActions application={application} analysisAssignedToAdmin={analysisAssignedToAdmin} open={open} />
-              </CardContent>
+              </CardFooter>
             </Card>
-            {application.identityDocumentsRequired && application.submittedAt && (
-              <OpeningDocumentReview key={application.id + application.version} ownerId={application.id}
-                version={application.version} documents={application.documents ?? []}
-                canReview={can("admin.openings.review") && analysisAssignedToAdmin && !application.decisionReady}
-                canViewForDecision={can("admin.openings.decide") && application.decisionReady}
-                onChange={update} />
-            )}
             <div className="grid min-w-0 items-start gap-5 xl:grid-cols-2">
               <div className="grid min-w-0 gap-5">
                 <Card>
@@ -247,8 +268,10 @@ function ApplicationActions({ application, analysisAssignedToAdmin, open }: {
   const { can } = useAdminAccess();
   const canReview = can("admin.openings.review");
   const canDecide = can("admin.openings.decide");
-  const verified = !application.identityDocumentsRequired ||
+  const documentsVerified = !application.identityDocumentsRequired ||
     openingDocumentsComplete(application.documents ?? [], true) || application.decisionReady;
+  const livenessVerified = !application.liveness || (application.liveness.state === "VERIFIED" && application.liveness.compared);
+  const verified = documentsVerified && livenessVerified;
   if (application.status === "REJECTED") {
     return canDecide && <Button type="button" className="h-11 w-fit" onClick={(event) => open("REOPEN", event.currentTarget)}>Reabrir análise</Button>;
   }
@@ -263,12 +286,13 @@ function ApplicationActions({ application, analysisAssignedToAdmin, open }: {
     <div className="grid gap-3">
       <div className="flex flex-wrap gap-2">
         {canReview && !analysisAssignedToAdmin && !application.decisionReady && (
-          <Button type="button" className="h-11" onClick={(event) => open("START_REVIEW", event.currentTarget)}>
+          <Button type="button" className="h-11" variant={application.liveness?.state === "LOCKED" ? "outline" : "default"}
+            onClick={(event) => open("START_REVIEW", event.currentTarget)}>
             Assumir análise
           </Button>
         )}
         {canDecide && (analysisAssignedToAdmin || application.decisionReady) && application.submittedAt && (
-          <Button type="button" className="h-11"
+          <Button type="button" className="h-11" variant={verified ? "default" : "outline"}
             disabled={!verified}
             onClick={(event) => open("APPROVE", event.currentTarget)}>
             Aprovar cadastro
@@ -279,9 +303,12 @@ function ApplicationActions({ application, analysisAssignedToAdmin, open }: {
           <Button type="button" variant="outline" className="h-11" disabled={!verified || !application.submittedAt}
             onClick={(event) => open("FOR_DECISION", event.currentTarget)}>Encaminhar para decisão</Button>
         </>}
-        {canDecide && <Button type="button" variant="ghost" className="h-11 text-destructive" onClick={(event) => open("REJECT", event.currentTarget)}>Recusar cadastro</Button>}
+        {canDecide && <Button type="button" variant="ghost" className="h-11 text-destructive lg:ml-auto" onClick={(event) => open("REJECT", event.currentTarget)}>Recusar cadastro</Button>}
       </div>
       {application.decisionReady && <p className="text-sm text-muted-foreground">Aguardando a decisão de um administrador autorizado.</p>}
+      {!livenessVerified && application.liveness?.state !== "LOCKED" && (
+        <p className="text-pretty text-sm text-muted-foreground">A aprovação exige a prova de vida validada e a comparação visual.</p>
+      )}
     </div>
   );
 }
@@ -341,7 +368,18 @@ function OpeningHistory({ history, busy, onPageChange }: { history: OpeningDetai
 function DetailSkeleton() {
   return (
     <div aria-hidden="true" className="grid gap-5">
-      <Skeleton className="h-40 animate-none rounded-xl" />
+      <Card className="grid gap-4 p-4 sm:p-5">
+        <Skeleton className="h-5 w-32 animate-none" />
+        <Skeleton className="h-3 w-64 max-w-full animate-none" />
+        <div className="grid gap-3 lg:grid-cols-2">
+          <Skeleton className="h-24 animate-none rounded-lg" />
+          <Skeleton className="h-24 animate-none rounded-lg" />
+        </div>
+        <div className="flex gap-2 border-t border-border pt-3">
+          <Skeleton className="h-11 w-32 animate-none rounded-md" />
+          <Skeleton className="h-11 w-32 animate-none rounded-md" />
+        </div>
+      </Card>
       <div className="grid gap-5 xl:grid-cols-2"><Skeleton className="h-72 animate-none rounded-xl" /><Skeleton className="h-72 animate-none rounded-xl" /></div>
     </div>
   );

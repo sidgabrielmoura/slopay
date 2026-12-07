@@ -102,6 +102,8 @@ export async function forwardIntegrationRequest(request: NextRequest, operation:
       return integrationResponse({
         code,
         message: response.status === 429 ? "Aguarde um instante antes de tentar novamente."
+          : code === "REAUTHENTICATION_REQUIRED" ? "Confirme sua identidade para concluir esta operação."
+          : code === "OPENING_LIVENESS_EXPIRED" ? "A sessão de captura expirou. Gere uma nova captura."
           : response.status === 401 ? "Sua sessão expirou. Entre novamente."
           : message?.slice(0, 240) || "A operação foi recusada.",
       }, response.status);

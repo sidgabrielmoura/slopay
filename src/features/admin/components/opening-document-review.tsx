@@ -1,12 +1,11 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { FileImage } from "lucide-react";
+import { FileImage, IdCard } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { BrazilianInput } from "@/components/ui/brazilian-input";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { GlideSelect } from "@/components/ui/glide-select";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { LoadingConfirmation, LoadingIndicator, OperationFailure } from "@/components/ui/loading-indicator";
@@ -36,6 +35,9 @@ export function OpeningDocumentReview({ ownerId, version, documents, canReview, 
   const cpfDigits = cpf.replace(/\D/g, "");
   const verified = openingDocumentsComplete(documents, true);
   const complete = openingDocumentsComplete(documents);
+  const documentStatus = verified ? "Verificado"
+    : documents.some((document) => document.replacementRequested) ? "Reenvio solicitado"
+      : complete ? "Aguardando conferência" : documents.length ? "Envio incompleto" : "Aguardando envio";
   const viewed = complete && documents.every((document) => opened.includes(document.id));
   const dialogTitle = selection?.mode === "replace" ? "Solicitar nova imagem" : "Documento de identidade";
 
@@ -77,17 +79,24 @@ export function OpeningDocumentReview({ ownerId, version, documents, canReview, 
   }
 
   return (
-    <Card>
-      <CardHeader className="p-5 pb-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-balance text-lg font-semibold">Documento de identidade</h2>
-          {verified && <span className="inline-flex items-center gap-2 text-sm"><LoadingConfirmation size={22} animate />Verificado</span>}
+    <section aria-labelledby="opening-document-review" className="grid min-w-0 content-start gap-3 rounded-lg border border-border bg-background/40 p-4">
+      <div className="flex items-start gap-3">
+        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
+          <IdCard aria-hidden="true" className="size-4" />
+        </span>
+        <div className="flex min-h-9 min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+          <h3 id="opening-document-review" className="text-balance text-sm font-semibold sm:text-base">Documento de identidade</h3>
+          <Badge variant={verified ? "success" : "secondary"} className="gap-1.5">
+            {verified && <LoadingConfirmation size={16} animate />}{documentStatus}
+          </Badge>
         </div>
-        {canView && <p className="text-pretty text-sm text-muted-foreground">
+      </div>
+      {documents.length > 0 && canView && !verified && (
+        <p className="text-pretty text-sm text-muted-foreground">
           Confira a legibilidade, sinais de alteração e a correspondência com o cadastro.
-        </p>}
-      </CardHeader>
-      <CardContent className="grid gap-4 px-5 pb-5">
+        </p>
+      )}
+      <div className="grid min-w-0 gap-3">
         {documents.length ? <ul className="divide-y divide-border rounded-lg border border-border px-3">
           {documents.map((document) => {
             const label = openingDocumentLabels[document.side];
@@ -112,24 +121,26 @@ export function OpeningDocumentReview({ ownerId, version, documents, canReview, 
             );
           })}
         </ul> : (
-          <p className="text-pretty text-sm text-muted-foreground">O titular ainda precisa enviar o documento.</p>
+          <p className="text-pretty text-sm text-muted-foreground">O titular precisa enviar a frente e o verso do documento.</p>
         )}
         {canReview && complete && !verified && (
           <form className="grid gap-3" onSubmit={verify}>
-            {viewed ? <div className="grid w-full max-w-xs gap-2">
-              <label htmlFor="opening-document-cpf" className="text-sm font-medium">CPF que consta no documento</label>
-              <BrazilianInput id="opening-document-cpf" mask="CPF" autoComplete="off" required
-                value={cpf} disabled={busy} onChange={(event) => setCpf(event.currentTarget.value)} />
+            {viewed ? <div className="w-full gap-2 flex flex-row max-md:flex-col">
+              <div className="flex-1">
+                <label htmlFor="opening-document-cpf" className="text-sm font-medium">CPF que consta no documento</label>
+                <BrazilianInput id="opening-document-cpf" mask="CPF" autoComplete="off" required
+                  value={cpf} disabled={busy} onChange={(event) => setCpf(event.currentTarget.value)} />
+              </div>
+              <Button type="submit" className="min-h-10 w-fit mt-6 flex-1" disabled={!viewed || cpfDigits.length !== 11 || busy}>
+                {busy && <LoadingIndicator />}Marcar como verificado
+              </Button>
             </div> : (
               <p className="text-pretty text-sm text-muted-foreground">Abra a frente e o verso para registrar a conferência.</p>
             )}
             {reviewFailure && <OperationFailure message={reviewFailure} />}
-            <Button type="submit" className="min-h-11 w-fit" disabled={!viewed || cpfDigits.length !== 11 || busy}>
-              {busy && <LoadingIndicator />}Marcar como verificado
-            </Button>
           </form>
         )}
-      </CardContent>
+      </div>
       <Dialog open={canView && Boolean(selection)} onOpenChange={(open) => { if (!open && !busy) setSelection(undefined); }}>
         <DialogContent className={selection?.mode === "view" ? "max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl" : undefined}>
           <DialogHeader>
@@ -166,6 +177,6 @@ export function OpeningDocumentReview({ ownerId, version, documents, canReview, 
           )}
         </DialogContent>
       </Dialog>
-    </Card>
+    </section>
   );
 }

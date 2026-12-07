@@ -7,7 +7,7 @@ import { ImageOff } from "lucide-react";
 import { BrandImage } from "@/components/shared/brand-image";
 import { ImageLoadingSurface } from "@/components/ui/image-loading";
 import { AuthFormMotion, AuthMotionSurface } from "@/features/auth/components/auth-motion";
-import { accountOpeningSteps, identityOpeningSteps } from "../account-opening-application";
+import { accountOpeningSteps, identityOpeningSteps, livenessOpeningSteps } from "../account-opening-application";
 import styles from "./account-opening.module.css";
 
 const illustrations = ["account-type", "identity", "address", "review", "tracking"];
@@ -24,13 +24,14 @@ function OpeningIllustration({ name }: { name: string }) {
   );
 }
 
-export function AccountOpeningLayout({ step, action, children, documents = false }: {
-  step: number; action?: ReactNode; children: ReactNode; documents?: boolean;
+export function AccountOpeningLayout({ step, action, children, documents = false, liveness = false }: {
+  step: number; action?: ReactNode; children: ReactNode; documents?: boolean; liveness?: boolean;
 }) {
-  const steps = documents ? identityOpeningSteps : accountOpeningSteps;
-  const illustration = documents && step >= 4
-    ? ["identity", "review", "tracking"][step - 4]
-    : illustrations[step - 1];
+  const steps = liveness ? livenessOpeningSteps : documents ? identityOpeningSteps : accountOpeningSteps;
+  const illustration = liveness && step === 5 ? "liveness"
+    : documents && step >= 4
+      ? step < steps.length ? "identity" : step === steps.length ? "review" : "tracking"
+      : illustrations[step - 1];
   return (
     <AuthMotionSurface className={`${styles.shell} min-h-dvh bg-background text-foreground`}>
       <div className={styles.inner}>

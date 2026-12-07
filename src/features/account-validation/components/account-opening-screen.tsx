@@ -21,6 +21,7 @@ import {
 } from "../account-opening-application";
 import { AccountOpeningLayout } from "./account-opening-layout";
 import { AccountOpeningDocuments } from "./account-opening-documents";
+import { AccountOpeningLivenessPanel } from "./account-opening-liveness-panel";
 import { openingDocumentsComplete, type OpeningDocument } from "../opening-documents";
 import { AccountAddressFields, AccountIdentityFields, AccountReview, AccountTypeChoices } from "./account-opening-fields";
 import { applyOpeningLookup, editOpeningField, type ApplyOpeningLookup, type OpeningForm } from "../account-opening-lookups";
@@ -52,14 +53,18 @@ function Title({ title, description }: { title: string; description: string }) {
 }
 
 type Save = (input: SaveOpeningApplication) => Promise<OpeningApplication>;
+type EditableApplication = OpeningApplication & { state: "DRAFT" | "CHANGES_REQUESTED" };
 
-function DraftWizard({ snapshot, save, demo, onExit }: { snapshot: OpeningApplication; save: Save; demo?: boolean; onExit: () => void }) {
+function DraftWizard({ snapshot, save, demo, onExit, merchantId }: {
+  snapshot: EditableApplication; save: Save; demo?: boolean; onExit: () => void; merchantId: string;
+}) {
   const router = useRouter();
   const [form, setForm] = useState<OpeningForm>({ draft: snapshot.draft, filledBy: {} });
   const { draft } = form;
   const [version, setVersion] = useState(snapshot.version);
   const documentsRequired = snapshot.identityDocumentsRequired === true;
-  const finalStep = documentsRequired ? 5 : 4;
+  const livenessRequired = snapshot.livenessRequired === true;
+  const finalStep = livenessRequired ? 6 : documentsRequired ? 5 : 4;
   const [documents, setDocuments] = useState(snapshot.documents ?? []);
   const documentsReady = !documentsRequired || openingDocumentsComplete(documents);
   const [step, setStep] = useState(() => {
@@ -71,7 +76,9 @@ function DraftWizard({ snapshot, save, demo, onExit }: { snapshot: OpeningApplic
   const [fieldIssue, setFieldIssue] = useState<OpeningFieldIssue>();
   const [busy, setBusy] = useState<"save" | "submit" | "exit" | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [trackingAfterLivenessLock, setTrackingAfterLivenessLock] = useState(false);
   const saving = useRef(false);
+  const showLivenessTracking = useCallback(() => setTrackingAfterLivenessLock(true), []);
 
   function updateDocument(document: OpeningDocument) {
     setDocuments((previous) => [...previous.filter((item) => item.side !== document.side), document]);
@@ -135,6 +142,7 @@ function DraftWizard({ snapshot, save, demo, onExit }: { snapshot: OpeningApplic
   }
 
   function changeStep(nextStep: number) {
+    if (nextStep < 5) setTrackingAfterLivenessLock(false);
     setFieldIssue(undefined);
     setSubmitError(null);
     setConfirmed(false);
@@ -167,6 +175,8 @@ function DraftWizard({ snapshot, save, demo, onExit }: { snapshot: OpeningApplic
 
   const progress = documentsRequired && step === 4
     ? { title: "Envie seu documento", description: "A equipe do Slopay vai conferir o documento com os dados do cadastro." }
+    : livenessRequired && step === 5
+      ? { title: "Faça sua prova de vida", description: "A equipe usará uma imagem desta captura para conferir seu documento. Você pode enviar o cadastro e retomar a captura depois." }
     : step === 2 && draft?.accountType === "PJ"
       ? { title: "Dados da sua empresa", description: "Informe os dados da empresa e de quem responde pelo contato comercial." }
     : content[step === finalStep ? 3 : step - 1];
@@ -180,8 +190,13 @@ function DraftWizard({ snapshot, save, demo, onExit }: { snapshot: OpeningApplic
     </Button>
   );
 
+  if (livenessRequired && step === 5 && trackingAfterLivenessLock) {
+    return <AccountOpeningTracking snapshot={snapshot} demo={demo} merchantId={merchantId} awaitingSubmission
+      onEdit={() => changeStep(finalStep)} />;
+  }
+
   return (
-    <AccountOpeningLayout step={step} documents={documentsRequired} action={demo ? undefined : action}>
+    <AccountOpeningLayout step={step} documents={documentsRequired} liveness={livenessRequired} action={demo ? undefined : action}>
       <section className="space-y-6 sm:space-y-7">
         <Title {...progress} />
         {step === 1 ? (
@@ -202,6 +217,8 @@ function DraftWizard({ snapshot, save, demo, onExit }: { snapshot: OpeningApplic
                   correctionReason={snapshot.state === "CHANGES_REQUESTED" ? snapshot.reason : undefined} disabled={Boolean(busy)}
                   onSending={setUploading} onUpload={updateDocument} onDocuments={setDocuments} />
               )}
+              {livenessRequired && step === 5 && <AccountOpeningLivenessPanel merchantId={merchantId}
+                onAttemptsExhausted={showLivenessTracking} />}
               {step === finalStep && (
                 <>
                   {documentsRequired && <div className="flex items-center justify-between gap-3 rounded-lg border border-border px-4 py-2 text-sm">
@@ -217,7 +234,9 @@ function DraftWizard({ snapshot, save, demo, onExit }: { snapshot: OpeningApplic
             {submitError && <OperationFailure message={submitError} />}
             <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2.5">
               <Button type="button" variant="outline" disabled={Boolean(busy) || uploading} className="h-11 px-3.5"
-                onClick={() => changeStep(step - 1)}><ArrowLeft size={16} aria-hidden="true" />Voltar</Button>
+                onClick={() => changeStep(step === finalStep && trackingAfterLivenessLock ? step - 2 : step - 1)}>
+                <ArrowLeft size={16} aria-hidden="true" />Voltar
+              </Button>
               <AuthActionButton className="min-w-0" pending={busy === "save" || busy === "submit"}
                 disabled={busy === "exit" || uploading || (step === 4 && !documentsReady)}
                 pendingLabel={step === finalStep ? "Enviando solicitação…" : "Salvando…"}
@@ -232,21 +251,22 @@ function DraftWizard({ snapshot, save, demo, onExit }: { snapshot: OpeningApplic
   );
 }
 
-function AccountOpeningTracking({ snapshot, onEdit, demo, merchantId }: {
-  snapshot: OpeningApplication & { state: keyof typeof tracking }; onEdit: () => void; demo?: boolean; merchantId: string;
+function AccountOpeningTracking({ snapshot, onEdit, demo, merchantId, awaitingSubmission = false }: {
+  snapshot: OpeningApplication & { state: keyof typeof tracking | "DRAFT" }; onEdit: () => void;
+  demo?: boolean; merchantId: string; awaitingSubmission?: boolean;
 }) {
   const state = snapshot.state;
   const approved = state === "APPROVED";
   const rejected = state === "REJECTED";
   const corrections = state === "CHANGES_REQUESTED";
-  const pushDevice = usePushDevice(demo ? undefined : merchantId);
+  const pushDevice = usePushDevice(demo || awaitingSubmission ? undefined : merchantId);
   const contentRef = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (document.activeElement === document.body) contentRef.current?.focus({ preventScroll: true });
-  }, []);
+    if (awaitingSubmission || document.activeElement === document.body) contentRef.current?.focus({ preventScroll: true });
+  }, [awaitingSubmission]);
   return (
-    <AccountOpeningLayout step={snapshot.identityDocumentsRequired ? 6 : 5}
-      documents={snapshot.identityDocumentsRequired} action={demo ? undefined : <LogoutButton compact />}>
+    <AccountOpeningLayout step={snapshot.livenessRequired ? 7 : snapshot.identityDocumentsRequired ? 6 : 5}
+      documents={snapshot.identityDocumentsRequired} liveness={snapshot.livenessRequired} action={demo ? undefined : <LogoutButton compact />}>
       <section ref={contentRef} tabIndex={-1} aria-live="polite" className="space-y-5 outline-none">
         {approved || rejected ? (
           <LoadingConfirmation key={state} size={56} animate outcome={approved ? "success" : "failure"} />
@@ -255,14 +275,18 @@ function AccountOpeningTracking({ snapshot, onEdit, demo, merchantId }: {
             {corrections ? <CircleAlert size={22} aria-hidden="true" /> : <Clock3 size={22} aria-hidden="true" />}
           </div>
         )}
-        <Title {...tracking[state]} />
+        <Title {...(state === "DRAFT" ? {
+          title: "Envio pendente",
+          description: "Revise e envie seu cadastro para que a equipe possa iniciar a análise.",
+        } : tracking[state])} />
+        {snapshot.livenessRequired && !approved && !rejected && <AccountOpeningLivenessPanel merchantId={merchantId} />}
         {snapshot.reason && (
           <div className="grid gap-1.5 rounded-xl border border-border bg-card p-4">
             <p className="text-xs font-medium text-muted-foreground">{corrections ? "O que precisa mudar" : "Motivo da decisão"}</p>
             <p className="wrap-anywhere text-pretty whitespace-pre-line text-sm">{snapshot.reason}</p>
           </div>
         )}
-        <dl className="grid gap-2.5 border-t border-border pt-4 text-sm">
+        {!awaitingSubmission && <dl className="grid gap-2.5 border-t border-border pt-4 text-sm">
           {snapshot.submittedAt && (
             <div className="flex flex-wrap items-baseline justify-between gap-1">
               <dt className="text-muted-foreground">Enviada em</dt>
@@ -280,12 +304,15 @@ function AccountOpeningTracking({ snapshot, onEdit, demo, merchantId }: {
               <dd className="wrap-anywhere">{snapshot.owner.email}</dd>
             </div>
           )}
-        </dl>
-        {corrections && <Button type="button" className="h-11 w-full" onClick={onEdit}>
+        </dl>}
+        {awaitingSubmission && <Button type="button" className="h-11 w-full" onClick={onEdit}>
+          Revisar e enviar cadastro <ArrowRight size={16} aria-hidden="true" />
+        </Button>}
+        {corrections && !awaitingSubmission && <Button type="button" className="h-11 w-full" onClick={onEdit}>
           {snapshot.documents?.some((document) => document.replacementRequested) ? "Reenviar documento" : "Atualizar dados"}
         </Button>}
         {approved && <Button asChild className="h-11 w-full"><Link href="/inicio">Continuar <ArrowRight size={16} aria-hidden="true" /></Link></Button>}
-        {!demo && <PushDeviceControls device={pushDevice} />}
+        {!demo && !awaitingSubmission && <PushDeviceControls device={pushDevice} />}
       </section>
     </AccountOpeningLayout>
   );
@@ -347,7 +374,8 @@ export function AccountOpeningScreen({ merchantId, initial, demo = false }: {
           </div>
         </AccountOpeningLayout>
       ) : snapshot.state === "DRAFT" || (snapshot.state === "CHANGES_REQUESTED" && (editing ?? requiresDocumentCorrection(snapshot))) ? (
-        <DraftWizard key={snapshot.state} snapshot={snapshot} save={save} demo={demo} onExit={() => setEditing(false)} />
+        <DraftWizard key={snapshot.state} snapshot={{ ...snapshot, state: snapshot.state }} save={save} demo={demo}
+          merchantId={merchantId} onExit={() => setEditing(false)} />
       ) : (
         <AccountOpeningTracking snapshot={{ ...snapshot, state: snapshot.state }} onEdit={() => setEditing(true)} demo={demo} merchantId={merchantId} />
       )}
