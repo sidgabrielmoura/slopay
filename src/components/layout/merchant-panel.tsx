@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { developmentFeaturesEnabled, pixSplitScreensEnabled } from "@/config/development";
+import { developmentFeaturesEnabled } from "@/config/development";
 import { LogoutButton } from "@/features/auth/components/live-auth-forms";
 import { SupportAccessControl } from "@/features/admin/components/support-access-control";
 import type { SessionUser } from "@/lib/server/auth-backend";
@@ -21,14 +21,15 @@ const restrictedTips = [
 export function MerchantPanel({
   user,
   restricted = false,
+  showPixSplit = false,
   children,
 }: {
   user: SessionUser;
   restricted?: boolean;
+  showPixSplit?: boolean;
   children: ReactNode;
 }) {
   const member = user.role === "OPERATOR" || user.role === "AUDITOR";
-  const showPixSplit = user.role === "MERCHANT" && pixSplitScreensEnabled();
   const notifications = !restricted &&
     (user.role === "MERCHANT" || (user.role === "OPERATOR" && user.merchantId)) && user.status === "ACTIVE" &&
     user.isEmailVerified && user.isTwoFactorEnabled && user.mfaVerified;
