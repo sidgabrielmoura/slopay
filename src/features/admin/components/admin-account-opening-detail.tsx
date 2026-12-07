@@ -75,7 +75,7 @@ export function AdminAccountOpeningDetail({ user, ownerId }: { user: AdminIdenti
     ? "READY"
     : application?.status;
   const showDocuments = application?.submittedAt && application.identityDocumentsRequired;
-  const liveness = development && application?.submittedAt ? application.liveness : undefined;
+  const liveness = application?.submittedAt ? application.liveness : undefined;
 
   function update() {
     for (const key of ["admin-account-openings", "admin-account-opening-detail", "admin-pending", "admin-notifications", "admin-dashboard"]) {

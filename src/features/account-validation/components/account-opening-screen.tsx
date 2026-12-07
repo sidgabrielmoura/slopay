@@ -176,7 +176,7 @@ function DraftWizard({ snapshot, save, demo, onExit, merchantId }: {
   const progress = documentsRequired && step === 4
     ? { title: "Envie seu documento", description: "A equipe do Slopay vai conferir o documento com os dados do cadastro." }
     : livenessRequired && step === 5
-      ? { title: "Faça sua prova de vida", description: "A equipe usará uma imagem desta captura para conferir seu documento. Você pode enviar o cadastro e retomar a captura depois." }
+      ? { title: "Faça sua prova de vida", description: "A equipe usará uma imagem desta captura para conferir seu documento. Após a validação, a imagem fica disponível para análise por até sete dias. Você pode enviar o cadastro e retomar a captura depois." }
     : step === 2 && draft?.accountType === "PJ"
       ? { title: "Dados da sua empresa", description: "Informe os dados da empresa e de quem responde pelo contato comercial." }
     : content[step === finalStep ? 3 : step - 1];

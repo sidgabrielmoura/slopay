@@ -1,6 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { developmentFeaturesEnabled } from "@/config/development";
 import {
   captureTokenSchema, livenessCameraIssueInput, livenessCameraIssueResult, livenessCaptureSchema, livenessFrames, livenessReference, livenessResult,
   livenessStartInput, livenessStartSchema, livenessStatusSchema,
@@ -9,6 +8,8 @@ import { requestBackend } from "@/lib/server/auth-backend";
 import { forwardIntegrationRequest, integrationResponse } from "@/lib/server/integration-request";
 import { isOpeningDocumentOrigin } from "@/lib/server/opening-document-upload";
 import { readJson, RequestBodyError } from "@/lib/server/request-json";
+
+export const maxDuration = 55;
 
 const root = "/account-opening/liveness";
 const deviceCookie = "slopay_liveness_capture";
@@ -19,12 +20,11 @@ const claimInput = z.strictObject({ pairing: captureTokenSchema });
 type Context = { params: Promise<{ action?: string[] }> };
 
 export async function GET(request: NextRequest, context: Context) {
-  if (!developmentFeaturesEnabled() || (await context.params).action) return invalid();
+  if ((await context.params).action) return invalid();
   return forwardIntegrationRequest(request, { path: root, output: livenessStatusSchema, unavailable });
 }
 
 export async function POST(request: NextRequest, context: Context) {
-  if (!developmentFeaturesEnabled()) return invalid();
   const action = (await context.params).action?.join("/");
   if (action === "start") return forwardIntegrationRequest(request, {
     path: "/account-opening/liveness/start", input: livenessStartInput, output: livenessStartSchema, unavailable,
@@ -56,6 +56,7 @@ export async function POST(request: NextRequest, context: Context) {
     });
     if (!response.ok) {
       await response.body?.cancel();
+      if (response.status === 404) return invalid();
       if (response.status === 401 || response.status === 409) return expired();
       const status = response.status === 429 ? 429 : 503;
       return integrationResponse({ message: status === 429 ? "Aguarde um instante e tente novamente." : unavailable }, status);

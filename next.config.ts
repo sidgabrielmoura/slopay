@@ -23,7 +23,7 @@ export default function nextConfig(phase: string): NextConfig {
       ? ["demo.tsx", "demo.ts", "tsx", "ts", "jsx", "js"]
       : ["live.tsx", "tsx", "ts", "jsx", "js"],
     async headers() {
-      const sandboxCapturePaths = development ? ["/abertura-da-conta", "/capturar-prova-de-vida"] : [];
+      const capturePaths = ["/capturar-documentos", "/abertura-da-conta", "/capturar-prova-de-vida"];
       return [
         {
           source: "/:path*",
@@ -41,15 +41,7 @@ export default function nextConfig(phase: string): NextConfig {
           source: "/firebase-messaging-sw.js",
           headers: [{ key: "Cache-Control", value: "no-cache" }],
         },
-        {
-          source: "/capturar-documentos",
-          headers: [
-            { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=()" },
-            { key: "Cache-Control", value: "private, no-store" },
-            { key: "X-Robots-Tag", value: "noindex, nofollow" },
-          ],
-        },
-        ...sandboxCapturePaths.map(source => ({
+        ...capturePaths.map(source => ({
           source,
           headers: [
             { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=()" },

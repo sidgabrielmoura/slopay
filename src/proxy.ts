@@ -22,6 +22,7 @@ export function proxy(request: NextRequest) {
 
   const nonce = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64");
   const publicCheckout = pathname === "/checkout" || pathname.startsWith("/checkout/");
+  const openingCapture = ["/abertura-da-conta", "/capturar-documentos", "/capturar-prova-de-vida"].includes(pathname);
   const messagingOrigins = firebaseWebPush && !publicCheckout
     ? ["https://firebaseinstallations.googleapis.com", "https://fcmregistrations.googleapis.com"]
     : [];
@@ -30,7 +31,7 @@ export function proxy(request: NextRequest) {
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${turnstileSiteKey ? " " + turnstileOrigin : ""}`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data:",
-    ...(pathname === "/capturar-documentos" ? ["media-src 'self' blob:"] : []),
+    ...(openingCapture ? ["media-src 'self' blob:"] : []),
     "font-src 'self'",
     ["connect-src 'self'", publicCheckout ? undefined : sentryIngestOrigin, ...messagingOrigins].filter(Boolean).join(" "),
     ...(firebaseWebPush && !publicCheckout ? ["worker-src 'self'"] : []),

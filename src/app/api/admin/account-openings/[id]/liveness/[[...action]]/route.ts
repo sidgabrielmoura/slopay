@@ -1,6 +1,5 @@
 import type { NextRequest } from "next/server";
 import { z } from "zod";
-import { developmentFeaturesEnabled } from "@/config/development";
 import { confirmedLivenessReview, livenessReview } from "@/features/account-validation/opening-liveness";
 import { passkeyOptionsSchema } from "@/features/auth/passkey-contract";
 import { requestBackend } from "@/lib/server/auth-backend";
@@ -13,7 +12,7 @@ const unavailable = "Não foi possível consultar a prova de vida.";
 export async function POST(request: NextRequest, { params }: Context) {
   const { id, action } = await params;
   const options = action?.length === 1 && action[0] === "options";
-  if (!developmentFeaturesEnabled() || (action && !options) || !z.uuid().safeParse(id).success || request.nextUrl.search) {
+  if ((action && !options) || !z.uuid().safeParse(id).success || request.nextUrl.search) {
     return integrationResponse({ message: unavailable }, 404);
   }
   const path = `/admin/account-openings/${id}/liveness` as const;
@@ -30,7 +29,7 @@ export async function POST(request: NextRequest, { params }: Context) {
 export async function GET(request: NextRequest, { params }: Context) {
   const { id, action } = await params;
   const [operation, captureId] = action ?? [];
-  if (!developmentFeaturesEnabled() || action?.length !== 2 || operation !== "evidence" ||
+  if (action?.length !== 2 || operation !== "evidence" ||
     !z.uuid().safeParse(id).success || !z.uuidv4().safeParse(captureId).success || request.nextUrl.search) {
     return integrationResponse({ message: unavailable }, 404);
   }
