@@ -113,7 +113,7 @@ function SplitPolicyForm({ view, companyId, live, onSaved }: { view: SplitSettin
             size="lg" className="w-full" options={companyRuleOptions} value={rule} onChange={setRule} />
           <p id={id + "-rule-help"} className="text-pretty text-sm text-muted-foreground">
             {followsGlobal ? "A disponibilidade e os limites acompanham as preferências globais."
-              : "Você pode desativar o split para esta empresa ou definir limites próprios dentro dos tetos globais."}
+              : "Defina a disponibilidade e os limites do split para esta empresa."}
           </p>
         </div>}
         {!followsGlobal && <div className="flex items-center justify-between gap-4 border-b border-border pb-3">
@@ -146,7 +146,7 @@ function SplitPolicyForm({ view, companyId, live, onSaved }: { view: SplitSettin
             </div>
           </div>
           {companyId && !followsGlobal && <p className="mt-3 text-pretty text-xs text-muted-foreground">
-            Cada cobrança segue o menor limite entre a empresa e a plataforma.
+            O valor máximo manual vale para esta empresa, mesmo acima do global. Para o número de recebedores, vale o menor limite.
           </p>}
         </fieldset>
       </div>
