@@ -36,8 +36,6 @@ import { adminPixFeesPath } from "../admin-pix-fees";
 import { CompanyReadError, CompanyRowsSkeleton } from "./company-display";
 import { LiveWalletDialog } from "./admin-live-pool-accounts";
 import { LiveWalletControlsDialog } from "./live-wallet-controls-dialog";
-import { LiveWalletSplitSettings } from "./admin-pix-split-settings";
-import { useLivePixSplit } from "@/providers/app-providers";
 import { AdminWalletRemovalDialog } from "./admin-wallet-removal-dialog";
 import { useAdminAccess } from "./admin-access-provider";
 
@@ -63,7 +61,7 @@ function Balance({ value }: { value: string | null }) {
     : <PanelAmount cents={BigInt(value)} />;
 }
 
-type WalletChange = { type: "configure" | "rotate" | "close" | "delete" | "split"; wallet: LiveWalletPosition }
+type WalletChange = { type: "configure" | "rotate" | "close" | "delete"; wallet: LiveWalletPosition }
   | { type: "routing-settings"; wallet: LiveWalletPosition; draft: LiveWalletRoutingSettings };
 type WalletAction = { type: "register" } | WalletChange;
 
@@ -79,7 +77,6 @@ function WalletPositionRow({ item, writable, canRotate, refreshingId, refreshBal
   const switchId = useId();
   const [open, setOpen] = useState(false);
   const { can } = useAdminAccess();
-  const liveSplit = useLivePixSplit();
   const pagBank = item.providerCode === "PAGBANK";
   const registrationOnly = pagBank && item.pagBankReceivingSupported !== true;
   const canRefresh = !item.closedAt && !pagBank && item.providerCode !== "MERCADO_PAGO" && can("admin.wallets.refresh");
@@ -170,10 +167,6 @@ function WalletPositionRow({ item, writable, canRotate, refreshingId, refreshBal
             {canConfigure && <Button type="button" variant="ghost" className={actionClass} disabled={!writable}
               onClick={() => review({ type: "configure", wallet: item })}>
               <Settings2 aria-hidden="true" />Configurar
-            </Button>}
-            {canConfigure && liveSplit && <Button type="button" variant="ghost" className={actionClass} disabled={!writable}
-              onClick={() => review({ type: "split", wallet: item })}>
-              <Settings2 aria-hidden="true" />Split Pix
             </Button>}
             {canChangeRouting && <Button type="button" variant="ghost" className={actionClass} disabled={!writable}
               onClick={() => routing("PAUSED", !item.paused)}>
@@ -353,8 +346,6 @@ export function AdminLiveBalancePositions({ adminId }: { adminId: string }) {
         ) : result.isError && <CompanyReadError title="Carteiras indisponíveis" retry={() => void result.refetch()} />}
       </SkeletonReveal>
       {action?.type === "configure" && <LiveWalletControlsDialog poolId={action.wallet.id} name={action.wallet.name} adminId={adminId}
-        onClose={() => setAction(null)} restoreFocus={restoreFocus} onChange={changed} />}
-      {action?.type === "split" && <LiveWalletSplitSettings wallet={action.wallet}
         onClose={() => setAction(null)} restoreFocus={restoreFocus} onChange={changed} />}
       {action?.type === "routing-settings" && <LiveWalletRoutingDialog name={action.wallet.name} draft={action.draft}
         onClose={() => setAction(null)} restoreFocus={restoreFocus} onChange={changed} />}

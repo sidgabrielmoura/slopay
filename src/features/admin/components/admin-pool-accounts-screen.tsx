@@ -39,13 +39,11 @@ import { AdminPaymentProviders } from "./admin-payment-providers";
 import { AdminBalancePositionsScreen } from "./admin-balance-positions-screen";
 import { AdminOperationalAccountsScreen } from "./admin-operational-accounts-screen";
 import { AdminApprovalRulesScreen } from "./admin-approval-rules-screen";
-import { AdminPixSplitConfirmation } from "./admin-pix-split-settings";
 import { useAdminAccess } from "./admin-access-provider";
 
 type Dialog = { type: "register"; providers: WalletProviderCode[] }
   | { type: "status" | "webhook-secret" | "pagbank-payout" | "operation-mode"; account: PoolAccount }
   | { type: "default-routing"; account: PoolAccount; enabled: boolean }
-  | { type: "pix-split"; account: PoolAccount; enabled: boolean }
   | { type: "policy"; owner: PoolOwner };
 type OpenDialog = (trigger: HTMLButtonElement, dialog: Dialog) => void;
 type OwnerFilter = { page: number; search: string };
@@ -128,9 +126,6 @@ export function AdminWalletsScreen({ user, development }: { user: AdminIdentity;
       {dialog?.type === "status" && <PoolStatusDialog account={dialog.account} {...dialogCallbacks} />}
       {dialog?.type === "default-routing" && <PoolRoutingConfigConfirmation account={dialog.account}
         draft={{ defaultRoutingEnabled: dialog.enabled }} {...dialogCallbacks} />}
-      {dialog?.type === "pix-split" && dialog.account.splitVersion !== undefined && <AdminPixSplitConfirmation
-        draft={{ scope: "WALLET", targetId: dialog.account.id, version: dialog.account.splitVersion, enabled: dialog.enabled }}
-        walletName={dialog.account.name} {...dialogCallbacks} />}
       {dialog?.type === "operation-mode" && <PoolOperationDialog account={dialog.account} {...dialogCallbacks} />}
       {dialog?.type === "webhook-secret" && <PoolWebhookSecretDialog account={dialog.account} {...dialogCallbacks} />}
       {development && dialog?.type === "pagbank-payout" && <PagBankPayoutDialog account={dialog.account} {...dialogCallbacks} />}
@@ -201,9 +196,6 @@ function AccountRows({ items, writable, canConfigure, show }: {
     <div className="flex flex-wrap gap-1.5">
       <Badge variant="secondary">{poolOperationLabels[entry.operationMode]}</Badge>
       {!entry.defaultRoutingEnabled && <Badge variant="outline">Vínculo obrigatório</Badge>}
-      {entry.splitEnabled && <Badge variant={splitWalletEligible(entry) ? "success" : "outline"}>
-        {splitWalletEligible(entry) ? "Split habilitado" : "Split indisponível"}
-      </Badge>}
     </div>
   </div>;
   const confirmation = (entry: PoolAccount) => entry.providerCode === "MERCADO_PAGO" && entry.webhookPath
@@ -261,10 +253,6 @@ function AccountRows({ items, writable, canConfigure, show }: {
   );
 }
 
-function splitWalletEligible(account: PoolAccount) {
-  return account.active && account.operationMode === "BOTH" && (account.providerCode !== "PAGBANK" || account.payoutConfigured === true);
-}
-
 function PoolAccountActions({ account, writable, show }: { account: PoolAccount; writable: boolean; show: OpenDialog }) {
   const switchId = useId();
   const [open, setOpen] = useState(false);
@@ -302,15 +290,6 @@ function PoolAccountActions({ account, writable, show }: { account: PoolAccount;
         </div>
         <Button type="button" variant="ghost" className="h-11 justify-start" disabled={!writable}
           onClick={() => confirm({ type: "operation-mode", account })}>Configurar operações</Button>
-        {account.splitVersion !== undefined && <div className="flex min-h-11 items-center gap-1 rounded-md px-2">
-          <label htmlFor={switchId + "-split"} className="flex min-h-11 items-center text-sm font-medium">Split Pix</label>
-          <HelpTooltip label="Como funciona o split nesta carteira">
-            Inclui a carteira no roteamento do split. A carteira precisa estar ativa e configurada para recebimentos e saques.
-          </HelpTooltip>
-          <Switch id={switchId + "-split"} className="ml-auto" checked={account.splitEnabled ?? false}
-            disabled={!writable || (!account.splitEnabled && !splitWalletEligible(account))}
-            onCheckedChange={enabled => confirm({ type: "pix-split", account, enabled })} />
-        </div>}
         <div className="border-t border-border" />
         <Button type="button" variant="ghost" className="h-11 justify-start" disabled={!writable}
           onClick={() => confirm({ type: "status", account })}>

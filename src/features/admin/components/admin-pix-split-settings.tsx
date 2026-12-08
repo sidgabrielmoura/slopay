@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { CurrencyInput } from "@/components/ui/currency-input";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { GlideSelect } from "@/components/ui/glide-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
@@ -161,8 +160,8 @@ function SplitPolicyForm({ view, companyId, live, onSaved }: { view: SplitSettin
   </form>;
 }
 
-export function AdminPixSplitConfirmation({ draft, walletName, onClose, onChange, restoreFocus }: {
-  draft: SplitSettingsDraft; walletName?: string; onClose: () => void; onChange: () => void; restoreFocus: () => void;
+function AdminPixSplitConfirmation({ draft, onClose, onChange, restoreFocus }: {
+  draft: SplitSettingsDraft; onClose: () => void; onChange: () => void; restoreFocus: () => void;
 }) {
   const saved = useRef(false);
   return <IntegrationConfirmationDialog
@@ -172,52 +171,15 @@ export function AdminPixSplitConfirmation({ draft, walletName, onClose, onChange
     onSuccess={() => { saved.current = true; }} restoreFocus={restoreFocus} preventOutsideClose
     onClose={() => { onClose(); if (saved.current) onChange(); }}>
     <div className="space-y-2 rounded-lg border border-border p-3 text-sm">
-      {walletName && <p className="break-words font-medium">{walletName}</p>}
       <p>{draft.enabled === null ? "Seguir configuração global" : draft.enabled ? "Split habilitado" : "Split desativado"}</p>
-      {draft.scope !== "WALLET" && <dl className="space-y-1 tabular-nums">
+      <dl className="space-y-1 tabular-nums">
         <div className="flex flex-wrap justify-between gap-2">
           <dt>Recebedores por cobrança</dt><dd>{draft.maxRecipients ?? "Limite global"}</dd>
         </div>
         <div className="flex flex-wrap justify-between gap-2">
           <dt>Valor máximo</dt><dd>{draft.maxAmountInCents != null ? formatCentsToBrl(draft.maxAmountInCents) : "Valor global"}</dd>
         </div>
-      </dl>}
+      </dl>
     </div>
   </IntegrationConfirmationDialog>;
-}
-
-export function LiveWalletSplitSettings({ wallet, onClose, onChange, restoreFocus }: {
-  wallet: { id: string; name: string }; onClose: () => void; onChange: () => void; restoreFocus: () => void;
-}) {
-  const id = useId();
-  const [draft, setDraft] = useState<SplitSettingsDraft>();
-  const [enabled, setEnabled] = useState<boolean>();
-  const settings = useQuery({ queryKey: ["admin-live-wallet-split", wallet.id],
-    queryFn: ({ signal }) => adminPixSplit.readWallet(wallet.id, signal), gcTime: 0, retry: retryAdminRead });
-  const current = settings.data;
-  const choice = enabled ?? current?.enabled ?? false;
-  if (draft) return <AdminPixSplitConfirmation draft={draft} walletName={wallet.name} onClose={onClose}
-    onChange={onChange} restoreFocus={restoreFocus} />;
-  return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
-    <DialogContent onCloseAutoFocus={event => { event.preventDefault(); if (!draft) restoreFocus(); }}>
-      <DialogTitle>Split Pix da carteira</DialogTitle>
-      <DialogDescription>{wallet.name}</DialogDescription>
-      {current ? <div className="grid gap-4">
-        <div className="flex items-center justify-between gap-3">
-          <label htmlFor={id} className="text-sm font-medium">Habilitar split nesta carteira</label>
-          <Switch id={id} checked={choice} disabled={!current.eligible && !current.enabled} onCheckedChange={setEnabled} />
-        </div>
-        <p className="text-sm text-muted-foreground">
-          {current.eligible ? "O repasse usa o saldo desta carteira e segue as regras globais."
-            : "A carteira precisa estar ativa e habilitada para recebimentos e saques Pix."}
-        </p>
-        <Button type="button" disabled={choice === current.enabled || (choice && !current.eligible)}
-          onClick={() => setDraft({ scope: "WALLET", targetId: wallet.id, version: current.version, enabled: choice })}>
-          Revisar configuração
-        </Button>
-      </div> : settings.isError ? <Button type="button" variant="outline" onClick={() => void settings.refetch()}>
-        Tentar consultar novamente
-      </Button> : <Skeleton className="h-24" />}
-    </DialogContent>
-  </Dialog>;
 }
