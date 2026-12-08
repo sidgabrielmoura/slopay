@@ -2,14 +2,14 @@
 
 import { useRef, useState, useTransition, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { CirclePause, CirclePlay, Ellipsis, KeyRound, Plus, Trash2 } from "lucide-react";
+import { ChevronRight, CirclePause, CirclePlay, Ellipsis, KeyRound, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { TablePagination } from "@/components/shared/table-pagination";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardHeader } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Empty } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
@@ -20,7 +20,6 @@ import { passkeyOptionsSchema } from "@/features/auth/passkey-contract";
 import { ApiError } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/dates";
 import { requestPixGateway } from "@/lib/pix-gateway-client";
-import { cn } from "@/lib/utils";
 import {
   integrationKeyPermissions, issuedKeySchema, keyDraftSchema, sandboxKeyPermissions, sandboxKeySchema,
   type IssuedKey, type KeyChange, type KeyDraft, type KeyProof, type SandboxKey,
@@ -37,7 +36,6 @@ const actionTitles = { pause: "Pausar chave", resume: "Reativar chave", revoke: 
 const actionResults = { pause: "Chave pausada", resume: "Chave reativada", revoke: "Chave revogada" } as const;
 const statusLabels = { active: "Ativa", paused: "Pausada", expired: "Expirada", revoked: "Revogada" } as const;
 const statusVariants = { active: "success", paused: "warning", expired: "secondary", revoked: "secondary" } as const;
-const keyColumns = "@3xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_7rem_5.5rem_2.75rem]";
 
 type Confirmation =
   | { kind: "create"; draft: KeyDraft }
@@ -55,6 +53,33 @@ type Confirmed =
 
 function post(body: object): RequestInit {
   return { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+}
+
+function ApiKeyPermissions({ name, scopes }: Pick<SandboxKey, "name" | "scopes">) {
+  if (!scopes.length) return <p className="px-2.5 py-3.5 text-sm text-muted-foreground">Sem permissões</p>;
+
+  const label = scopes.length === 1 ? "1 permissão" : `${scopes.length} permissões`;
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button type="button" variant="ghost" className="min-h-11 gap-1.5 px-2.5 tabular-nums"
+          aria-label={`Ver ${label} da chave ${name}`}>
+          {label}<ChevronRight aria-hidden="true" className="text-muted-foreground" />
+        </Button>
+      </DialogTrigger>
+      <DialogContent aria-describedby={undefined}
+        className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto">
+        <DialogHeader className="min-w-0 pr-8 text-left">
+          <DialogTitle className="text-balance wrap-anywhere">Permissões de {name}</DialogTitle>
+        </DialogHeader>
+        <ul role="list" className="divide-y divide-border text-sm">
+          {scopes.map((scope) => (
+            <li key={scope} className="text-pretty py-2.5 first:pt-0 last:pb-0">{integrationKeyPermissions[scope]}</li>
+          ))}
+        </ul>
+      </DialogContent>
+    </Dialog>
+  );
 }
 
 export function SandboxIntegrationKeysScreen({
@@ -174,85 +199,82 @@ export function SandboxIntegrationKeysScreen({
         }}><Plus aria-hidden="true" data-icon="inline-start" /> Nova chave</Button>}
       />
 
-      <Card className="@container min-w-0" aria-labelledby="api-keys-list-title" aria-busy={listPending}>
-        <CardHeader className="flex-row items-center justify-between gap-3 space-y-0 border-b p-4 sm:p-6">
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-secondary text-muted-foreground">
-              <KeyRound aria-hidden="true" className="size-5" />
-            </div>
-            <div className="min-w-0">
-              <h2 id="api-keys-list-title" ref={listTitle} tabIndex={-1} className="text-lg font-semibold tracking-tight">Chaves cadastradas</h2>
-              <p className="wrap-anywhere text-sm text-muted-foreground">{companyName}</p>
-            </div>
+      <section className="@container grid min-w-0 gap-3" aria-labelledby="api-keys-list-title" aria-busy={listPending}>
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <div className="grid min-w-0 gap-0.5">
+            <h2 id="api-keys-list-title" ref={listTitle} tabIndex={-1} className="text-balance text-lg font-semibold">Chaves cadastradas</h2>
+            <p className="text-pretty wrap-anywhere text-sm text-muted-foreground">{companyName}</p>
           </div>
           {development && <Badge variant="secondary" className="shrink-0">Sandbox</Badge>}
-        </CardHeader>
+        </div>
         {keys.length === 0 ? (
-          <Empty icon={<KeyRound aria-hidden="true" />} className="rounded-none border-0" title="Nenhuma chave cadastrada"
-            description={canManage ? "Crie uma chave para conectar uma aplicação à API." : undefined} />
+          <Card>
+            <Empty icon={<KeyRound aria-hidden="true" />} className="border-0" title="Nenhuma chave cadastrada"
+              description={canManage ? "Crie uma chave para conectar uma aplicação à API." : undefined} />
+          </Card>
         ) : (
           <>
-            <div aria-hidden="true" className={cn("hidden gap-4 border-b bg-muted/40 px-6 py-3 text-xs font-medium text-muted-foreground @3xl:grid", keyColumns)}>
-              <span>Chave</span>
-              <span>Permissões</span>
-              <span>Vencimento</span>
-              <span>Status</span>
-            </div>
-            <ul role="list" className="divide-y divide-border" aria-label="Chaves cadastradas">
+            <ul role="list" className="grid min-w-0 gap-3 @3xl:grid-cols-2" aria-labelledby="api-keys-list-title">
               {keys.map((key) => (
-                <li key={key.id} className={cn("grid min-w-0 grid-cols-[minmax(0,1fr)_auto_auto] items-start gap-x-3 gap-y-4 p-4 sm:p-6 @3xl:gap-x-4", keyColumns)}>
-                  <div className="col-start-1 row-start-1 min-w-0">
-                    <h3 className="wrap-anywhere text-sm font-semibold">{key.name}</h3>
-                    <code className="mt-1.5 block wrap-anywhere font-mono text-xs text-muted-foreground">{key.keyPrefix}</code>
-                    {key.lastUsedAt && <p className="mt-2 text-xs text-muted-foreground">
-                      Último uso <time className="tabular-nums" dateTime={key.lastUsedAt}>{formatDateTime(key.lastUsedAt, "short")}</time>
-                    </p>}
-                  </div>
-                  <div className="col-span-full row-start-2 min-w-0 border-t pt-3 @3xl:col-[2] @3xl:row-start-1 @3xl:border-0 @3xl:pt-0">
-                    <p className="mb-1.5 text-xs font-medium text-muted-foreground @3xl:sr-only">Permissões</p>
-                    {key.scopes.length ? (
-                      <ul className="grid gap-1.5 pl-4 text-sm marker:text-muted-foreground">
-                        {key.scopes.map((scope) => <li key={scope} className="list-disc wrap-anywhere leading-snug">{integrationKeyPermissions[scope]}</li>)}
-                      </ul>
-                    ) : <p className="text-sm text-muted-foreground">Sem permissões</p>}
-                  </div>
-                  <dl className="col-span-full row-start-3 flex flex-wrap items-baseline gap-x-2 gap-y-1 @3xl:col-[3] @3xl:row-start-1">
-                    <dt className="text-xs font-medium text-muted-foreground @3xl:sr-only">Vencimento</dt>
-                    <dd className="text-sm tabular-nums">
-                      {key.expiresAt ? <time dateTime={key.expiresAt}>{formatDateTime(key.expiresAt, "date-only")}</time> : "Sem vencimento"}
-                    </dd>
-                  </dl>
-                  <dl className="col-start-2 row-start-1 self-start @3xl:col-start-4">
-                    <dt className="sr-only">Status</dt>
-                    <dd><Badge variant={statusVariants[key.status]}>{statusLabels[key.status]}</Badge></dd>
-                  </dl>
-                  {canManage && <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button type="button" size="icon" variant="ghost"
-                        className="col-start-3 row-start-1 -mt-2 size-11 text-muted-foreground @3xl:col-start-5"
-                        aria-label={`Ações da chave ${key.name}`} onFocus={(event) => { button.current = event.currentTarget; }}>
-                        <Ellipsis aria-hidden="true" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" onCloseAutoFocus={(event) => { if (modal) event.preventDefault(); }}>
-                      {key.status === "active" || key.status === "paused" ? (
-                        <>
-                          <DropdownMenuItem className="min-h-10" onSelect={() => setModal({
-                            kind: "confirm", operation: { kind: "change", key, action: key.status === "active" ? "pause" : "resume" },
+                <li key={key.id} className="min-w-0">
+                  <Card className="flex h-full min-w-0 flex-col">
+                    <div className="flex min-w-0 items-start justify-between gap-2 px-4 pt-4 sm:px-5">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-secondary text-muted-foreground">
+                          <KeyRound aria-hidden="true" className="size-4" />
+                        </span>
+                        <div className="grid min-w-0 gap-0.5">
+                          <h3 className="text-balance wrap-anywhere font-semibold leading-snug">{key.name}</h3>
+                          <code className="wrap-anywhere font-mono text-xs text-muted-foreground">{key.keyPrefix}</code>
+                        </div>
+                      </div>
+                      {canManage && <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button type="button" size="icon" variant="ghost"
+                            className="-mr-1 size-11 shrink-0 text-muted-foreground"
+                            aria-label={`Ações da chave ${key.name}`} onFocus={(event) => { button.current = event.currentTarget; }}>
+                            <Ellipsis aria-hidden="true" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" onCloseAutoFocus={(event) => { if (modal) event.preventDefault(); }}>
+                          {(key.status === "active" || key.status === "paused") && <>
+                            <DropdownMenuItem className="min-h-10" onSelect={() => setModal({
+                              kind: "confirm", operation: { kind: "change", key, action: key.status === "active" ? "pause" : "resume" },
+                            })}>
+                              {key.status === "active" ? <CirclePause aria-hidden="true" /> : <CirclePlay aria-hidden="true" />}
+                              {key.status === "active" ? actionTitles.pause : actionTitles.resume}
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                          </>}
+                          <DropdownMenuItem className="min-h-10 text-destructive" onSelect={() => setModal({
+                            kind: "confirm", operation: { kind: "change", key, action: "revoke" },
                           })}>
-                            {key.status === "active" ? <CirclePause aria-hidden="true" /> : <CirclePlay aria-hidden="true" />}
-                            {key.status === "active" ? actionTitles.pause : actionTitles.resume}
+                            <Trash2 aria-hidden="true" /> Revogar chave
                           </DropdownMenuItem>
-                          <DropdownMenuSeparator />
-                        </>
-                      ) : null}
-                      <DropdownMenuItem className="min-h-10 text-destructive" onSelect={() => setModal({
-                        kind: "confirm", operation: { kind: "change", key, action: "revoke" },
-                      })}>
-                        <Trash2 aria-hidden="true" /> Revogar chave
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>}
+                        </DropdownMenuContent>
+                      </DropdownMenu>}
+                    </div>
+                    <div className="grid gap-3 px-4 py-4 sm:px-5">
+                      <div className="justify-self-start">
+                        <Badge variant={statusVariants[key.status]}>
+                          <span className="sr-only">Status da chave: </span>{statusLabels[key.status]}
+                        </Badge>
+                      </div>
+                      <dl className="grid grid-cols-2 gap-x-3 text-sm tabular-nums">
+                        <div className="grid gap-0.5">
+                          <dt className="text-xs text-muted-foreground">Vencimento</dt>
+                          <dd>{key.expiresAt ? <time dateTime={key.expiresAt}>{formatDateTime(key.expiresAt, "date-only")}</time> : "Sem vencimento"}</dd>
+                        </div>
+                        <div className="grid gap-0.5">
+                          <dt className="text-xs text-muted-foreground">Último uso</dt>
+                          <dd>{key.lastUsedAt ? <time dateTime={key.lastUsedAt}>{formatDateTime(key.lastUsedAt, "short")}</time> : "Ainda sem uso"}</dd>
+                        </div>
+                      </dl>
+                    </div>
+                    <div className="mt-auto border-t border-border px-2 py-0.5 sm:px-3">
+                      <ApiKeyPermissions name={key.name} scopes={key.scopes} />
+                    </div>
+                  </Card>
                 </li>
               ))}
             </ul>
@@ -262,7 +284,7 @@ export function SandboxIntegrationKeysScreen({
             }} />
           </>
         )}
-      </Card>
+      </section>
 
       <Dialog open={canManage && modal !== null} onOpenChange={(open) => { if (!open) close(); }}>
         <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-[calc(100%-2rem)] gap-5 overflow-y-auto p-4 sm:max-w-lg sm:p-6"
