@@ -18,9 +18,11 @@ type FilterSheetProps<T extends object> = {
   disabled?: boolean;
   className?: string;
   triggerRef?: Ref<HTMLButtonElement>;
+  triggerLabel?: string;
 };
 
-export function FilterSheet<T extends object>({ value, defaults, onApply, children, active, disabled, className, triggerRef }: FilterSheetProps<T>) {
+export function FilterSheet<T extends object>({ value, defaults, onApply, children, active, disabled, className, triggerRef,
+  triggerLabel = "Filtros" }: FilterSheetProps<T>) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(value);
   const [error, setError] = useState<string>();
@@ -50,7 +52,7 @@ export function FilterSheet<T extends object>({ value, defaults, onApply, childr
     <SheetTrigger asChild>
       <Button ref={triggerRef} type="button" variant="outline" disabled={disabled} className={cn("h-11", className)}>
         <ListFilter data-icon="inline-start" aria-hidden="true" />
-        Filtros
+        {triggerLabel}
         {active && <>
           <span className="size-1.5 rounded-full bg-primary" aria-hidden="true" />
           <span className="sr-only">aplicados</span>

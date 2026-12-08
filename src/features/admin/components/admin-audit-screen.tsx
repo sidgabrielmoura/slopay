@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { FilterInput, FilterSelect, FilterSheet, applySearchFilters } from "@/components/shared/filter-sheet";
+import { FilterInput, FilterSelect, FilterSheet } from "@/components/shared/filter-sheet";
 import { TablePagination } from "@/components/shared/table-pagination";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,41 +18,80 @@ import { ApiError } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/dates";
 import {
   adminAudit, adminAuditHref, adminAuditQuery, adminAuditQueryFrom, auditActorRoles,
-  auditCategoryFilter, auditCategoryLabels, auditOutcomeFilter, auditOutcomeLabels,
+  auditCategoryFilter, auditCategoryLabels, auditOutcomeFilter, auditOutcomeLabels, validAuditRange,
   type AdminAuditEntry, type AdminAuditQuery,
 } from "../admin-audit";
 import { adminDatePeriod, adminDatePeriodLabels } from "../admin-date-period";
 import { operationalSearch } from "../admin-operational-accounts";
 import { retryAdminRead } from "../admin-query";
+import { useAdminAccess } from "./admin-access-provider";
+import { AdminAuditExport } from "./admin-audit-export";
 import { AdminDetailsDialog } from "./admin-details-dialog";
 import { CompanyField, CompanyReadError } from "./company-display";
 import { AdminPanel, type AdminIdentity } from "./layout/admin-panel";
 
 const initialQuery = adminAuditQuery.parse({});
-const periods = adminDatePeriod.options.map((value) => ({ value, label: adminDatePeriodLabels[value] }));
+const periods = adminDatePeriod.options.filter(value => value !== "ALL").map((value) => ({ value, label: adminDatePeriodLabels[value] }));
 const categories = auditCategoryFilter.options.map((value) => ({ value, label: auditCategoryLabels[value] }));
 const outcomes = auditOutcomeFilter.options.map((value) => ({ value, label: auditOutcomeLabels[value] }));
 const outcomeVariants = { COMPLETED: "success", ALERT: "warning", RECORDED: "secondary" } as const;
+
+function displayAuditDate(date: string) {
+  return date.split("-").reverse().join("/");
+}
 
 function retryAuditRead(failures: number, error: Error) {
   return retryAdminRead(failures, error) || (failures === 0 && error instanceof ApiError && error.status === 429);
 }
 
-function AuditFilters({ query, onChange }: { query: AdminAuditQuery; onChange: (query: AdminAuditQuery) => void }) {
+function AuditFilters({ query, onChange, history = false, advanced = false }: {
+  query: AdminAuditQuery; onChange: (query: AdminAuditQuery) => void; history?: boolean; advanced?: boolean;
+}) {
   const filtered = adminAuditHref({ ...query, page: 1 }) !== adminAuditHref(initialQuery);
+  const customPeriod = history || Boolean(query.from || query.to);
+
+  function apply(draft: AdminAuditQuery) {
+    if (customPeriod && (!draft.from || !draft.to || !validAuditRange(draft.from, draft.to))) {
+      return "Informe as duas datas em ordem, com intervalo de até 366 dias.";
+    }
+    const search = operationalSearch.safeParse(draft.search);
+    if (!search.success) return "Confira o texto da busca.";
+    const candidate = adminAuditQuery.safeParse({ ...draft, search: search.data, page: 1 });
+    if (!candidate.success) {
+      const field = candidate.error.issues[0]?.path[0];
+      if (field === "companyId") return "Confira o ID da empresa.";
+      if (field === "actorId") return "Confira o ID do responsável.";
+      return "Confira o ID da operação.";
+    }
+    onChange(candidate.data);
+  }
 
   return (
-    <FilterSheet value={query} defaults={initialQuery} active={filtered}
-      onApply={draft => applySearchFilters(draft, operationalSearch, onChange)}>
+    <FilterSheet value={query} defaults={initialQuery} active={history ? Boolean(query.from && query.to) : filtered}
+      onApply={apply} triggerLabel={history ? "Consultar histórico" : undefined}>
       {(draft, setDraft) => <>
-        <FilterInput label="Buscar evento" placeholder="Nome, evento ou ID do registro" maxLength={120} value={draft.search}
+        {customPeriod ? <fieldset className="grid gap-3">
+          <legend className="mb-2 text-sm font-medium">Período de até 366 dias</legend>
+          <FilterInput type="date" label="De" value={draft.from ?? ""} max={draft.to}
+            onChange={event => setDraft({ ...draft, from: event.target.value || undefined })} required />
+          <FilterInput type="date" label="Até" value={draft.to ?? ""} min={draft.from}
+            onChange={event => setDraft({ ...draft, to: event.target.value || undefined })} required />
+        </fieldset> : <FilterSelect label="Período" options={periods} value={draft.period}
+          onChange={value => setDraft({ ...draft, period: adminDatePeriod.parse(value) })} />}
+        <FilterInput label="Buscar evento" placeholder="Nome, evento ou ação" maxLength={120} value={draft.search}
           onChange={event => setDraft({ ...draft, search: event.target.value })} />
-        <FilterSelect label="Período" options={periods} value={draft.period}
-          onChange={value => setDraft({ ...draft, period: adminDatePeriod.parse(value) })} />
         <FilterSelect label="Módulo" options={categories} value={draft.category}
           onChange={value => setDraft({ ...draft, category: auditCategoryFilter.parse(value) })} />
         <FilterSelect label="Resultado" options={outcomes} value={draft.outcome}
           onChange={value => setDraft({ ...draft, outcome: auditOutcomeFilter.parse(value) })} />
+        {advanced && <>
+          <FilterInput label="ID da empresa" maxLength={36} value={draft.companyId ?? ""}
+          onChange={event => setDraft({ ...draft, companyId: event.target.value.trim() || undefined })} />
+          <FilterInput label="ID do responsável" maxLength={36} value={draft.actorId ?? ""}
+          onChange={event => setDraft({ ...draft, actorId: event.target.value.trim() || undefined })} />
+          <FilterInput label="ID da operação ou registro" maxLength={120} value={draft.operationId ?? ""}
+            onChange={event => setDraft({ ...draft, operationId: event.target.value.trim() || undefined })} />
+        </>}
       </>}
     </FilterSheet>
   );
@@ -185,6 +224,7 @@ function AuditEventDialog({ id, userId, open, onOpenChange, onCloseAutoFocus }: 
 }
 
 export function AdminAuditScreen({ user }: { user: AdminIdentity }) {
+  const { can } = useAdminAccess();
   const heading = useRef<HTMLHeadingElement>(null);
   const detailsTrigger = useRef<HTMLButtonElement>(null);
   const [details, setDetails] = useState<{ id: string; open: boolean } | null>(null);
@@ -199,6 +239,7 @@ export function AdminAuditScreen({ user }: { user: AdminIdentity }) {
   });
   const denied = result.error instanceof ApiError && [401, 403].includes(result.error.status);
   const report = denied ? undefined : result.data;
+  const historyAvailable = report?.historyFiltersAvailable === true;
   const loading = result.isPending || result.isPlaceholderData;
 
   function navigate(next: AdminAuditQuery) {
@@ -229,17 +270,28 @@ export function AdminAuditScreen({ user }: { user: AdminIdentity }) {
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-4 sm:px-5">
           <div className="grid gap-1">
             <h2 id="audit-events" className="text-balance text-lg font-semibold">Eventos registrados</h2>
-            <p className="text-pretty text-sm text-muted-foreground">Datas e horários de Brasília.</p>
+            <p className="text-pretty text-sm text-muted-foreground">
+              {query.from && query.to ? `${displayAuditDate(query.from)} a ${displayAuditDate(query.to)} · Horário de Brasília`
+                : `${adminDatePeriodLabels[query.period]} · Horário de Brasília`}
+            </p>
           </div>
-          <AuditFilters query={query} onChange={navigate} />
+          {query.from && query.to ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="button" variant="ghost" className="h-11" onClick={() => navigate(initialQuery)}>Voltar aos eventos recentes</Button>
+              <AuditFilters query={query} onChange={navigate} advanced={historyAvailable} />
+            </div>
+          ) : <div className="flex flex-wrap items-center gap-2">
+            {historyAvailable && <AuditFilters query={query} onChange={navigate} history advanced />}
+            <AuditFilters query={query} onChange={navigate} advanced={historyAvailable} />
+          </div>}
         </header>
         {loading && <span role="status" className="sr-only">Carregando eventos de auditoria</span>}
         <SkeletonReveal flow revealed={!loading} skeleton={<AuditRowsSkeleton />}>
           {report?.items.length ? <AuditRows entries={report.items} openEvent={openEvent} /> : report ? (
             <div className="grid min-h-40 content-center justify-items-center gap-3 px-4 py-6 text-center">
               <h3 className="text-balance text-base font-semibold">Nenhum evento encontrado</h3>
-              {filtered ? <Button type="button" variant="outline" className="h-11" onClick={() => navigate(initialQuery)}>Restaurar filtros</Button>
-                : <Button type="button" variant="outline" className="h-11" onClick={() => navigate({ ...initialQuery, period: "ALL" })}>Consultar todo o período</Button>}
+              {filtered && <Button type="button" variant="outline" className="h-11"
+                onClick={() => navigate(initialQuery)}>Restaurar filtros</Button>}
             </div>
           ) : result.isError && (
             <div className="grid min-h-40 content-center justify-items-center gap-3 px-4 py-6 text-center">
@@ -250,6 +302,7 @@ export function AdminAuditScreen({ user }: { user: AdminIdentity }) {
         </SkeletonReveal>
         {report && report.pagination.total > 0 && <TablePagination {...report.pagination} busy={loading} label="Paginação da auditoria"
           onPageChange={(page) => navigate({ ...query, page })} />}
+        {can("admin.audit.export") && <AdminAuditExport userId={user.id} query={query} />}
       </Card>
       {details && <AuditEventDialog key={details.id} id={details.id} userId={user.id} open={details.open}
         onOpenChange={(open) => setDetails({ id: details.id, open })} onCloseAutoFocus={restoreFocus} />}
