@@ -84,6 +84,7 @@ const eventLabels = {
 } as const;
 
 function eventTitle(event: CompanyAuditItem) {
+  if (event.reopened) return "Empresa reativada";
   if (event.action === "COMPANY_ACCESS_CHANGED") return event.accessStatus === "SUSPENDED" ? "Acesso suspenso" : "Acesso reativado";
   return eventLabels[event.action];
 }

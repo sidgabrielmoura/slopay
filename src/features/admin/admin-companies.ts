@@ -53,6 +53,7 @@ export const companyDetailSchema = companyProfileSchema.extend({
   id: z.uuid(), ownerId: z.uuid(), cnpj: z.string().nullable(), profileVersion, createdAt: date, canManage: z.boolean(),
   canSupport: z.boolean().default(false),
   terminationVersion: z.int().nonnegative().nullish(),
+  reopenVersion: z.int().nonnegative().nullish(),
   owner: z.object({
     operationalClosedAt: z.iso.datetime({ offset: true }).nullish(),
     fullName: z.string(), email: z.string(), phone: z.string(), status: companyAccessStatus,
@@ -76,6 +77,7 @@ export const companyAuditSchema = z.object({
     action: z.enum(["COMPANY_PROFILE_UPDATED", "COMPANY_ACCESS_CHANGED", "ACCOUNT_SUPPORT_ACCESSED", "ACCOUNT_SUPPORT_ACTION", "SLOPAY_PIX_PRICING_CHANGED", "ASAAS_CONNECTION_CREATED",
       "ASAAS_CREDENTIAL_ROTATED", "ASAAS_WEBHOOK_TOKEN_ROTATED"]),
     actor: z.string().nullable(), createdAt: date, reason: z.string().nullable(), accessStatus: companyAccessStatus.nullable(),
+    reopened: z.boolean().optional(),
   })).max(8),
 });
 
@@ -84,7 +86,7 @@ const changeBase = z.strictObject({
   reason: z.string().trim().min(1).max(600).regex(/^(?:[^\p{Cc}\p{Cf}]|[\r\n])*$/u),
 });
 const editCompany = changeBase.extend({ action: z.literal("EDIT_PROFILE"), profile: companyProfileSchema });
-const changeAccess = changeBase.extend({ action: z.enum(["SUSPEND", "REACTIVATE"]) });
+const changeAccess = changeBase.extend({ action: z.enum(["SUSPEND", "REACTIVATE", "REOPEN"]) });
 export const companyChangeSchema = z.discriminatedUnion("action", [editCompany, changeAccess]);
 export const companyProofSchema = z.discriminatedUnion("action", [
   editCompany.extend({ proof: integrationProofSchema }), changeAccess.extend({ proof: integrationProofSchema }),

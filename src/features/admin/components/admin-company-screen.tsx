@@ -107,11 +107,12 @@ function CompanyDetails({ company, adminId, editHref, onChange }: {
   const development = useDevelopmentFeatures();
   const router = useRouter();
   const { can } = useAdminAccess();
-  const [accessDialog, setAccessDialog] = useState(false);
+  const [accessDialog, setAccessDialog] = useState<{ reopenVersion?: number }>();
   const [termination, setTermination] = useState<"close" | "delete">();
   const deleted = useRef(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const reopenVersion = company.reopenVersion;
   const canEdit = company.canManage && can("admin.companies.edit") && !company.owner.operationalClosedAt;
   const canAudit = can("admin.audit.read");
   const changeAccess = company.canManage && can("admin.companies.access") && !company.owner.operationalClosedAt &&
@@ -137,7 +138,7 @@ function CompanyDetails({ company, adminId, editHref, onChange }: {
               <Link href={editHref} prefetch={false}><Pencil aria-hidden="true" />Editar cadastro</Link>
             </Button>}
             {changeAccess && (
-              <Button type="button" ref={trigger} variant="outline" className="h-11" onClick={() => setAccessDialog(true)}>
+              <Button type="button" ref={trigger} variant="outline" className="h-11" onClick={() => setAccessDialog({})}>
                 <ShieldCheck aria-hidden="true" />{company.owner.status === "ACTIVE" ? "Suspender acesso" : "Reativar acesso"}
               </Button>
             )}
@@ -217,12 +218,20 @@ function CompanyDetails({ company, adminId, editHref, onChange }: {
       </Tabs> : canAudit && <CompanyAudit adminId={adminId} companyId={company.id} />}
       {company.terminationVersion != null && <Card className="grid min-w-0 gap-3 p-5">
         <h2 className="text-balance text-lg font-semibold">Encerramento da empresa</h2>
-        <p className="text-pretty text-sm text-muted-foreground">O encerramento bloqueia novas operações. A exclusão exige um cadastro sem vínculos ou movimentações.</p>
+        <p className="text-pretty text-sm text-muted-foreground">
+          {company.owner.operationalClosedAt
+            ? "A empresa está encerrada. A reativação preserva os dados e o histórico."
+            : "O encerramento bloqueia novas operações. A exclusão exige um cadastro sem vínculos ou movimentações."}
+        </p>
         <div className="flex flex-wrap gap-2">
           {!company.owner.operationalClosedAt && <Button type="button" variant="outline" className="h-11" onClick={event => {
             trigger.current = event.currentTarget;
             setTermination("close");
           }}>Encerrar empresa</Button>}
+          {reopenVersion != null && <Button type="button" className="h-11" onClick={event => {
+            trigger.current = event.currentTarget;
+            setAccessDialog({ reopenVersion });
+          }}><ShieldCheck aria-hidden="true" />Reativar empresa</Button>}
           <Button type="button" variant="ghost" className="h-11 text-destructive" onClick={event => {
             trigger.current = event.currentTarget;
             setTermination("delete");
@@ -238,8 +247,9 @@ function CompanyDetails({ company, adminId, editHref, onChange }: {
           if (deleted.current) router.replace(companiesPath);
           else (trigger.current?.isConnected ? trigger.current : heading.current)?.focus();
         }} />}
-      {accessDialog && <CompanyAccessDialog company={company} onChange={onChange}
-        onClose={() => setAccessDialog(false)} restoreFocus={() => (trigger.current ?? heading.current)?.focus()} />}
+      {accessDialog && <CompanyAccessDialog company={company} reopenVersion={accessDialog.reopenVersion} onChange={onChange}
+        onClose={() => setAccessDialog(undefined)}
+        restoreFocus={() => (trigger.current?.isConnected ? trigger.current : heading.current)?.focus()} />}
     </div>
   );
 }
