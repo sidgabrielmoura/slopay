@@ -44,6 +44,8 @@ export const adminPixChargesSchema = z.object({
 export const adminPixChargeSchema = row.extend({
   balance: movementBalance.nullish(),
   payer: adminPixPayer.nullish(),
+  payerReview: z.enum(["UNVERIFIED", "MISMATCH", "RECORDED", "WAIVED"]).nullish(),
+  payerReviewAvailable: z.boolean().optional(),
   slopayFeeInCents: cents.nullish(),
   providerFeeInCents: cents.nullish(),
   providerCode: z.string().max(32).nullish(),

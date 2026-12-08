@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { ArrowUpRight, Copy, Filter } from "lucide-react";
 import { toast } from "sonner";
@@ -18,6 +18,7 @@ import { movementOriginLabel } from "../admin-movement-origin";
 import { adminChargeStatusLabels, adminPixCharges, type AdminCharge, type AdminChargeStatus } from "../admin-pix-charges";
 import { retryAdminRead } from "../admin-query";
 import { AdminChargePixCode } from "./admin-charge-pix-code";
+import { AdminPixPayerReview } from "./admin-pix-payer-review";
 import { CompanyField } from "./company-display";
 import { MovementBalanceFields } from "./movement-balance-fields";
 import { PixPayerFields } from "./pix-payer-fields";
@@ -33,8 +34,8 @@ export function AdminChargeBadge({ status }: { status: AdminChargeStatus }) {
 
 type ScopeCharge = (scope: "companyId" | "accountId", id: string) => void;
 
-function ChargeFacts({ adminId, charge, qrAllowed, onScope }: {
-  adminId: string; charge: AdminCharge; qrAllowed: boolean; onScope: ScopeCharge;
+function ChargeFacts({ adminId, charge, qrAllowed, onScope, onPayerReview }: {
+  adminId: string; charge: AdminCharge; qrAllowed: boolean; onScope: ScopeCharge; onPayerReview: () => void;
 }) {
   const { companyId, accountId } = charge;
   const provider = parseWalletProvider(charge.providerCode);
@@ -81,6 +82,7 @@ function ChargeFacts({ adminId, charge, qrAllowed, onScope }: {
       {charge.balance && <MovementBalanceFields balance={charge.balance} />}
       {settled && <PixPayerFields payer={charge.payer} />}
 
+      {charge.payerReview && <AdminPixPayerReview charge={charge} canSubmit={qrAllowed} onRecorded={onPayerReview} />}
       <section className="grid min-w-0 gap-3">
         <h3 className="text-balance text-sm font-semibold">Empresa e conta</h3>
         <dl className="grid min-w-0 grid-cols-2 gap-4 [&>div:first-child]:col-span-2">
@@ -129,6 +131,7 @@ function ChargeFacts({ adminId, charge, qrAllowed, onScope }: {
 }
 
 export function PixChargeDetails({ adminId, id, onScope }: { adminId: string; id: string; onScope: ScopeCharge }) {
+  const client = useQueryClient();
   const charge = useQuery({
     queryKey: ["admin-pix-charge", adminId, id],
     queryFn: ({ signal }) => adminPixCharges.detail(id, signal),
@@ -145,7 +148,12 @@ export function PixChargeDetails({ adminId, id, onScope }: { adminId: string; id
           <Skeleton className="h-24 animate-none" /><Skeleton className="h-16 animate-none" /><Skeleton className="h-20 animate-none" />
         </div>
       }>
-        {charge.data && !missing && !denied ? <ChargeFacts adminId={adminId} charge={charge.data} qrAllowed={!charge.isError} onScope={onScope} /> : charge.isError && (
+        {charge.data && !missing && !denied ? <ChargeFacts adminId={adminId} charge={charge.data} qrAllowed={!charge.isError} onScope={onScope}
+          onPayerReview={() => {
+            for (const key of ["admin-pix-charge", "admin-pix-movements", "admin-pending", "admin-dashboard"]) {
+              void client.invalidateQueries({ queryKey: [key, adminId] });
+            }
+          }} /> : charge.isError && (
           <div className="grid justify-items-start gap-3">
             <p className="text-pretty text-sm text-muted-foreground">{missing ? "Cobrança Pix não encontrada." : "Não foi possível carregar os detalhes."}</p>
             {!missing && <Button type="button" variant="outline" className="h-11" onClick={() => void charge.refetch()}>Tentar novamente</Button>}
