@@ -36,6 +36,7 @@ import { OpeningLivenessReview } from "./opening-liveness-review";
 import { useAdminAccess } from "./admin-access-provider";
 
 const actionStates: OpeningStatus[] = ["READY", "UNDER_REVIEW", "RESUBMITTED"];
+const livenessUnlockStates: OpeningStatus[] = [...actionStates, "CHANGES_REQUESTED", "AWAITING_APPLICATION"];
 const nextStep: Record<OpeningStatus, string> = {
   AWAITING_EMAIL: "O titular precisa confirmar o endereço de e-mail.",
   AWAITING_MFA: "O titular precisa cadastrar o autenticador no próprio acesso.",
@@ -75,7 +76,10 @@ export function AdminAccountOpeningDetail({ user, ownerId }: { user: AdminIdenti
     ? "READY"
     : application?.status;
   const showDocuments = application?.submittedAt && application.identityDocumentsRequired;
-  const liveness = application?.submittedAt ? application.liveness : undefined;
+  const canReview = can("admin.openings.review");
+  const awaitingSubmission = application?.status === "AWAITING_APPLICATION";
+  const draftLiveness = awaitingSubmission && canReview ? application.draftLiveness : undefined;
+  const liveness = application?.submittedAt ? application.liveness : draftLiveness;
 
   function update() {
     for (const key of ["admin-account-openings", "admin-account-opening-detail", "admin-pending", "admin-notifications", "admin-dashboard"]) {
@@ -123,11 +127,13 @@ export function AdminAccountOpeningDetail({ user, ownerId }: { user: AdminIdenti
                   {development && <Badge variant="secondary">Sandbox</Badge>}
                 </div>
                 <p className="text-pretty text-sm text-muted-foreground">
-                  {analysisAssignedToAdmin && !application.submittedAt
-                    ? "A aprovação fica disponível após o titular enviar a solicitação de abertura."
-                    : liveness?.state === "LOCKED" && actionStates.includes(application.status)
-                      ? "A prova de vida precisa de uma nova rodada antes da aprovação."
-                      : nextStep[nextStepStatus ?? application.status]}
+                  {draftLiveness?.state === "LOCKED"
+                    ? "Libere novas tentativas para o titular retomar a prova de vida e concluir o envio."
+                    : analysisAssignedToAdmin && !application.submittedAt
+                      ? "A aprovação fica disponível após o titular enviar a solicitação de abertura."
+                      : liveness?.state === "LOCKED" && actionStates.includes(application.status)
+                        ? "A prova de vida precisa de uma nova rodada antes da aprovação."
+                        : nextStep[nextStepStatus ?? application.status]}
                 </p>
                 {application.reason && (
                   <div className="grid min-w-0 gap-1 rounded-lg border border-border bg-muted/50 p-3">
@@ -152,9 +158,9 @@ export function AdminAccountOpeningDetail({ user, ownerId }: { user: AdminIdenti
                       ownerId={application.id} version={application.version} data={liveness}
                       frontId={application.documents?.find(document => document.side === "FRONT")?.id}
                       whatsapp={application.submittedData?.whatsapp}
-                      canUnlock={can("admin.openings.review") && ["READY", "UNDER_REVIEW", "RESUBMITTED", "CHANGES_REQUESTED"].includes(application.status)}
-                      canCompare={can("admin.openings.review") && analysisAssignedToAdmin && !application.decisionReady}
-                      canReadEvidence={(can("admin.openings.review") && analysisAssignedToAdmin && !application.decisionReady) ||
+                      canUnlock={canReview && livenessUnlockStates.includes(application.status)}
+                      canCompare={canReview && analysisAssignedToAdmin && !application.decisionReady}
+                      canReadEvidence={(canReview && analysisAssignedToAdmin && !application.decisionReady) ||
                         (can("admin.openings.decide") && application.decisionReady)}
                       onChange={update} />
                   )}

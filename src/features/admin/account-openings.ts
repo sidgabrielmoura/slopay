@@ -94,6 +94,7 @@ export const accountOpeningDetailSchema = z.object({
     reviewedAt: instant.nullable(), linkedAt: instant.nullable(), webhookPath: webhookPath.nullable(),
     submittedAt: instant.nullish(), submittedData: openingDraftSchema.nullish(),
     identityDocumentsRequired: z.boolean().optional(),
+    draftLiveness: livenessStatusSchema.optional(),
     liveness: livenessStatusSchema.optional(),
     documents: z.array(openingDocumentSchema).max(2).optional(),
     sandboxEnabled: z.boolean(),
