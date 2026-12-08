@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { MessageCircle, RotateCcw, ScanFace } from "lucide-react";
+import { Maximize2, MessageCircle, RotateCcw, ScanFace } from "lucide-react";
 import { z } from "zod";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -46,26 +46,52 @@ function subscribeToDesktop(onChange: () => void) {
   return () => media.removeEventListener("change", onChange);
 }
 
+function LivenessComparisonImage({ src, caption, title, alt, ready, onReady }: {
+  src: string; caption: string; title: string; alt: string; ready: boolean; onReady: () => void;
+}) {
+  return (
+    <figure className="min-w-0 space-y-1.5">
+      <figcaption className="text-sm font-medium">{caption}</figcaption>
+      <div className="relative">
+        <OpeningDocumentImage src={src} alt={alt} onReady={onReady}
+          className="h-auto aspect-square max-h-80 data-[image-loading=ready]:bg-background sm:aspect-4/3" />
+        {ready && (
+          <Dialog>
+            <DialogTrigger asChild>
+              <button type="button" aria-label={`Ampliar: ${title}`}
+                className="absolute inset-0 flex cursor-zoom-in items-end justify-end rounded-lg p-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                <span className="grid size-8 place-items-center rounded-md border border-border bg-card text-foreground shadow-sm">
+                  <Maximize2 aria-hidden="true" className="size-4" />
+                </span>
+              </button>
+            </DialogTrigger>
+            <DialogContent aria-describedby={undefined}
+              className="max-h-[calc(100dvh-1rem)] w-[calc(100%-1rem)] min-w-0 overflow-y-auto p-4 sm:max-w-4xl sm:p-6">
+              <DialogHeader className="pr-7 text-left">
+                <DialogTitle className="text-balance">{title}</DialogTitle>
+              </DialogHeader>
+              <OpeningDocumentImage src={src} alt={alt} className="h-[min(72dvh,44rem)]" />
+            </DialogContent>
+          </Dialog>
+        )}
+      </div>
+    </figure>
+  );
+}
+
 function LivenessComparison({ documentUrl, captureUrl, children }: {
   documentUrl: string; captureUrl: string; children: (imagesReady: boolean) => ReactNode;
 }) {
   const [documentReady, setDocumentReady] = useState(false);
   const [captureReady, setCaptureReady] = useState(false);
-  const imageClass = "h-auto aspect-square max-h-80 data-[image-loading=ready]:bg-background sm:aspect-4/3";
 
   return (
     <div className="grid min-w-0 gap-3">
       <div className="grid min-w-0 grid-cols-2 gap-2 sm:gap-3">
-        <figure className="min-w-0 space-y-1.5">
-          <figcaption className="text-sm font-medium">Documento</figcaption>
-          <OpeningDocumentImage src={documentUrl} alt="Frente do documento de identidade" className={imageClass}
-            onReady={() => setDocumentReady(true)} />
-        </figure>
-        <figure className="min-w-0 space-y-1.5">
-          <figcaption className="text-sm font-medium">Prova de vida</figcaption>
-          <OpeningDocumentImage src={captureUrl} alt="Rosto registrado na prova de vida" className={imageClass}
-            onReady={() => setCaptureReady(true)} />
-        </figure>
+        <LivenessComparisonImage src={documentUrl} caption="Documento" title="Documento de identidade"
+          alt="Frente do documento de identidade" ready={documentReady} onReady={() => setDocumentReady(true)} />
+        <LivenessComparisonImage src={captureUrl} caption="Prova de vida" title="Imagem da prova de vida"
+          alt="Rosto registrado na prova de vida" ready={captureReady} onReady={() => setCaptureReady(true)} />
       </div>
       {children(documentReady && captureReady)}
     </div>
