@@ -41,6 +41,7 @@ const item = z.object({
   id: adminApprovalId, batchId: z.uuid().nullable(), company: z.string(),
   createdAt: date, updatedAt: date, amountInCents: z.int().positive(), reservedInCents: z.int().nonnegative(),
   destination: z.string().max(80).nullable(), wallet: z.string(), providerCode, providerName: z.string(), reason,
+  preDispatchReview: z.boolean().optional(),
   simulation: z.object({
     version: simulationDraftBase.version,
     state: z.enum(["READY", "UNCERTAIN", "BANK_APPROVAL", "PAID", "REFUSED"]),

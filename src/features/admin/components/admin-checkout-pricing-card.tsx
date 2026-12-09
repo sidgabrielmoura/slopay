@@ -12,7 +12,7 @@ import { checkoutMaximumInstallments, checkoutMinimumInstallment, type CheckoutP
 import { IntegrationConfirmationDialog } from "@/features/integrations/components/integration-confirmation-dialog";
 import { MAX_PIX_AMOUNT_IN_CENTS } from "@/features/pix-receive/pix-receipt";
 import { formatCentsToBrl } from "@/lib/money";
-import { adminCheckoutPricing } from "../admin-checkout-pricing";
+import { adminCheckoutPricing, type AdminCheckoutPricingView } from "../admin-checkout-pricing";
 import { retryAdminRead } from "../admin-query";
 import { CompanyReadError } from "./company-display";
 
@@ -43,7 +43,8 @@ export function AdminCheckoutPricingCard({ adminId }: { adminId: string }) {
       <CardContent className="px-5 pb-5">
         <SkeletonReveal flow revealed={!result.isPending} skeleton={<Skeleton className="h-32 animate-none" />}>
           {result.isError ? <CompanyReadError title="Condições do checkout indisponíveis" retry={() => void result.refetch()} />
-            : result.data && <CheckoutPricingForm key={result.data.version} pricing={result.data} onSaved={() => {
+            : result.data && <CheckoutPricingForm key={result.data.version + ":" + result.data.pixBuyerFeeEnabled}
+              view={result.data} onSaved={() => {
               void client.invalidateQueries({ queryKey: key });
               void client.invalidateQueries({ queryKey: ["checkout-pricing"] });
               void client.invalidateQueries({ queryKey: ["admin-audit", adminId] });
@@ -54,7 +55,8 @@ export function AdminCheckoutPricingCard({ adminId }: { adminId: string }) {
   );
 }
 
-function CheckoutPricingForm({ pricing, onSaved }: { pricing: CheckoutPricing; onSaved: () => void }) {
+function CheckoutPricingForm({ view, onSaved }: { view: AdminCheckoutPricingView; onSaved: () => void }) {
+  const { pixBuyerFeeEnabled = true, ...pricing } = view;
   const id = useId();
   const reviewButton = useRef<HTMLButtonElement>(null);
   const saved = useRef(false);
@@ -75,11 +77,11 @@ function CheckoutPricingForm({ pricing, onSaved }: { pricing: CheckoutPricing; o
             <fieldset key={fee} className="grid min-w-0 content-start gap-4 rounded-lg border border-border px-4 pb-4 pt-3">
               <legend className="pr-3 text-sm font-semibold">{label}</legend>
               <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-                <div className="grid min-w-0 gap-2">
+                {(fee === "cardFeeCents" || pixBuyerFeeEnabled) && <div className="grid min-w-0 gap-2">
                   <label htmlFor={id + fee} className="text-sm font-medium">Taxa de serviço</label>
                   <CurrencyInput id={id + fee} maxInCents={MAX_PIX_AMOUNT_IN_CENTS}
                     valueInCents={terms[fee]} onValueChange={value => setTerms(current => ({ ...current, [fee]: value }))} />
-                </div>
+                </div>}
                 <div className="grid min-w-0 gap-2">
                   <label htmlFor={id + discount} className="text-sm font-medium">Desconto</label>
                   <CurrencyInput id={id + discount} maxInCents={MAX_PIX_AMOUNT_IN_CENTS}
@@ -125,7 +127,8 @@ function CheckoutPricingForm({ pricing, onSaved }: { pricing: CheckoutPricing; o
             <div key={fee} className="space-y-1.5">
               <p className="font-semibold">{label}</p>
               <dl className="grid gap-1.5 tabular-nums">
-                <div className="flex flex-wrap justify-between gap-x-2"><dt className="text-muted-foreground">Taxa</dt><dd>{formatCentsToBrl(review[fee])}</dd></div>
+                {(fee === "cardFeeCents" || pixBuyerFeeEnabled) &&
+                  <div className="flex flex-wrap justify-between gap-x-2"><dt className="text-muted-foreground">Taxa</dt><dd>{formatCentsToBrl(review[fee])}</dd></div>}
                 <div className="flex flex-wrap justify-between gap-x-2"><dt className="text-muted-foreground">Desconto</dt><dd>{formatCentsToBrl(review[discount])}</dd></div>
                 {fee === "cardFeeCents" && <div className="flex flex-wrap justify-between gap-x-2">
                   <dt className="text-muted-foreground">Parcelamento</dt><dd>{installmentOptions[review.cardMaxInstallments - 1]?.label}</dd>

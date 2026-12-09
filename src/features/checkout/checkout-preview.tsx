@@ -96,7 +96,7 @@ export function CheckoutPreview({ draft, device, stage, example, simulation, sum
     { label: "Subtotal", amount: charge?.quote?.subtotalInCents ?? (amountInCents ?? 0) - serviceFee + discount },
     { label: "Taxa de serviço", amount: serviceFee, help: true },
     { label: "Desconto", amount: discount ? -discount : 0 },
-  ].filter((line, index) => !charge?.quote || index === 0 || line.amount !== 0);
+  ].filter((line, index) => index === 0 || line.amount !== 0);
   const method = charge?.method ?? simulation?.method ?? (methods.includes("PIX") ? "PIX" : methods[0]);
   const formattedTotal = amountInCents === null ? null : formatCentsToBrl(amountInCents);
   const previous = charge?.previousAmountInCents;

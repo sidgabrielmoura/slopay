@@ -77,6 +77,7 @@ export type WithdrawalProof = IntegrationProof;
 export const withdrawalOptionsSchema = z.object({
   availableBalanceInCents: z.int().nonnegative(),
   feeLimitInCents: withdrawalFeeSchema.nullish(),
+  inclusivePricing: z.boolean().optional(),
   slopayPricing: withdrawalPricingSchema.optional(),
   simulationAvailable: z.boolean(),
   simulationDestination: z.string().max(120).nullable(),

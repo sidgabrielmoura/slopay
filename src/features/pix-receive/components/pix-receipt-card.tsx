@@ -77,6 +77,9 @@ export function PixReceiptCard({ receipt, environment, checkingError, onOpen, on
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold">{headline}</p>
           <p className="text-xs text-muted-foreground">{statusLabel}</p>
+          {status === "review" && receipt.settlementPending && (
+            <p className="mt-1 text-pretty text-xs text-muted-foreground">Pix pago. O crédito está em conciliação.</p>
+          )}
           {status === "review" && receipt.payerVerificationIssue && (
             <p className="mt-1 text-pretty text-xs text-muted-foreground">{pixPayerVerificationMessages[receipt.payerVerificationIssue]}</p>
           )}

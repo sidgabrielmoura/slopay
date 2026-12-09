@@ -8,6 +8,8 @@ export const adminCheckoutPricingPath = "/admin/preferences/checkout-pricing";
 export const adminCheckoutPricingUnavailable = "Não foi possível consultar as condições do checkout.";
 export const adminCheckoutPricingSaveUnavailable = "Não foi possível salvar as condições do checkout.";
 export const checkoutPricingProof = checkoutPricingSchema.extend({ proof: integrationProofSchema });
+export const adminCheckoutPricingView = checkoutPricingSchema.extend({ pixBuyerFeeEnabled: z.boolean().optional() });
+export type AdminCheckoutPricingView = z.infer<typeof adminCheckoutPricingView>;
 export const checkoutPricingSaved = z.object({ saved: z.literal(true) });
 
 const path = "/api" + adminCheckoutPricingPath;
@@ -16,7 +18,7 @@ const post = (body: object) => ({
 });
 
 export const adminCheckoutPricing = {
-  read: (signal: AbortSignal) => requestPixGateway(path, checkoutPricingSchema, adminCheckoutPricingUnavailable, { signal }),
+  read: (signal: AbortSignal) => requestPixGateway(path, adminCheckoutPricingView, adminCheckoutPricingUnavailable, { signal }),
   options: (draft: CheckoutPricing) => requestPixGateway(path + "/options", passkeyOptionsSchema,
     "Não foi possível preparar a confirmação.", post(draft)),
   save: (draft: CheckoutPricing, proof: IntegrationProof) => requestPixGateway(path, checkoutPricingSaved,

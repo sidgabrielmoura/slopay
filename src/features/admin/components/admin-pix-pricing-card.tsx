@@ -40,9 +40,6 @@ export function AdminPixPricingCard(props: PricingScope) {
         <PricingRuleCard {...props} direction="CASH_IN" />
         <PricingRuleCard {...props} direction="CASH_OUT" />
       </div>
-      {!props.companyId && <p className="text-pretty text-sm text-muted-foreground">
-        Fora da franquia, vale o maior valor entre a tarifa mínima e a soma do valor fixo com o percentual. A tarifa do provedor é cobrada à parte.
-      </p>}
     </section>
   );
 }
@@ -135,7 +132,8 @@ function PixPricingForm({ view, companyId, onSaved }: { view: PixPricingView; co
           </div>
         </div>
         {companyId && <p className="text-pretty text-sm text-muted-foreground">
-          Fora da franquia, vale o maior valor entre a tarifa mínima e a soma do valor fixo com o percentual. A tarifa do provedor é cobrada à parte.
+          Fora da franquia, vale o maior valor entre a tarifa mínima e a soma do valor fixo com o percentual.
+          {view.inclusivePricing ? " Esta é a tarifa final paga pela empresa." : " A tarifa do provedor é cobrada à parte."}
         </p>}
         <div className="flex justify-end border-t border-border pt-4">
           <Button ref={review} type="submit" variant="outline" className="h-11">Revisar tarifa</Button>

@@ -23,6 +23,7 @@ export const pixPricingView = pixPricingTerms.strip().extend({
   environment: z.enum(["LIVE", "SANDBOX"]),
   direction: pixPricingDirection.default("CASH_IN"),
   source: z.enum(["NONE", "DEFAULT", "CUSTOM"]),
+  inclusivePricing: z.boolean().optional(),
   updatedAt: z.iso.datetime().nullable(),
 });
 export const pixPricingSaved = z.object({ saved: z.literal(true) });

@@ -64,6 +64,7 @@ export const publicCheckoutStatus = z.object({
   paymentAmountInCents: pixAmountSchema.optional(),
   method: checkoutPaymentMethod.nullish(),
   paymentError: z.string().max(240).nullish(),
+  settlementPending: z.boolean().optional(),
   sandbox: z.boolean().optional(),
 });
 

@@ -75,6 +75,8 @@ Cada empresa começa com R$ 5.000 por dia e R$ 1.000 por saque automático. O to
 
 A solicitação fica disponível para decisão por 24 horas. Em **Aprovações**, o titular confere o destino, o valor, a tarifa do Slopay e o teto da tarifa do provedor. A autorização reserva o total máximo exibido. Se a chave originadora estiver pausada, revogada ou expirada, a solicitação fica impedida de avançar. Use o detalhe para consultar a decisão ou uma expiração com `reason: "REQUEST_EXPIRED"`. Use `PIX_SENT` ou o estado `DONE` no detalhe para confirmar a liquidação. Saques em lote são montados e autorizados pelo titular no painel.
 
+Quando a tarifa única estiver ativa, as novas autorizações debitam o valor enviado e somente a tarifa do Slopay. O detalhe do saque liquidado e o evento `PIX_SENT` retornam `feeInCents` e `totalDebitInCents` em centavos. Na cobrança, `feeInCents` indica a tarifa cotada e `netInCents` indica o líquido creditado ao emissor na liquidação. Quando o Pix já foi pago e o crédito aguarda conciliação de custo, `settlementPending` é `true`. Os lançamentos anteriores continuam usando o valor registrado na operação.
+
 ### Diagnóstico pela resposta
 
 | Resposta | Como tratar |

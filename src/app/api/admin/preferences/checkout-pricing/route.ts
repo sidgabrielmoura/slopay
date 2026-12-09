@@ -1,12 +1,11 @@
 import type { NextRequest } from "next/server";
-import { adminCheckoutPricingPath, adminCheckoutPricingSaveUnavailable, adminCheckoutPricingUnavailable,
+import { adminCheckoutPricingPath, adminCheckoutPricingSaveUnavailable, adminCheckoutPricingUnavailable, adminCheckoutPricingView,
   checkoutPricingProof, checkoutPricingSaved } from "@/features/admin/admin-checkout-pricing";
-import { checkoutPricingSchema } from "@/features/checkout/checkout-payment-terms";
 import { forwardIntegrationRequest } from "@/lib/server/integration-request";
 
 export function GET(request: NextRequest) {
   return forwardIntegrationRequest(request, {
-    path: adminCheckoutPricingPath, output: checkoutPricingSchema, unavailable: adminCheckoutPricingUnavailable,
+    path: adminCheckoutPricingPath, output: adminCheckoutPricingView, unavailable: adminCheckoutPricingUnavailable,
   });
 }
 

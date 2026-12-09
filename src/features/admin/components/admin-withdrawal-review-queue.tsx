@@ -26,6 +26,7 @@ import {
   withdrawalReviewReasonFilter, withdrawalReviewReasonLabels, type WithdrawalReviewItem, type WithdrawalReviewQuery,
 } from "../admin-withdrawal-review";
 import { CompanyField } from "./company-display";
+import { AdminPixDispatchReview } from "./admin-pix-dispatch-review";
 import { ReviewSimulationDialog, WithdrawalSimulationHistory, type SimulatedItem } from "./admin-withdrawal-review-simulation";
 
 const defaults = withdrawalReviewQuery.parse({});
@@ -153,9 +154,9 @@ function ReviewRows({ items, open }: {
   );
 }
 
-function ReviewDetailsDialog({ item, canReview, onReview, onClose, restoreFocus }: {
+function ReviewDetailsDialog({ item, canReview, onReview, onClose, onDecided, restoreFocus }: {
   item: WithdrawalReviewItem; canReview: boolean; onReview: (item: SimulatedItem) => void;
-  onClose: () => void; restoreFocus: () => void;
+  onClose: () => void; onDecided: () => void; restoreFocus: () => void;
 }) {
   const advancing = useRef(false);
   const title = useRef<HTMLHeadingElement>(null);
@@ -190,6 +191,7 @@ function ReviewDetailsDialog({ item, canReview, onReview, onClose, restoreFocus 
           <CompanyField label="Identificador" className="col-span-2"><span className="font-mono text-xs">{item.id}</span></CompanyField>
         </dl>
         {simulation && <WithdrawalSimulationHistory attempts={simulation.attempts} />}
+        {!simulation && item.preDispatchReview && <AdminPixDispatchReview operationId={item.id} onDecided={onDecided} />}
         {(!simulation || actionable) && (
           <DialogFooter className="border-t border-border pt-4">
             {actionable ? (
@@ -300,6 +302,7 @@ export function AdminWithdrawalReviewQueue({ accountId }: { accountId: string })
       </SkeletonReveal>
       {dialog?.kind === "details" && <ReviewDetailsDialog item={dialog.item}
         canReview={data?.environment === "sandbox" && data.canReview === true}
+        onDecided={() => { setDialog(null); void result.refetch(); }}
         onReview={item => setDialog({ kind: "review", item })} restoreFocus={restoreFocus} onClose={() => setDialog(null)} />}
       {dialog?.kind === "review" && <ReviewSimulationDialog item={dialog.item} restoreFocus={restoreFocus}
         onClose={() => setDialog(null)} onDecided={() => void result.refetch()} />}

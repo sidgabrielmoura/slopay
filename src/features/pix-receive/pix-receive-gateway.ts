@@ -12,7 +12,7 @@ function request<T>(path: string, schema: ZodType<T>, options?: RequestInit & { 
 
 function toReceipt(payment: z.infer<typeof pixPaymentSchema>): PixReceipt {
   const { id, amountInCents, externalId, providerCode, state, status, qrCodeAvailable, refund } = payment;
-  const details = { id, amountInCents, externalId, providerCode };
+  const details = { id, amountInCents, externalId, providerCode, feeInCents: payment.feeInCents, netInCents: payment.netInCents };
   if (state === "RECEIVED" && status === "PAID") {
     const refunded = refund?.completedInCents ?? 0;
     const receiptStatus = refunded >= amountInCents ? "refunded"
@@ -26,7 +26,8 @@ function toReceipt(payment: z.infer<typeof pixPaymentSchema>): PixReceipt {
     return { ...details, status: "failed", qrCodeAvailable: false };
   }
   if (state === "REVIEW") {
-    return { ...details, status: "review", qrCodeAvailable: false, payerVerificationIssue: payment.payerVerificationIssue };
+    return { ...details, status: "review", qrCodeAvailable: false, payerVerificationIssue: payment.payerVerificationIssue,
+      settlementPending: payment.settlementPending };
   }
   return {
     ...details,

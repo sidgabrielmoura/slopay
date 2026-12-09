@@ -51,7 +51,8 @@ const credentialRotationLabels: Record<WalletProviderCode, string> = {
 const balanceColumns = [
   { key: "bookedCents", label: "Saldo dos clientes" },
   { key: "reservedCents", label: "Reservado" },
-  { key: "platformRevenueCents", label: "Tarifas Slopay" },
+  { key: "providerCostCents", label: "Custo conciliado" },
+  { key: "platformRevenueCents", label: "Receita líquida Slopay" },
   { key: "providerCents", label: "Saldo do provedor" },
   { key: "differenceCents", label: "Diferença" },
 ] as const;

@@ -215,8 +215,8 @@ function WalletSettingsForm({ poolId, data, onReview, onCancel }: {
                 {efi || woovi ? `Tarifa contratada por saque na ${providerLabel}` : contract ? `Tarifa contratada por saque no ${providerLabel}` : "Tarifa máxima por saque"}
               </label>
               {!contract && <HelpTooltip label="Sobre a tarifa máxima por saque">
-                O Slopay reserva o valor do saque mais este teto. Na liquidação, desconta a tarifa efetiva do provedor e libera a diferença.
-                Se a tarifa do provedor ultrapassar o teto, o saque é recusado.
+                Teto usado para conferir o custo do provedor antes de enviar o saque pela carteira.
+                Em operações com tarifa única, o custo é tratado na conciliação do Slopay.
               </HelpTooltip>}
             </div>
             <CurrencyInput id={id + "-fee"} valueInCents={feeLimit} maxInCents={100000} onValueChange={setFeeLimit} />

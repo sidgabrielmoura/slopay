@@ -127,7 +127,8 @@ export function PixReceiptDetails({
           <PanelAmount cents={receipt.amountInCents} />
         </p>
         <p role="status" className="mt-2 text-sm font-medium">
-          {waiting && simulationRequested ? "Simulação solicitada. Aguardando confirmação." : receiptStatusLabels[receipt.status]}
+          {waiting && simulationRequested ? "Simulação solicitada. Aguardando confirmação."
+            : receipt.settlementPending ? "Pix pago. Crédito em conciliação." : receiptStatusLabels[receipt.status]}
         </p>
         {receipt.status === "review" && receipt.payerVerificationIssue && (
           <p className="mt-2 text-pretty text-sm text-muted-foreground">{pixPayerVerificationMessages[receipt.payerVerificationIssue]}</p>
@@ -136,6 +137,13 @@ export function PixReceiptDetails({
           <p className="mt-1 wrap-anywhere text-sm text-muted-foreground">Referência externa {receipt.externalId}</p>
         )}
       </div>
+
+      {receipt.feeInCents != null && <dl className="grid gap-2 rounded-lg border border-border p-3 text-sm tabular-nums">
+        <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Tarifa do Slopay</dt>
+          <dd><PanelAmount cents={receipt.feeInCents} /></dd></div>
+        {receipt.netInCents != null && <div className="flex justify-between gap-3 font-medium"><dt>Valor líquido</dt>
+          <dd><PanelAmount cents={receipt.netInCents} /></dd></div>}
+      </dl>}
 
       {waiting && (
         demo ? (
@@ -149,7 +157,7 @@ export function PixReceiptDetails({
         ) : (
           <div ref={qrRegion} tabIndex={-1} role="group" aria-label="QR Code da cobrança" className="space-y-3 outline-none">
             <ImageLoadingSurface
-              className="mx-auto aspect-square w-full max-w-[216px] rounded-lg"
+              className="mx-auto aspect-square w-full max-w-54 rounded-lg"
               state={qrState}
               fallback={unavailableBeforeQr
                 ? <p className="px-3 text-center text-pretty text-sm text-foreground">A cobrança foi registrada. Não foi possível consultar o status agora.</p>

@@ -19,6 +19,8 @@ import { adminChargeStatusLabels, adminPixCharges, type AdminCharge, type AdminC
 import { retryAdminRead } from "../admin-query";
 import { AdminChargePixCode } from "./admin-charge-pix-code";
 import { AdminPixPayerReview } from "./admin-pix-payer-review";
+import { AdminPixCostReview } from "./admin-pix-cost-review";
+import { AdminPixDispatchReview } from "./admin-pix-dispatch-review";
 import { CompanyField } from "./company-display";
 import { MovementBalanceFields } from "./movement-balance-fields";
 import { PixPayerFields } from "./pix-payer-fields";
@@ -69,9 +71,14 @@ function ChargeFacts({ adminId, charge, qrAllowed, onScope, onPayerReview }: {
           {settled && !charge.paidAt && !charge.paidDate && charge.recordedAt &&
             <CompanyField label="Confirmação registrada">{formatDateTime(charge.recordedAt)}</CompanyField>}
           {settled && charge.netInCents !== null && <CompanyField label="Valor líquido"><PanelAmount cents={charge.netInCents} /></CompanyField>}
-          {settled && charge.feeInCents !== null && <CompanyField label="Tarifa registrada"><PanelAmount cents={charge.feeInCents} /></CompanyField>}
-          {settled && charge.providerFeeInCents != null &&
-            <CompanyField label={provider ? `Tarifa ${walletProviderLabels[provider]}` : "Tarifa do provedor"}><PanelAmount cents={charge.providerFeeInCents} /></CompanyField>}
+          {settled && !charge.inclusivePricing && charge.feeInCents !== null &&
+            <CompanyField label="Tarifa registrada"><PanelAmount cents={charge.feeInCents} /></CompanyField>}
+          {charge.providerFeeInCents != null &&
+            <CompanyField label={provider ? `Custo ${walletProviderLabels[provider]}` : "Custo do provedor"}><PanelAmount cents={charge.providerFeeInCents} /></CompanyField>}
+          {charge.providerCostEstimateInCents != null && charge.providerFeeInCents == null &&
+            <CompanyField label="Custo estimado"><PanelAmount cents={charge.providerCostEstimateInCents} /></CompanyField>}
+          {charge.initialMarginInCents != null &&
+            <CompanyField label="Margem na liquidação"><PanelAmount cents={charge.initialMarginInCents} /></CompanyField>}
           {charge.slopayFeeInCents != null &&<CompanyField label="Tarifa Slopay"><PanelAmount cents={charge.slopayFeeInCents} /></CompanyField>}
           {charge.refundedInCents > 0 && <CompanyField label="Total estornado"><PanelAmount cents={charge.refundedInCents} /></CompanyField>}
           {charge.refundPending && <CompanyField label="Estorno"><Badge variant="warning">Em processamento</Badge></CompanyField>}
@@ -83,6 +90,10 @@ function ChargeFacts({ adminId, charge, qrAllowed, onScope, onPayerReview }: {
       {settled && <PixPayerFields payer={charge.payer} />}
 
       {charge.payerReview && <AdminPixPayerReview charge={charge} canSubmit={qrAllowed} onRecorded={onPayerReview} />}
+      {charge.preDispatchReview && <AdminPixDispatchReview key={charge.id} operationId={charge.id} onDecided={onPayerReview} />}
+      {charge.providerCostReview && charge.slopayFeeInCents != null && <AdminPixCostReview key={charge.id}
+        operationId={charge.id} tariffInCents={charge.slopayFeeInCents} costInCents={charge.providerFeeInCents}
+        canSubmit={charge.providerCostReviewAvailable === true} onRecorded={onPayerReview} />}
       <section className="grid min-w-0 gap-3">
         <h3 className="text-balance text-sm font-semibold">Empresa e conta</h3>
         <dl className="grid min-w-0 grid-cols-2 gap-4 [&>div:first-child]:col-span-2">

@@ -26,6 +26,7 @@ import {
 import { retryAdminRead } from "../admin-query";
 import { adminBatchesPath } from "../admin-withdrawal-batches";
 import { PixChargeDetails } from "./admin-pix-charge-detail";
+import { AdminPixCostReview } from "./admin-pix-cost-review";
 import { CompanyField } from "./company-display";
 import { MovementBalanceFields } from "./movement-balance-fields";
 import { PixPayerFields } from "./pix-payer-fields";
@@ -74,10 +75,11 @@ function CopyReference({ label, value }: { label: string; value: string }) {
   );
 }
 
-function TransactionFacts({ item, onOpen, onScope }: {
+function TransactionFacts({ item, onOpen, onScope, onRecorded }: {
   item: PixTransactionDetail;
   onOpen: (id: PixTransactionId) => void;
   onScope: (scope: "accountId" | "companyId", id: string) => void;
+  onRecorded: () => void;
 }) {
   const { companyId, accountId, originalId } = item;
   return (
@@ -99,7 +101,13 @@ function TransactionFacts({ item, onOpen, onScope }: {
           </p>
         )}
         <dl className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
-          <CompanyField label="Tarifa">{item.feeInCents === null ? "Sem registro" : <span className="tabular-nums"><PanelAmount cents={item.feeInCents} /></span>}</CompanyField>
+          <CompanyField label={item.tariffInCents == null ? "Tarifa" : "Tarifa do Slopay"}>
+            {(item.tariffInCents ?? item.feeInCents) === null ? "Sem registro" : <span className="tabular-nums"><PanelAmount cents={item.tariffInCents ?? item.feeInCents!} /></span>}
+          </CompanyField>
+          {item.providerCostInCents != null && <CompanyField label="Custo do provedor"><PanelAmount cents={item.providerCostInCents} /></CompanyField>}
+          {item.providerCostInCents == null && item.providerCostEstimateInCents != null &&
+            <CompanyField label="Teto interno da carteira"><PanelAmount cents={item.providerCostEstimateInCents} /></CompanyField>}
+          {item.marginInCents != null && <CompanyField label="Margem na liquidação"><PanelAmount cents={item.marginInCents} /></CompanyField>}
           {item.netInCents !== null && <CompanyField label="Valor líquido"><span className="tabular-nums"><PanelAmount cents={item.netInCents} /></span></CompanyField>}
           {item.refundedInCents !== null && item.refundedInCents > 0 &&
             <CompanyField label="Total estornado"><span className="tabular-nums"><PanelAmount cents={item.refundedInCents} /></span></CompanyField>}
@@ -111,6 +119,9 @@ function TransactionFacts({ item, onOpen, onScope }: {
         </dl>
       </section>
       {item.balance && <MovementBalanceFields balance={item.balance} />}
+      {item.tariffInCents != null && item.providerCostReviewAvailable && <AdminPixCostReview key={item.id}
+        operationId={item.id} tariffInCents={item.tariffInCents} costInCents={item.providerCostInCents} canSubmit
+        onRecorded={onRecorded} />}
       {(item.kind === "RECEIVE" || item.kind === "REFUND") && item.dateSource !== "CREATED" && !item.simulated &&
         <PixPayerFields payer={item.payer} />}
       <section className="grid min-w-0 gap-3">
@@ -184,7 +195,7 @@ function DetailLoad({ adminId, selection, onOpen, onScope }: {
           <Skeleton className="h-24 animate-none" /><Skeleton className="h-20 animate-none" /><Skeleton className="h-16 animate-none" />
         </div>
       }>
-        {data ? <TransactionFacts item={data} onOpen={onOpen} onScope={onScope} /> : detail.error && (
+        {data ? <TransactionFacts item={data} onOpen={onOpen} onScope={onScope} onRecorded={() => void detail.refetch()} /> : detail.error && (
           <div className="grid justify-items-start gap-3">
             <p className="text-pretty text-sm text-muted-foreground">{missing ? "Transação Pix não encontrada." : "Não foi possível carregar os detalhes."}</p>
             {!missing && <Button type="button" variant="outline" className="h-11" onClick={() => void detail.refetch()}>Tentar novamente</Button>}

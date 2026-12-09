@@ -51,7 +51,11 @@ export function LiveTaxesAndLimitsScreen({ merchantId, inSupport = false }: { me
         source={conditions?.environment === "sandbox" ? "Sandbox" : undefined}
         checkedAt={conditions?.checkedAt}
         fees={conditions ? <><PixFeeCards data={conditions.fees} platformFees={conditions.platformFees}
-          sandbox={conditions.environment === "sandbox"} /><StatementFeesLink /></> : fallback}
+          sandbox={conditions.environment === "sandbox"} />
+          {conditions.inclusivePricing && <p className="text-pretty text-sm text-muted-foreground">
+            A tarifa do Slopay é o custo total de cada Pix para a sua empresa.
+          </p>}
+          <StatementFeesLink /></> : fallback}
         limits={<><AutomaticWithdrawalLimitCard merchantId={merchantId} readOnly={inSupport} />{conditions ? <AccountLimits data={conditions} /> : fallback}</>}
         refresh={{ busy: report.isFetching || refreshingLimits > 0, run: () => {
           void report.refetch();

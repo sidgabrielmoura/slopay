@@ -20,6 +20,7 @@ export const approvalGroupSchema = z.enum(["pending", "history"]);
 export const approvalFilterSchema = z.strictObject({ group: approvalGroupSchema.optional(), before: z.uuid().optional() });
 export const approvalReviewSchema = approvalItemSchema.extend({
   pixKey: z.string(), feeLimitInCents: cents.nullable(), slopayFeeInCents: cents.nullish(),
+  inclusivePricing: z.boolean().optional(),
 });
 const approve = z.strictObject({ decision: z.literal("APPROVE"), feeLimitInCents: cents, slopayFeeInCents: cents.optional() });
 const reject = z.strictObject({ decision: z.literal("REJECT") });

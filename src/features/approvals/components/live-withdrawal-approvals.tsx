@@ -145,8 +145,8 @@ function ReviewDetails({ review }: { review: WithdrawalApprovalReview }) {
         </div>
       )}
       <div className="flex flex-wrap items-center justify-between gap-2"><dt>Valor do saque</dt><dd className="font-semibold tabular-nums"><PanelAmount cents={review.amountInCents} /></dd></div>
-      <div className="flex flex-wrap items-center justify-between gap-2"><dt>Tarifa máxima do provedor</dt>
-        <dd>{review.feeLimitInCents === null ? "Indisponível" : <PanelAmount cents={review.feeLimitInCents} />}</dd></div>
+      {!review.inclusivePricing && <div className="flex flex-wrap items-center justify-between gap-2"><dt>Tarifa máxima do provedor</dt>
+        <dd>{review.feeLimitInCents === null ? "Indisponível" : <PanelAmount cents={review.feeLimitInCents} />}</dd></div>}
       {review.slopayFeeInCents != null && <div className="flex flex-wrap items-center justify-between gap-2">
         <dt>Tarifa do Slopay</dt><dd><PanelAmount cents={review.slopayFeeInCents} /></dd>
       </div>}

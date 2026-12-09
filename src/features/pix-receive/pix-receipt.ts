@@ -40,6 +40,9 @@ export const pixPaymentSchema = z.object({
   createdAt: z.iso.datetime().optional(),
   receipt: pixReceiptDatesSchema.nullish(),
   payerVerificationIssue: pixPayerVerificationIssueSchema.nullish(),
+  settlementPending: z.boolean().optional(),
+  feeInCents: z.int().nonnegative().nullish(),
+  netInCents: z.int().nonnegative().nullish(),
   refund: z.object({ completedInCents: z.int().nonnegative(), pending: z.boolean() }).optional(),
 });
 export const pixQrCodeSchema = z.object({
@@ -61,6 +64,9 @@ export type PixReceipt = {
   externalId?: string | null;
   qrCode?: PixReceiptCode | null;
   payerVerificationIssue?: PixPayerVerificationIssue | null;
+  settlementPending?: boolean;
+  feeInCents?: number | null;
+  netInCents?: number | null;
 };
 
 export type PixReceiptCode = z.infer<typeof pixQrCodeSchema>;

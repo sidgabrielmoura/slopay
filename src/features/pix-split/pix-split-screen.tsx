@@ -480,7 +480,7 @@ export function PixSplitScreen({ merchantId, supportId, canManage, sandbox }: {
                     onValueChange={value => { setGrossInCents(value); setQuote(undefined); }} />
                 </label>
                 <label className="grid min-w-0 gap-2 text-sm font-medium">
-                  Tarifas simuladas
+                  Tarifa total simulada
                   <CurrencyInput valueInCents={feesInCents} maxInCents={maxSplitCents} disabled={busy}
                     onValueChange={value => { setFeesInCents(value); setQuote(undefined); }} />
                 </label>

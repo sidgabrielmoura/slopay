@@ -91,6 +91,7 @@ export const liveWalletPositionsSchema = z.object({
     withdrawalStatus: ruleStatusFilter.exclude(["ALL"]).optional(),
     bookedCents: balanceInCents, reservedCents: balanceInCents, providerCents: balanceInCents.nullable(),
     platformRevenueCents: balanceInCents.default("0"),
+    providerCostCents: balanceInCents.default("0"),
     differenceCents: balanceInCents.nullable(), checkedAt: z.iso.datetime({ offset: true }).nullable(),
   })).max(8),
 });

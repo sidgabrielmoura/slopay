@@ -364,16 +364,16 @@ export function LiveNewBatch({ merchantId, available }: { merchantId: string; av
               <dt className="text-muted-foreground">Transferências</dt><dd className="font-medium tabular-nums">{transfers.length}</dd>
             </div>
             {fee != null && <>
-              <div className="flex flex-wrap justify-between gap-2 text-sm">
+              {!options.data?.inclusivePricing && <div className="flex flex-wrap justify-between gap-2 text-sm">
                 <dt className="text-muted-foreground">Tarifa máxima do provedor por Pix</dt>
                 <dd><PanelAmount cents={fee} /></dd>
-              </div>
+              </div>}
               {platformFee !== undefined && <div className="flex flex-wrap justify-between gap-2 text-sm">
                 <dt className="text-muted-foreground">Tarifa do Slopay no lote</dt>
                 <dd><PanelAmount cents={platformFee} /></dd>
               </div>}
               <div className="flex flex-wrap justify-between gap-2 text-sm font-medium">
-                <dt>Débito máximo</dt>
+                <dt>{options.data?.inclusivePricing ? "Total a debitar" : "Débito máximo"}</dt>
                 <dd><PanelAmount cents={total + transfers.length * fee + (platformFee ?? 0)} /></dd>
               </div>
             </>}

@@ -459,16 +459,16 @@ export function DashboardPixWithdraw({ accountId, available, pendingWithdrawal, 
             </div>
             {draft.data.feeLimitInCents !== undefined && (
               <dl className="grid gap-2 rounded-lg border border-border p-3 text-sm">
-                <div className="flex flex-wrap justify-between gap-2">
+                {!options.data?.inclusivePricing && <div className="flex flex-wrap justify-between gap-2">
                   <dt className="text-muted-foreground">Tarifa máxima do provedor</dt>
                   <dd><PanelAmount cents={draft.data.feeLimitInCents} /></dd>
-                </div>
+                </div>}
                 {draft.data.slopayFeeInCents !== undefined && <div className="flex flex-wrap justify-between gap-2">
                   <dt className="text-muted-foreground">Tarifa do Slopay</dt>
                   <dd><PanelAmount cents={draft.data.slopayFeeInCents} /></dd>
                 </div>}
                 <div className="flex flex-wrap justify-between gap-2 font-medium">
-                  <dt>Débito máximo</dt>
+                  <dt>{options.data?.inclusivePricing ? "Total a debitar" : "Débito máximo"}</dt>
                   <dd><PanelAmount cents={draft.data.amountInCents + draft.data.feeLimitInCents + (draft.data.slopayFeeInCents ?? 0)} /></dd>
                 </div>
               </dl>

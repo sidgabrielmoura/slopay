@@ -29,6 +29,7 @@ import { retryAdminRead } from "../admin-query";
 import { AdminPanel, type AdminIdentity } from "./layout/admin-panel";
 import { AdminAutomaticWithdrawalLimits } from "./admin-automatic-withdrawal-limits";
 import { AdminPixPricingCard } from "./admin-pix-pricing-card";
+import { AdminPixMargin } from "./admin-pix-margin";
 import { AdminCheckoutPricingCard } from "./admin-checkout-pricing-card";
 import { useAdminAccess } from "./admin-access-provider";
 
@@ -222,7 +223,11 @@ export function AdminPixFeesScreen({ user }: { user: AdminIdentity }) {
   const development = useDevelopmentFeatures();
   const params = useSearchParams();
   const maySetPricing = can("admin.pricing.global");
-  const tabs = maySetPricing ? [...pricingTabs, ...consultationTabs] : consultationTabs;
+  const tabs = [
+    ...(maySetPricing ? pricingTabs : []),
+    ...consultationTabs,
+    ...(!development ? [{ value: "margem", label: "Margem Pix" }] as const : []),
+  ];
   const requestedTab = tabs.find(({ value }) => value === params.get("aba"));
   const query = pixFeesQueryFrom(params);
   const filters = pixFeesParams({ ...query, page: 1 });
@@ -281,11 +286,12 @@ export function AdminPixFeesScreen({ user }: { user: AdminIdentity }) {
           {can("admin.fees.withdrawallimits") && <AdminAutomaticWithdrawalLimits key={user.id} adminId={user.id} />}
           <AppliedLimits limits={data?.limits} loading={result.isLoading} retry={() => void result.refetch()} />
         </TabsContent>
+        {!development && <TabsContent value="margem" className="mt-5"><AdminPixMargin adminId={user.id} /></TabsContent>}
         <TabsContent value="carteiras" className="mt-5">
           <Card role="region" className="min-w-0" aria-labelledby="pix-fees-wallets">
             <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border px-4 py-4 sm:px-5">
               <div className="min-w-0 flex-1 basis-64 space-y-1">
-                <h2 id="pix-fees-wallets" className="text-balance text-lg font-semibold">Tarifas por carteira</h2>
+                <h2 id="pix-fees-wallets" className="text-balance text-lg font-semibold">Custos por carteira</h2>
                 <p className="text-pretty text-sm text-muted-foreground">Consulte as tarifas do provedor, os descontos e as franquias de cada carteira.</p>
               </div>
               <FeeFilters query={query} onChange={navigate} />

@@ -235,8 +235,9 @@ function PublicCheckoutPayment({ token, checkout }: { token: string; checkout: P
     payment = <CheckoutPreparing card={state.method === "CREDIT_CARD"} error={startError} />;
   } else if (status === "review") {
     payment = <div role="status" className="grid gap-1.5 rounded-lg border border-border bg-card p-4 text-sm">
-      <p className="font-semibold">Pix em revisão</p>
-      <p className="text-pretty text-muted-foreground">{state.paymentError ?? "A confirmação deste Pix está em revisão."}</p>
+      <p className="font-semibold">{state.settlementPending ? "Pix pago" : "Pix em revisão"}</p>
+      <p className="text-pretty text-muted-foreground">{state.settlementPending ? "O crédito está em conciliação."
+        : state.paymentError ?? "A confirmação deste Pix está em revisão."}</p>
     </div>;
   } else {
     payment = <OperationFailure message={message} />;

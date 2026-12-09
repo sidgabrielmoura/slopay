@@ -51,6 +51,11 @@ export const pixTransactionsReport = z.object({
 });
 export const pixTransactionDetail = row.extend({
   payer: adminPixPayer.nullish(),
+  tariffInCents: cents.nullish(),
+  providerCostEstimateInCents: cents.nullish(),
+  providerCostInCents: cents.nullish(),
+  marginInCents: z.int().nullish(),
+  providerCostReviewAvailable: z.boolean().optional(),
   createdAt: date, cnpj: z.string().nullable(), description: z.string().nullable(),
   providerReference: z.string().max(64).nullable(), endToEndId: z.string().max(32).nullable(),
   destination: z.string().max(80).nullable(), pixKeyType: z.string().max(5).nullable(),
