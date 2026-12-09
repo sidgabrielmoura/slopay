@@ -85,7 +85,7 @@ function AppliedLimits({ limits, loading, retry }: { limits?: PixFeeLimits; load
           </div>
         ))}</div>
       }>
-        {limits ? <dl className={grid}>
+        {limits ? <><dl className={grid}>
           <div className={cell}>
             <dt className="text-sm text-muted-foreground">Mínimo por cobrança Pix</dt>
             <dd className="text-xl font-semibold tabular-nums"><PanelAmount cents={limits.minimumChargeInCents} /></dd>
@@ -103,15 +103,18 @@ function AppliedLimits({ limits, loading, retry }: { limits?: PixFeeLimits; load
           </div>
           {!development && ([
             ["Máximo por cobrança Pix", limits.maxChargeInCents],
-            ["Máximo por saque ou lote", limits.maxWithdrawalInCents],
-            ["Máximo diário por titular", limits.maxDailyWithdrawalInCents],
+            ["Teto por saque ou lote", limits.maxWithdrawalInCents],
+            ["Teto diário por titular", limits.maxDailyWithdrawalInCents],
           ] as const).map(([label, value]) => (
             <div className={cell} key={label}>
               <dt className="text-sm text-muted-foreground">{label}</dt>
               <dd className="text-xl font-semibold tabular-nums">{value ? <PanelAmount cents={value} /> : "Indisponível"}</dd>
             </div>
           ))}
-        </dl> : (
+        </dl>
+        {!development && <p className="text-pretty border-t border-border px-4 py-3 text-sm text-muted-foreground sm:px-5">
+          Vale para todos os saques, pelo painel ou pela API. O saque automático de cada empresa tem limites próprios dentro deste teto.
+        </p>}</> : (
           <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-5">
             <p className="text-sm text-muted-foreground">Não foi possível consultar os limites gerais.</p>
             <Button type="button" variant="outline" className="h-11" onClick={retry}>Tentar novamente</Button>

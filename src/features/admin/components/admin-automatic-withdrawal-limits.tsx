@@ -11,7 +11,8 @@ import { Card } from "@/components/ui/card";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SkeletonReveal } from "@/components/ui/skeleton-reveal";
-import { automaticWithdrawalLimits, type LimitDecision, type LimitQueueItem } from "@/features/account/automatic-withdrawal-limits";
+import { automaticWithdrawalLimits, exceedsPlatformLimits, type LimitDecision, type LimitQueueItem } from "@/features/account/automatic-withdrawal-limits";
+import { PlatformCeilingNote } from "@/features/account/components/platform-limits-note";
 import { IntegrationConfirmationDialog } from "@/features/integrations/components/integration-confirmation-dialog";
 import { ApiError } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/dates";
@@ -34,6 +35,7 @@ export function AdminAutomaticWithdrawalLimits({ adminId }: { adminId: string })
   const data = denied ? undefined : result.data;
   const loading = result.isPending;
   const approval = choice?.decision === "APPROVED";
+  const ceiling = data?.platformLimits;
 
   return (
     <Card role="region" className="min-w-0" aria-labelledby={title}>
@@ -41,6 +43,7 @@ export function AdminAutomaticWithdrawalLimits({ adminId }: { adminId: string })
         <div className="space-y-1">
           <h2 id={title} ref={heading} tabIndex={-1} className="text-balance text-lg font-semibold">Solicitações de limite</h2>
           <p className="text-pretty text-sm text-muted-foreground">Compare os limites de saque automático vigentes com os valores pedidos pelas empresas.</p>
+          {ceiling && <PlatformCeilingNote ceiling={ceiling} />}
         </div>
         {data && data.pagination.total > 0 && (
           <Badge variant="secondary" className="tabular-nums">{data.pagination.total} em análise</Badge>
@@ -59,10 +62,13 @@ export function AdminAutomaticWithdrawalLimits({ adminId }: { adminId: string })
               <span>Empresa</span><span>Limite diário</span><span>Limite por saque</span><span className="w-24 text-right">Ações</span>
             </div>
             <ul className="divide-y divide-border" aria-label="Solicitações de limites" aria-busy={result.isPlaceholderData}>
-              {data.items.map(item => <li key={item.id} className={`${rowLayout} grid-cols-2`}>
+              {data.items.map(item => {
+                const aboveCeiling = exceedsPlatformLimits(item, ceiling);
+                return <li key={item.id} className={`${rowLayout} grid-cols-2`}>
                 <div className="col-span-2 min-w-0 lg:col-span-1">
                   <h3 className="wrap-anywhere text-sm font-semibold">{item.companyName}</h3>
                   <time className="mt-1 block text-xs tabular-nums text-muted-foreground" dateTime={item.createdAt}>{formatDateTime(item.createdAt, "short")}</time>
+                  {aboveCeiling && <Badge variant="warning" className="mt-2 max-w-full whitespace-normal">Acima do teto geral — só pode ser recusado</Badge>}
                 </div>
                 <LimitComparison label="Limite diário" current={item.current.dailyCents} requested={item.dailyCents} />
                 <LimitComparison label="Limite por saque" current={item.current.perWithdrawalCents} requested={item.perWithdrawalCents} />
@@ -75,12 +81,13 @@ export function AdminAutomaticWithdrawalLimits({ adminId }: { adminId: string })
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                      <DropdownMenuItem onSelect={() => setChoice({ item, decision: "APPROVED" })}>Aprovar novos limites</DropdownMenuItem>
+                      <DropdownMenuItem disabled={aboveCeiling} onSelect={() => setChoice({ item, decision: "APPROVED" })}>Aprovar novos limites</DropdownMenuItem>
                       <DropdownMenuItem className="text-destructive" onSelect={() => setChoice({ item, decision: "REJECTED" })}>Recusar solicitação</DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </div>
-              </li>)}
+              </li>;
+              })}
             </ul>
             <TablePagination {...data.pagination} busy={result.isPlaceholderData} label="Paginação das solicitações de limite" onPageChange={setPage} />
           </>

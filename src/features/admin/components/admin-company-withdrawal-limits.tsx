@@ -10,7 +10,9 @@ import { Card } from "@/components/ui/card";
 import { CurrencyInput } from "@/components/ui/currency-input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SkeletonReveal } from "@/components/ui/skeleton-reveal";
-import { accountWithdrawalLimitsKey, automaticLimitMax, automaticWithdrawalLimits, type CompanyLimitDraft } from "@/features/account/automatic-withdrawal-limits";
+import { accountWithdrawalLimitsKey, automaticLimitMax, automaticWithdrawalLimits, exceedsPlatformLimits,
+  type CompanyLimitDraft } from "@/features/account/automatic-withdrawal-limits";
+import { EffectiveLimit, PlatformCeilingHint, PlatformCeilingNote, effectiveLimit, platformCeilingError } from "@/features/account/components/platform-limits-note";
 import { IntegrationConfirmationDialog } from "@/features/integrations/components/integration-confirmation-dialog";
 import { ApiError } from "@/lib/api-client";
 import { retryAdminRead } from "../admin-query";
@@ -31,11 +33,13 @@ export function AdminCompanyWithdrawalLimits({ adminId, companyId, ownerId, canE
     staleTime: 15_000, retry: retryAdminRead });
   const view = query.isSuccess ? query.data : undefined;
   const limits = view?.limits;
+  const ceiling = view?.platformLimits;
   const editable = canEdit && view?.canUpdate;
   const error = !draft ? null
     : limits?.id !== draft.currentId ? "Os limites vigentes mudaram. Cancele a edição e revise os novos valores."
     : draft.dailyCents < 100 || draft.perWithdrawalCents < 100 ? "Informe pelo menos R$ 1,00 para cada limite."
-    : draft.perWithdrawalCents > draft.dailyCents ? "O limite por saque deve caber no limite diário." : null;
+    : draft.perWithdrawalCents > draft.dailyCents ? "O limite por saque deve caber no limite diário."
+    : exceedsPlatformLimits(draft, ceiling) ? platformCeilingError : null;
   const changed = draft && (draft.dailyCents !== limits?.dailyCents || draft.perWithdrawalCents !== limits?.perWithdrawalCents);
 
   function refresh() {
@@ -73,10 +77,11 @@ export function AdminCompanyWithdrawalLimits({ adminId, companyId, ownerId, canE
           <>
             <dl className="grid grid-cols-2 gap-4 p-4 sm:p-5">
               <div><dt className="text-sm text-muted-foreground">Limite diário</dt>
-                <dd className="mt-1 text-xl font-semibold tabular-nums"><PanelAmount cents={view.limits.dailyCents} /></dd></div>
+                <EffectiveLimit limits={view.limits} ceiling={ceiling} field="dailyCents" className="mt-1 text-xl font-semibold tabular-nums" /></div>
               <div><dt className="text-sm text-muted-foreground">Limite por saque</dt>
-                <dd className="mt-1 text-xl font-semibold tabular-nums"><PanelAmount cents={view.limits.perWithdrawalCents} /></dd></div>
+                <EffectiveLimit limits={view.limits} ceiling={ceiling} field="perWithdrawalCents" className="mt-1 text-xl font-semibold tabular-nums" /></div>
             </dl>
+            {ceiling && <PlatformCeilingNote ceiling={ceiling} className="-mt-2 px-4 pb-4 text-pretty text-sm tabular-nums text-muted-foreground sm:px-5" />}
             {view.pending && (
               <div className="space-y-1 border-t border-border px-4 py-3 sm:px-5">
                 <p className="text-sm font-medium">Solicitação do titular em análise</p>
@@ -93,19 +98,20 @@ export function AdminCompanyWithdrawalLimits({ adminId, companyId, ownerId, canE
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="grid gap-1.5">
                     <label htmlFor={id + "-daily"} className="text-sm font-medium">Novo limite diário</label>
-                    <CurrencyInput id={id + "-daily"} valueInCents={draft.dailyCents} maxInCents={automaticLimitMax} required autoFocus
+                    <CurrencyInput id={id + "-daily"} valueInCents={draft.dailyCents} maxInCents={ceiling?.dailyCents ?? automaticLimitMax} required autoFocus
                       aria-invalid={draft.dailyCents < 100 || undefined}
-                      aria-describedby={error ? id + "-error" : undefined}
+                      aria-describedby={[error && id + "-error", ceiling && id + "-ceiling"].filter(Boolean).join(" ") || undefined}
                       onValueChange={dailyCents => setDraft({ ...draft, dailyCents })} />
                   </div>
                   <div className="grid gap-1.5">
                     <label htmlFor={id + "-withdrawal"} className="text-sm font-medium">Novo limite por saque</label>
-                    <CurrencyInput id={id + "-withdrawal"} valueInCents={draft.perWithdrawalCents} maxInCents={automaticLimitMax} required
+                    <CurrencyInput id={id + "-withdrawal"} valueInCents={draft.perWithdrawalCents} maxInCents={ceiling?.perWithdrawalCents ?? automaticLimitMax} required
                       aria-invalid={draft.perWithdrawalCents < 100 || draft.perWithdrawalCents > draft.dailyCents || undefined}
-                      aria-describedby={error ? id + "-error" : undefined}
+                      aria-describedby={[error && id + "-error", ceiling && id + "-ceiling"].filter(Boolean).join(" ") || undefined}
                       onValueChange={perWithdrawalCents => setDraft({ ...draft, perWithdrawalCents })} />
                   </div>
                 </div>
+                {ceiling && <PlatformCeilingHint id={id + "-ceiling"} ceiling={ceiling} />}
                 {error && <p id={id + "-error"} role="status" className="text-sm text-destructive">{error}</p>}
                 <div className="flex flex-wrap justify-end gap-2">
                   <Button type="button" variant="ghost" className="h-11" onClick={() => { setDraft(null); heading.current?.focus(); }}>Cancelar</Button>
@@ -116,8 +122,8 @@ export function AdminCompanyWithdrawalLimits({ adminId, companyId, ownerId, canE
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border p-4 sm:p-5">
                 <p className="text-pretty text-sm text-muted-foreground">Alterações feitas aqui passam a valer após a confirmação.</p>
                 <Button type="button" variant="outline" className="h-11"
-                  onClick={() => setDraft({ dailyCents: view.limits.dailyCents,
-                    perWithdrawalCents: view.limits.perWithdrawalCents, currentId: view.limits.id })}>Alterar limites</Button>
+                  onClick={() => setDraft({ dailyCents: effectiveLimit(view.limits, ceiling, "dailyCents").cents,
+                    perWithdrawalCents: effectiveLimit(view.limits, ceiling, "perWithdrawalCents").cents, currentId: view.limits.id })}>Alterar limites</Button>
               </div>
             ))}
           </>

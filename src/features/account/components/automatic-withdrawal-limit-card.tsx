@@ -13,8 +13,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { SkeletonReveal } from "@/components/ui/skeleton-reveal";
 import { IntegrationConfirmationDialog } from "@/features/integrations/components/integration-confirmation-dialog";
 import { formatDateTime } from "@/lib/dates";
-import { accountWithdrawalLimitsKey, automaticLimitMax, automaticWithdrawalLimits,
+import { accountWithdrawalLimitsKey, automaticLimitMax, automaticWithdrawalLimits, exceedsPlatformLimits,
   type LimitDraft, type WithdrawalLimitState } from "../automatic-withdrawal-limits";
+import { EffectiveLimit, PlatformCeilingHint, PlatformCeilingNote, effectiveLimit, platformCeilingError } from "./platform-limits-note";
 
 export function AutomaticWithdrawalLimitCard({ merchantId, readOnly = false }: { merchantId: string; readOnly?: boolean }) {
   const title = useId();
@@ -56,13 +57,14 @@ function LimitSettings({ view, refresh, readOnly }: { view: WithdrawalLimitState
   const reviewButton = useRef<HTMLButtonElement>(null);
   const saved = useRef(false);
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(view.limits);
+  const [draft, setDraft] = useState<LimitDraft>(view.limits);
   const [review, setReview] = useState<{ draft: LimitDraft; key: string } | null>(null);
-  const { limits, pending, lastDecision, usedCents, automaticAvailable, environment } = view;
+  const { limits, pending, lastDecision, usedCents, automaticAvailable, environment, platformLimits: ceiling } = view;
   const exceedsDaily = draft.perWithdrawalCents > draft.dailyCents;
   const belowMinimum = draft.dailyCents < 100 || draft.perWithdrawalCents < 100;
   const error = belowMinimum ? "Informe pelo menos R$ 1,00 em cada limite."
-    : exceedsDaily ? "O limite por saque deve caber no limite diário." : null;
+    : exceedsDaily ? "O limite por saque deve caber no limite diário."
+    : exceedsPlatformLimits(draft, ceiling) ? platformCeilingError : null;
   const same = draft.dailyCents === limits.dailyCents && draft.perWithdrawalCents === limits.perWithdrawalCents;
 
   return (
@@ -71,10 +73,11 @@ function LimitSettings({ view, refresh, readOnly }: { view: WithdrawalLimitState
         <h3 ref={section} tabIndex={-1} className="sr-only">Limites vigentes</h3>
         <dl className="grid grid-cols-2 gap-4">
           <div><dt className="text-sm text-muted-foreground">Limite diário</dt>
-            <dd className="mt-1 text-lg font-semibold tabular-nums"><PanelAmount cents={limits.dailyCents} /></dd></div>
+            <EffectiveLimit limits={limits} ceiling={ceiling} field="dailyCents" className="mt-1 text-lg font-semibold tabular-nums" /></div>
           <div><dt className="text-sm text-muted-foreground">Limite por saque</dt>
-            <dd className="mt-1 text-lg font-semibold tabular-nums"><PanelAmount cents={limits.perWithdrawalCents} /></dd></div>
+            <EffectiveLimit limits={limits} ceiling={ceiling} field="perWithdrawalCents" className="mt-1 text-lg font-semibold tabular-nums" /></div>
         </dl>
+        {ceiling && <PlatformCeilingNote ceiling={ceiling} />}
         <p className="text-pretty text-sm text-muted-foreground">
           {automaticAvailable && <>Usado hoje <span className="font-medium tabular-nums text-foreground"><PanelAmount cents={usedCents} /></span>. </>}
           O limite inclui a tarifa prevista e renova à meia-noite de Brasília.
@@ -94,14 +97,15 @@ function LimitSettings({ view, refresh, readOnly }: { view: WithdrawalLimitState
           <h3 className="text-sm font-semibold">Solicitar novos limites</h3>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="grid gap-1.5"><label htmlFor={`${id}-daily`} className="text-sm font-medium">Novo limite diário</label>
-              <CurrencyInput id={`${id}-daily`} valueInCents={draft.dailyCents} maxInCents={automaticLimitMax} required autoFocus
-                aria-invalid={draft.dailyCents < 100 || undefined} aria-describedby={draft.dailyCents < 100 ? `${id}-error` : undefined}
+              <CurrencyInput id={`${id}-daily`} valueInCents={draft.dailyCents} maxInCents={ceiling?.dailyCents ?? automaticLimitMax} required autoFocus
+                aria-invalid={draft.dailyCents < 100 || undefined} aria-describedby={[error && `${id}-error`, ceiling && `${id}-ceiling`].filter(Boolean).join(" ") || undefined}
                 onValueChange={dailyCents => setDraft(current => ({ ...current, dailyCents }))} /></div>
             <div className="grid gap-1.5"><label htmlFor={`${id}-withdrawal`} className="text-sm font-medium">Novo limite por saque</label>
-              <CurrencyInput id={`${id}-withdrawal`} valueInCents={draft.perWithdrawalCents} maxInCents={automaticLimitMax} required
-                aria-invalid={exceedsDaily || draft.perWithdrawalCents < 100 || undefined} aria-describedby={error ? `${id}-error` : undefined}
+              <CurrencyInput id={`${id}-withdrawal`} valueInCents={draft.perWithdrawalCents} maxInCents={ceiling?.perWithdrawalCents ?? automaticLimitMax} required
+                aria-invalid={exceedsDaily || draft.perWithdrawalCents < 100 || undefined} aria-describedby={[error && `${id}-error`, ceiling && `${id}-ceiling`].filter(Boolean).join(" ") || undefined}
                 onValueChange={perWithdrawalCents => setDraft(current => ({ ...current, perWithdrawalCents }))} /></div>
           </div>
+          {ceiling && <PlatformCeilingHint id={`${id}-ceiling`} ceiling={ceiling} />}
           {error && <p id={`${id}-error`} role="status" className="text-sm text-destructive">{error}</p>}
           <div className="flex flex-wrap items-center justify-end gap-2">
             <Button type="button" variant="ghost" className="h-11" onClick={() => { setEditing(false); section.current?.focus(); }}>Cancelar</Button>
@@ -115,7 +119,11 @@ function LimitSettings({ view, refresh, readOnly }: { view: WithdrawalLimitState
               <time dateTime={lastDecision.decidedAt}>{formatDateTime(lastDecision.decidedAt, "short")}</time>.</> :
               readOnly ? "O titular pode solicitar a alteração dos limites." : "Alterações precisam de aprovação do Superadmin."}
           </p>
-          {!readOnly && <Button type="button" variant="outline" className="h-11" onClick={() => { setDraft(limits); setEditing(true); }}>Solicitar alteração</Button>}
+          {!readOnly && <Button type="button" variant="outline" className="h-11" onClick={() => {
+            setDraft({ dailyCents: effectiveLimit(limits, ceiling, "dailyCents").cents,
+              perWithdrawalCents: effectiveLimit(limits, ceiling, "perWithdrawalCents").cents });
+            setEditing(true);
+          }}>Solicitar alteração</Button>}
         </div>
       )}
 
