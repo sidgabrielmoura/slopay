@@ -23,7 +23,7 @@ Use a origem HTTPS pública do backend Slopay e envie a chave Slopay em `X-API-K
 | `GET /v1/pix/charges` | `pix:charges:read` | Lista até 25 cobranças. Envie `before` com o `nextCursor` anterior e, se desejar, `updatedAfter` em UTC. |
 | `GET /v1/pix/charges/:id` | `pix:charges:read` | Consulta situação, vencimento, última alteração, confirmação e estornos. |
 | `GET /v1/pix/charges/:id/qr-code` | `pix:charges:read` | Obtém o QR Code e Pix Copia e Cola enquanto a cobrança estiver pagável. |
-| `POST /v1/pix/withdrawals` | `pix:withdrawals:request` | Registra uma solicitação aguardando a aprovação do titular e retorna `202`. |
+| `POST /v1/pix/withdrawals` | `pix:withdrawals:request` | Registra o saque e retorna `202`. Uma chave com `pix:withdrawals:automatic` pode enviar o saque à fila sem aprovação individual. |
 | `GET /v1/pix/withdrawals/:id` | `pix:withdrawals:read` | Consulta uma solicitação ou saque da conta. |
 
 Os dois `POST` exigem `Content-Type: application/json`, `Idempotency-Key` e `amountInCents` inteiro. Para novas operações, gere uma chave de idempotência por instrução do seu sistema. Em retentativas após timeout, envie a mesma chave e os mesmos dados. Reutilizá-la com dados diferentes retorna `409`.
@@ -65,7 +65,11 @@ O endpoint do QR Code confirma a situação no Asaas. Se devolver `409 PIX_QR_UN
 }
 ```
 
-Os tipos aceitos são `CPF`, `CNPJ`, `EMAIL`, `PHONE` e `EVP`. Ao enviar telefone, use E.164 com o prefixo `+55`. Uma conta com limites definidos e carteira habilitada pode criar uma solicitação em `AWAITING_APPROVAL`. Caso contrário, a API devolve `409 PIX_WITHDRAWAL_UNAVAILABLE`.
+Os tipos aceitos são `CPF`, `CNPJ`, `EMAIL`, `PHONE` e `EVP`. Ao enviar telefone, use E.164 com o prefixo `+55`. A API devolve `409 PIX_WITHDRAWAL_UNAVAILABLE` quando a conta não tem uma carteira habilitada ou o saque está indisponível no ambiente.
+
+Com o envio automático habilitado no ambiente, o titular cadastra os IPs em **Integrações → Segurança** e emite uma chave com vencimento e os escopos `pix:withdrawals:request` e `pix:withdrawals:automatic`. O mesmo pedido de saque aceita qualquer chave Pix válida, sem cadastro de favorecido. Saques que passam pelos controles entram em `QUEUED`. Quando o valor excede o teto automático, ou a chave de API tem apenas a permissão de solicitação, o saque entra em `AWAITING_APPROVAL` e gera `APPROVAL_REQUIRED`.
+
+Cada empresa começa com R$ 5.000 por dia e R$ 1.000 por saque automático. O total inclui o valor enviado e as tarifas previstas. A cota soma as autorizações automáticas registradas no dia de Brasília e vale para todas as chaves de API da empresa no mesmo ambiente. Os limites gerais de operação continuam aplicáveis. O titular pode pedir novos limites em **Taxas e limites → Limites**. Os valores passam a valer quando o Superadmin aprova a alteração.
 
 `externalId` e `postbackUrl` são opcionais. A referência aceita de 1 a 128 caracteres ASCII sem espaços e volta nas respostas e nos eventos do saque. Informe uma URL HTTPS pública em `postbackUrl` para receber `PIX_SENT` na liquidação ou `WITHDRAWAL_FAILED` no encerramento, inclusive se o titular recusar ou a solicitação vencer.
 

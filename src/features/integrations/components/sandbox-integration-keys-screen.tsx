@@ -21,7 +21,7 @@ import { ApiError } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/dates";
 import { requestPixGateway } from "@/lib/pix-gateway-client";
 import {
-  integrationKeyPermissions, issuedKeySchema, keyDraftSchema, sandboxKeyPermissions, sandboxKeySchema,
+  automaticWithdrawalPermission, integrationKeyPermissions, liveKeyPermissions, issuedKeySchema, keyDraftSchema, sandboxKeyPermissions, sandboxKeySchema,
   type IssuedKey, type KeyChange, type KeyDraft, type KeyProof, type SandboxKey,
 } from "../sandbox-keys";
 import { apiKeysPath } from "../navigation";
@@ -83,7 +83,7 @@ function ApiKeyPermissions({ name, scopes }: Pick<SandboxKey, "name" | "scopes">
 }
 
 export function SandboxIntegrationKeysScreen({
-  keys, pagination, companyName, development, apiOrigin, canManage = true,
+  keys, pagination, companyName, development, apiOrigin, canManage = true, automaticWithdrawalsAvailable = false,
 }: {
   keys: SandboxKey[];
   pagination: { page: number; pageSize: number; total: number };
@@ -91,11 +91,14 @@ export function SandboxIntegrationKeysScreen({
   development: boolean;
   apiOrigin: string | null;
   canManage?: boolean;
+  automaticWithdrawalsAvailable?: boolean;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [listPending, startListTransition] = useTransition();
-  const availablePermissions = development ? sandboxKeyPermissions : integrationKeyPermissions;
+  const availablePermissions = development ? sandboxKeyPermissions : liveKeyPermissions;
+  const permissions = Object.entries(automaticWithdrawalsAvailable && !development ? integrationKeyPermissions : availablePermissions)
+    .filter(([scope]) => automaticWithdrawalsAvailable || scope !== automaticWithdrawalPermission);
   const [modal, setModal] = useState<Modal | null>(null);
   const button = useRef<HTMLElement | null>(null);
   const listTitle = useRef<HTMLHeadingElement>(null);
@@ -167,9 +170,14 @@ export function SandboxIntegrationKeysScreen({
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const day = String(form.get("expiresOn") ?? "");
+    const scopes = form.getAll("scopes");
+    if (scopes.includes(automaticWithdrawalPermission) && (!day || !scopes.includes("pix:withdrawals:request"))) {
+      toast.error("Para saque automático, defina um vencimento e marque a permissão de solicitar saques.");
+      return;
+    }
     const draft = keyDraftSchema.safeParse({
       name: form.get("name"),
-      scopes: form.getAll("scopes"),
+      scopes,
       expiresAt: day ? day + "T23:59:59-03:00" : undefined,
     });
     if (!draft.success) {
@@ -324,12 +332,15 @@ export function SandboxIntegrationKeysScreen({
               <fieldset className="min-w-0">
                 <legend className="mb-2 text-sm font-medium">Permissões</legend>
                 <div className="divide-y rounded-lg border bg-background">
-                  {Object.entries(availablePermissions).map(([scope, label]) => (
+                  {permissions.map(([scope, label]) => (
                     <label key={scope} className="flex min-h-11 cursor-pointer items-center gap-3 px-3 py-2 text-sm">
                       <Checkbox name="scopes" value={scope} defaultChecked={scope === "pix:charges:read"} /> {label}
                     </label>
                   ))}
                 </div>
+                {automaticWithdrawalsAvailable && <p className="mt-2 text-pretty text-xs text-muted-foreground">
+                  Saque automático exige IPs autorizados, vencimento e a permissão de solicitar saques.
+                </p>}
               </fieldset>
               <footer className="flex justify-end gap-2 border-t pt-4">
                 <Button type="button" variant="ghost" className="h-11" onClick={close}>Cancelar</Button>

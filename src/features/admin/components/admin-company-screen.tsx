@@ -23,6 +23,7 @@ import { operationalAccountsPath } from "../admin-operational-accounts";
 import { retryAdminRead } from "../admin-query";
 import { CompanyAudit, CompanyOperations } from "./admin-company-activity";
 import { AdminCompanyEdit } from "./admin-company-edit";
+import { AdminCompanyWithdrawalLimits } from "./admin-company-withdrawal-limits";
 import { CompanyAccessDialog } from "./company-change-dialog";
 import { CompanySupportAction } from "./company-support-action";
 import { AdminClientUserDeleteDialog } from "./admin-client-user-delete-dialog";
@@ -32,6 +33,8 @@ import { AdminPixPayerPolicyCard } from "./admin-pix-payer-policy-card";
 import { AdminPixSplitSettings } from "./admin-pix-split-settings";
 import { CompanyAccessBadge, CompanyField, CompanyReadError, CompanyRowsSkeleton } from "./company-display";
 import { AdminPanel, type AdminIdentity } from "./layout/admin-panel";
+
+const companyTabClass = "min-h-11 rounded-none border-b-2 border-transparent px-1.5 transition-colors focus-visible:ring-inset data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none motion-reduce:transition-none sm:px-3";
 
 export function AdminCompanyScreen({ user, companyId, editing }: {
   user: AdminIdentity; companyId: string; editing: boolean;
@@ -106,6 +109,7 @@ function CompanyDetails({ company, adminId, editHref, onChange }: {
 }) {
   const development = useDevelopmentFeatures();
   const router = useRouter();
+  const params = useSearchParams();
   const { can } = useAdminAccess();
   const [accessDialog, setAccessDialog] = useState<{ reopenVersion?: number }>();
   const [termination, setTermination] = useState<"close" | "delete">();
@@ -119,6 +123,26 @@ function CompanyDetails({ company, adminId, editHref, onChange }: {
     (company.owner.status === "ACTIVE" || company.owner.status === "SUSPENDED");
   const hasContact = company.contactName || company.contactRole || company.contactEmail || company.contactPhone;
   const openingHref = openingsPath + "/" + company.ownerId;
+  const canSetPricing = !company.owner.operationalClosedAt && can("admin.pricing.company");
+  const canSetPayerPolicy = !company.owner.operationalClosedAt && can("admin.companies.pixpolicy");
+  const canSetSplit = !company.owner.operationalClosedAt && can("admin.companies.split");
+  const hasOperations = development || canSetPayerPolicy || canSetSplit;
+  const hasAccessControls = changeAccess || company.terminationVersion != null;
+  const tabs = [
+    { value: "cadastro", label: "Cadastro", visible: true },
+    { value: "taxas-e-limites", label: "Taxas e limites", visible: true },
+    { value: "operacao", label: "Operação", visible: hasOperations },
+    { value: "acesso", label: "Acesso", visible: hasAccessControls },
+    { value: "auditoria", label: "Auditoria", visible: canAudit },
+  ].filter(tab => tab.visible);
+  const activeTab = tabs.find(tab => tab.value === params.get("aba"))?.value ?? "cadastro";
+
+  function changeTab(value: string) {
+    const next = new URLSearchParams(params.toString());
+    next.set("aba", value);
+    window.history.pushState(null, "", "?" + next.toString());
+  }
+
   return (
     <div className="grid min-w-0 gap-5">
       <header className="flex flex-wrap items-end justify-between gap-4">
@@ -131,113 +155,129 @@ function CompanyDetails({ company, adminId, editHref, onChange }: {
           </div>
           <p className="text-sm tabular-nums text-muted-foreground">{company.cnpj ? formatCNPJ(company.cnpj) : "Pessoa física"}</p>
         </div>
-        {(canEdit || changeAccess || company.canSupport) && (
+        {(canEdit || company.canSupport) && (
           <div className="flex flex-wrap gap-2">
             {company.canSupport && <CompanySupportAction companyId={company.id} companyName={company.tradeName ?? company.legalName} />}
             {canEdit && <Button asChild className="h-11">
               <Link href={editHref} prefetch={false}><Pencil aria-hidden="true" />Editar cadastro</Link>
             </Button>}
-            {changeAccess && (
-              <Button type="button" ref={trigger} variant="outline" className="h-11" onClick={() => setAccessDialog({})}>
-                <ShieldCheck aria-hidden="true" />{company.owner.status === "ACTIVE" ? "Suspender acesso" : "Reativar acesso"}
-              </Button>
-            )}
           </div>
         )}
       </header>
 
-      <div className="grid min-w-0 items-start gap-5 xl:grid-cols-2">
-        <Card className="min-w-0">
-          <CardHeader className="p-5 pb-4"><h2 className="text-balance text-lg font-semibold">Dados da empresa</h2></CardHeader>
-          <CardContent className="px-5 pb-5">
-            <dl className="grid min-w-0 gap-4 sm:grid-cols-2">
-              <CompanyField label="Razão social">{company.legalName}</CompanyField>
-              <CompanyField label="Criada em"><span className="tabular-nums">{formatDateTime(company.createdAt, "date-only")}</span></CompanyField>
-              <CompanyField label="Segmento">{company.segment ? companySegments[company.segment] : "Não informado"}</CompanyField>
-              <CompanyField label="Porte">{company.companySize ? companySizes[company.companySize] : "Não informado"}</CompanyField>
-              {company.website && <CompanyField label="Site">
-                <a href={company.website} target="_blank" rel="noreferrer" className="inline-flex min-h-11 min-w-0 items-center gap-1.5 text-primary hover:underline">
-                  <span className="min-w-0 wrap-anywhere">{new URL(company.website).hostname}</span><ArrowUpRight className="size-3.5 shrink-0" aria-hidden="true" />
-                </a>
-              </CompanyField>}
-            </dl>
-          </CardContent>
-        </Card>
-        <Card className="min-w-0">
-          <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0 p-5 pb-4">
-            <h2 className="text-balance text-lg font-semibold">Titular</h2>
-            <Button asChild variant="ghost" className="-mr-2 h-11 px-2">
-              <Link href={openingHref} prefetch={false}>Ver abertura <ArrowUpRight aria-hidden="true" /></Link>
-            </Button>
-          </CardHeader>
-          <CardContent className="px-5 pb-5">
-            <dl className="grid min-w-0 gap-4 sm:grid-cols-2">
-              <CompanyField label="Nome">{company.owner.fullName}</CompanyField>
-              <CompanyField label="Acesso ao Slopay"><CompanyAccessBadge status={company.owner.status} /></CompanyField>
-              <CompanyField label="E-mail">{company.owner.email}</CompanyField>
-              <CompanyField label="Telefone">{formatBrazilianInput("PHONE", company.owner.phone) || "Não informado"}</CompanyField>
-            </dl>
-            <div className="mt-4 flex flex-wrap gap-2 border-t border-border pt-4">
-              <Badge variant={company.owner.isEmailVerified ? "success" : "warning"}>
-                {company.owner.isEmailVerified ? "E-mail verificado" : "E-mail pendente"}
-              </Badge>
-              <Badge variant={company.owner.twoFactorEnabled ? "success" : "warning"}>
-                {company.owner.twoFactorEnabled ? "Autenticador cadastrado" : "Autenticador pendente"}
-              </Badge>
-            </div>
-          </CardContent>
-        </Card>
-        {hasContact && (
-          <Card className="min-w-0 xl:col-span-2">
-            <CardHeader className="p-5 pb-4"><h2 className="text-balance text-lg font-semibold">Contato comercial</h2></CardHeader>
-            <CardContent className="px-5 pb-5">
-              <dl className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                <CompanyField label="Nome">{company.contactName ?? "Não informado"}</CompanyField>
-                <CompanyField label="Cargo">{company.contactRole ?? "Não informado"}</CompanyField>
-                <CompanyField label="E-mail">{company.contactEmail ?? "Não informado"}</CompanyField>
-                <CompanyField label="Telefone">{formatBrazilianInput("PHONE", company.contactPhone ?? "") || "Não informado"}</CompanyField>
-              </dl>
-            </CardContent>
-          </Card>
-        )}
-      </div>
-
-      {!company.owner.operationalClosedAt && can("admin.pricing.company") && <AdminPixPricingCard adminId={adminId} companyId={company.id} />}
-      {!company.owner.operationalClosedAt && can("admin.companies.pixpolicy") && <AdminPixPayerPolicyCard adminId={adminId} companyId={company.id} />}
-      {!company.owner.operationalClosedAt && can("admin.companies.split") && <AdminPixSplitSettings adminId={adminId}
-        companyId={company.id} development={development} />}
-      {development ? <Tabs defaultValue="account" className="grid min-w-0 gap-3">
-        <TabsList aria-label="Dados operacionais da empresa" className="grid h-auto w-full grid-cols-[1fr_1.35fr_1fr] gap-1 sm:w-fit sm:grid-cols-3">
-          <TabsTrigger value="account" className="min-h-11 min-w-0 px-2 text-xs sm:px-4 sm:text-sm">Vínculo</TabsTrigger>
-          <TabsTrigger value="operations" className="min-h-11 min-w-0 px-2 text-xs sm:px-4 sm:text-sm">Movimentações</TabsTrigger>
-          {canAudit && <TabsTrigger value="audit" className="min-h-11 min-w-0 px-2 text-xs sm:px-4 sm:text-sm">Auditoria</TabsTrigger>}
-        </TabsList>
-        <TabsContent value="account" className="mt-0 min-w-0"><CompanyConnection company={company} openingHref={openingHref} /></TabsContent>
-        <TabsContent value="operations" className="mt-0 min-w-0"><CompanyOperations adminId={adminId} companyId={company.id} /></TabsContent>
-        {canAudit && <TabsContent value="audit" className="mt-0 min-w-0"><CompanyAudit adminId={adminId} companyId={company.id} /></TabsContent>}
-      </Tabs> : canAudit && <CompanyAudit adminId={adminId} companyId={company.id} />}
-      {company.terminationVersion != null && <Card className="grid min-w-0 gap-3 p-5">
-        <h2 className="text-balance text-lg font-semibold">Encerramento da empresa</h2>
-        <p className="text-pretty text-sm text-muted-foreground">
-          {company.owner.operationalClosedAt
-            ? "A empresa está encerrada. A reativação preserva os dados e o histórico."
-            : "O encerramento bloqueia novas operações. A exclusão exige um cadastro sem vínculos ou movimentações."}
-        </p>
-        <div className="flex flex-wrap gap-2">
-          {!company.owner.operationalClosedAt && <Button type="button" variant="outline" className="h-11" onClick={event => {
-            trigger.current = event.currentTarget;
-            setTermination("close");
-          }}>Encerrar empresa</Button>}
-          {reopenVersion != null && <Button type="button" className="h-11" onClick={event => {
-            trigger.current = event.currentTarget;
-            setAccessDialog({ reopenVersion });
-          }}><ShieldCheck aria-hidden="true" />Reativar empresa</Button>}
-          <Button type="button" variant="ghost" className="h-11 text-destructive" onClick={event => {
-            trigger.current = event.currentTarget;
-            setTermination("delete");
-          }}>Excluir empresa</Button>
+      <Tabs value={activeTab} onValueChange={changeTab} className="min-w-0">
+        <div className="border-b border-border">
+          <TabsList aria-label="Detalhes da empresa" className="flex h-auto w-fit max-w-full flex-wrap justify-start gap-x-1 rounded-none bg-transparent p-0 sm:gap-x-2">
+            {tabs.map(({ value, label }) => <TabsTrigger key={value} value={value} className={companyTabClass}>{label}</TabsTrigger>)}
+          </TabsList>
         </div>
-      </Card>}
+        <TabsContent value="cadastro" className="mt-5">
+          <div className="grid min-w-0 items-start gap-5 xl:grid-cols-2">
+            <Card className="min-w-0">
+              <CardHeader className="p-5 pb-4"><h2 className="text-balance text-lg font-semibold">Dados da empresa</h2></CardHeader>
+              <CardContent className="px-5 pb-5">
+                <dl className="grid min-w-0 gap-4 sm:grid-cols-2">
+                  <CompanyField label="Razão social">{company.legalName}</CompanyField>
+                  <CompanyField label="Criada em"><span className="tabular-nums">{formatDateTime(company.createdAt, "date-only")}</span></CompanyField>
+                  <CompanyField label="Segmento">{company.segment ? companySegments[company.segment] : "Não informado"}</CompanyField>
+                  <CompanyField label="Porte">{company.companySize ? companySizes[company.companySize] : "Não informado"}</CompanyField>
+                  {company.website && <CompanyField label="Site">
+                    <a href={company.website} target="_blank" rel="noreferrer" className="inline-flex min-h-11 min-w-0 items-center gap-1.5 text-primary hover:underline">
+                      <span className="min-w-0 wrap-anywhere">{new URL(company.website).hostname}</span><ArrowUpRight className="size-3.5 shrink-0" aria-hidden="true" />
+                    </a>
+                  </CompanyField>}
+                </dl>
+              </CardContent>
+            </Card>
+            <Card className="min-w-0">
+              <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0 p-5 pb-4">
+                <h2 className="text-balance text-lg font-semibold">Titular</h2>
+                <Button asChild variant="ghost" className="-mr-2 h-11 px-2">
+                  <Link href={openingHref} prefetch={false}>Ver abertura <ArrowUpRight aria-hidden="true" /></Link>
+                </Button>
+              </CardHeader>
+              <CardContent className="px-5 pb-5">
+                <dl className="grid min-w-0 gap-4 sm:grid-cols-2">
+                  <CompanyField label="Nome">{company.owner.fullName}</CompanyField>
+                  <CompanyField label="Acesso ao Slopay"><CompanyAccessBadge status={company.owner.status} /></CompanyField>
+                  <CompanyField label="E-mail">{company.owner.email}</CompanyField>
+                  <CompanyField label="Telefone">{formatBrazilianInput("PHONE", company.owner.phone) || "Não informado"}</CompanyField>
+                </dl>
+                <div className="mt-4 flex flex-wrap gap-2 border-t border-border pt-4">
+                  <Badge variant={company.owner.isEmailVerified ? "success" : "warning"}>
+                    {company.owner.isEmailVerified ? "E-mail verificado" : "E-mail pendente"}
+                  </Badge>
+                  <Badge variant={company.owner.twoFactorEnabled ? "success" : "warning"}>
+                    {company.owner.twoFactorEnabled ? "Autenticador cadastrado" : "Autenticador pendente"}
+                  </Badge>
+                </div>
+              </CardContent>
+            </Card>
+            {hasContact && (
+              <Card className="min-w-0 xl:col-span-2">
+                <CardHeader className="p-5 pb-4"><h2 className="text-balance text-lg font-semibold">Contato comercial</h2></CardHeader>
+                <CardContent className="px-5 pb-5">
+                  <dl className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                    <CompanyField label="Nome">{company.contactName ?? "Não informado"}</CompanyField>
+                    <CompanyField label="Cargo">{company.contactRole ?? "Não informado"}</CompanyField>
+                    <CompanyField label="E-mail">{company.contactEmail ?? "Não informado"}</CompanyField>
+                    <CompanyField label="Telefone">{formatBrazilianInput("PHONE", company.contactPhone ?? "") || "Não informado"}</CompanyField>
+                  </dl>
+                </CardContent>
+              </Card>
+            )}
+          </div>
+        </TabsContent>
+        <TabsContent value="taxas-e-limites" forceMount hidden={activeTab !== "taxas-e-limites"} className="mt-5 space-y-5">
+          <AdminCompanyWithdrawalLimits adminId={adminId} companyId={company.id} ownerId={company.ownerId}
+            canEdit={can("admin.companies.withdrawallimits") && !company.owner.operationalClosedAt} />
+          {canSetPricing && <AdminPixPricingCard adminId={adminId} companyId={company.id} />}
+        </TabsContent>
+        {hasOperations && <TabsContent value="operacao" className="mt-5 space-y-5">
+          {canSetPayerPolicy && <AdminPixPayerPolicyCard adminId={adminId} companyId={company.id} />}
+          {canSetSplit && <AdminPixSplitSettings adminId={adminId} companyId={company.id} development={development} />}
+          {development && <>
+            <CompanyConnection company={company} openingHref={openingHref} />
+            <CompanyOperations adminId={adminId} companyId={company.id} />
+          </>}
+        </TabsContent>}
+        {canAudit && <TabsContent value="auditoria" className="mt-5">
+          <CompanyAudit adminId={adminId} companyId={company.id} />
+        </TabsContent>}
+        {hasAccessControls && <TabsContent value="acesso" className="mt-5 space-y-5">
+          {changeAccess && <Card className="flex flex-wrap items-center justify-between gap-3 p-5">
+            <div className="space-y-1">
+              <h2 className="text-balance text-lg font-semibold">Acesso do titular</h2>
+              <CompanyAccessBadge status={company.owner.status} />
+            </div>
+            <Button type="button" ref={trigger} variant="outline" className="h-11" onClick={() => setAccessDialog({})}>
+              <ShieldCheck aria-hidden="true" />{company.owner.status === "ACTIVE" ? "Suspender acesso" : "Reativar acesso"}
+            </Button>
+          </Card>}
+          {company.terminationVersion != null && <Card className="grid min-w-0 gap-3 p-5">
+            <h2 className="text-balance text-lg font-semibold">Encerramento da empresa</h2>
+            <p className="text-pretty text-sm text-muted-foreground">
+              {company.owner.operationalClosedAt
+                ? "A empresa está encerrada. A reativação preserva os dados e o histórico."
+                : "O encerramento bloqueia novas operações. A exclusão exige um cadastro sem vínculos ou movimentações."}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {!company.owner.operationalClosedAt && <Button type="button" variant="outline" className="h-11" onClick={event => {
+                trigger.current = event.currentTarget;
+                setTermination("close");
+              }}>Encerrar empresa</Button>}
+              {reopenVersion != null && <Button type="button" className="h-11" onClick={event => {
+                trigger.current = event.currentTarget;
+                setAccessDialog({ reopenVersion });
+              }}><ShieldCheck aria-hidden="true" />Reativar empresa</Button>}
+              <Button type="button" variant="ghost" className="h-11 text-destructive" onClick={event => {
+                trigger.current = event.currentTarget;
+                setTermination("delete");
+              }}>Excluir empresa</Button>
+            </div>
+          </Card>}
+        </TabsContent>}
+      </Tabs>
       {termination && company.terminationVersion != null && <AdminClientUserDeleteDialog
         target={{ id: company.id, name: company.tradeName ?? company.legalName, email: company.owner.email, version: company.terminationVersion, operation: termination, company: true }}
         onChanged={onChange} onDeleted={() => { if (termination === "delete") deleted.current = true; }}

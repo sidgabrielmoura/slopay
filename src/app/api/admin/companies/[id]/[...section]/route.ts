@@ -2,6 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { setAuthCookie } from "@/lib/server/session";
 import { supportScopeCookie } from "@/lib/support-scope";
 import { z } from "zod";
+import { companyLimitDraftSchema, companyLimitProofSchema, companyLimitsPath, companyWithdrawalLimitsSchema,
+  limitSavedSchema, limitsUnavailable } from "@/features/account/automatic-withdrawal-limits";
 import { passkeyOptionsSchema } from "@/features/auth/passkey-contract";
 import { supportProofSchema, supportRequestSchema, supportStartedSchema } from "@/features/admin/account-support";
 import { companyAuditSchema, companyChangeSchema, companyOperationsSchema, companyPage, companyProofSchema, companyUpdatedSchema } from "@/features/admin/admin-companies";
@@ -16,6 +18,11 @@ export async function GET(request: NextRequest, { params }: Context) {
   const id = z.uuid().safeParse(path.id);
   const section = path.section[0];
   if (id.success && path.section.length === 1 && section === "pix-pricing") return forwardPixPricing(request, id.data);
+  if (id.success && path.section.length === 1 && section === "withdrawal-limits") {
+    return forwardIntegrationRequest(request, {
+      path: companyLimitsPath(id.data), output: companyWithdrawalLimitsSchema, unavailable: limitsUnavailable,
+    });
+  }
   if (!id.success || path.section.length !== 1 || (section !== "operations" && section !== "audit")) {
     return integrationResponse({ message: "Consulta não encontrada." }, 404);
   }
@@ -45,6 +52,17 @@ export async function POST(request: NextRequest, { params }: Context) {
   }
   if (id.success && (action === "pix-pricing" || action === "pix-pricing/options")) {
     return forwardPixPricing(request, id.data, action.endsWith("/options"));
+  }
+  if (id.success && (action === "withdrawal-limits" || action === "withdrawal-limits/options")) {
+    const key = z.uuid().safeParse(request.headers.get("idempotency-key"));
+    if (!key.success) return integrationResponse({ message: "Reabra a revisão para atualizar os limites." }, 400);
+    const options = action.endsWith("/options");
+    return forwardIntegrationRequest(request, {
+      path: options ? `${companyLimitsPath(id.data)}/options` : companyLimitsPath(id.data),
+      input: options ? companyLimitDraftSchema : companyLimitProofSchema,
+      output: options ? passkeyOptionsSchema : limitSavedSchema,
+      idempotencyKey: key.data, unavailable: limitsUnavailable,
+    });
   }
   if (id.success && (action === "support" || action === "support/options")) {
     const options = action === "support/options";

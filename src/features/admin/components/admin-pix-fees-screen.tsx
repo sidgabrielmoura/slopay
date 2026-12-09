@@ -14,7 +14,7 @@ import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SkeletonReveal } from "@/components/ui/skeleton-reveal";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { ToastNotice } from "@/components/ui/toast-notice";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { providerLimitsHelp, walletProviderLabels, type WalletProviderCode } from "@/lib/payment-providers";
 import { ApiError } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/dates";
@@ -22,11 +22,12 @@ import { formatCNPJ } from "@/lib/validators";
 import { pixTransactionsPath } from "../admin-pix-transactions";
 import { operationalAccountsPath, operationalSearch } from "../admin-operational-accounts";
 import {
-  adminPixFees, adminPixFeesListKey, adminPixFeesPath, adminPixFeesQuery, pixFeeCoverage, pixFeesParams,
+  adminPixFees, adminPixFeesListKey, adminPixFeesPath, adminPixFeesQuery, adminPixFeeWalletsHref, pixFeeCoverage, pixFeesParams,
   pixFeesQueryFrom, type PixFeeLimits, type PixFeeWallet, type PixFeesQuery,
 } from "../admin-pix-fees";
 import { retryAdminRead } from "../admin-query";
 import { AdminPanel, type AdminIdentity } from "./layout/admin-panel";
+import { AdminAutomaticWithdrawalLimits } from "./admin-automatic-withdrawal-limits";
 import { AdminPixPricingCard } from "./admin-pix-pricing-card";
 import { AdminCheckoutPricingCard } from "./admin-checkout-pricing-card";
 import { useAdminAccess } from "./admin-access-provider";
@@ -39,6 +40,15 @@ const coverageOptions = [
   { value: "RECORDED", label: "Com tarifas registradas" },
   { value: "MISSING", label: "Aguardando consulta" },
 ];
+const pricingTabs = [
+  { value: "taxas", label: "Tarifas Pix" },
+  { value: "checkout", label: "Checkout" },
+] as const;
+const consultationTabs = [
+  { value: "carteiras", label: "Carteiras" },
+  { value: "limites", label: "Limites" },
+] as const;
+const tabClass = "min-h-11 rounded-none border-b-2 border-transparent px-1.5 transition-colors focus-visible:ring-inset data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none motion-reduce:transition-none sm:px-3";
 
 function FeeFilters({ query, onChange }: { query: PixFeesQuery; onChange: (next: PixFeesQuery) => void }) {
   const filtered = Boolean(query.search) || query.coverage !== defaultQuery.coverage;
@@ -56,29 +66,17 @@ function FeeFilters({ query, onChange }: { query: PixFeesQuery; onChange: (next:
   );
 }
 
-function AppliedLimits({ limits, loading }: { limits?: PixFeeLimits; loading: boolean }) {
+function AppliedLimits({ limits, loading, retry }: { limits?: PixFeeLimits; loading: boolean; retry: () => void }) {
   const cell = "min-w-0 space-y-1 bg-card px-4 py-4 sm:px-5";
-  const grid = "grid min-w-0 gap-px overflow-hidden rounded-xl border border-border bg-border sm:grid-cols-3";
+  const grid = "grid min-w-0 gap-px overflow-hidden bg-border sm:grid-cols-2 xl:grid-cols-3";
   const batch = limits?.pilotBatchLimits;
   const development = useDevelopmentFeatures();
   return (
-    <section aria-labelledby="pix-fee-limits" className="grid min-w-0 gap-3">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <div className="space-y-1">
-          <h2 id="pix-fee-limits" className="text-balance text-lg font-semibold">Limites de operação</h2>
-          <p className="text-pretty text-sm text-muted-foreground">Os valores por horário e por transação ficam em Pix → Meus limites no provedor.</p>
-        </div>
-        {/* This summary covers every wallet, so each provider with a help article gets its own named link. */}
-        <div className="flex flex-wrap gap-1">
-          {Object.entries(providerLimitsHelp).map(([code, href]) => (
-            <Button key={code} asChild variant="ghost" className="h-11">
-              <a href={href} target="_blank" rel="noreferrer">
-                Como consultar no {walletProviderLabels[code as WalletProviderCode]} <ArrowUpRight aria-hidden="true" />
-              </a>
-            </Button>
-          ))}
-        </div>
-      </div>
+    <Card role="region" aria-labelledby="pix-fee-limits" className="min-w-0">
+      <header className="space-y-1 border-b border-border px-4 py-4 sm:px-5">
+        <h2 id="pix-fee-limits" className="text-balance text-lg font-semibold">Limites gerais do Pix</h2>
+        <p className="text-pretty text-sm text-muted-foreground">Valores e condições aplicados pelo Slopay às operações Pix.</p>
+      </header>
       <SkeletonReveal flow revealed={!loading} skeleton={
         <div className={grid}>{[1, 2, 3].map((index) => (
           <div className={cell} key={index}>
@@ -86,7 +84,7 @@ function AppliedLimits({ limits, loading }: { limits?: PixFeeLimits; loading: bo
           </div>
         ))}</div>
       }>
-        {limits && <dl className={grid}>
+        {limits ? <dl className={grid}>
           <div className={cell}>
             <dt className="text-sm text-muted-foreground">Mínimo por cobrança Pix</dt>
             <dd className="text-xl font-semibold tabular-nums"><PanelAmount cents={limits.minimumChargeInCents} /></dd>
@@ -112,9 +110,26 @@ function AppliedLimits({ limits, loading }: { limits?: PixFeeLimits; loading: bo
               <dd className="text-xl font-semibold tabular-nums">{value ? <PanelAmount cents={value} /> : "Indisponível"}</dd>
             </div>
           ))}
-        </dl>}
+        </dl> : (
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-5">
+            <p className="text-sm text-muted-foreground">Não foi possível consultar os limites gerais.</p>
+            <Button type="button" variant="outline" className="h-11" onClick={retry}>Tentar novamente</Button>
+          </div>
+        )}
       </SkeletonReveal>
-    </section>
+      <footer className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-border px-4 py-2 sm:px-5">
+        <p className="text-pretty text-sm text-muted-foreground">Consulte os limites por horário e transação diretamente no provedor.</p>
+        <div className="flex flex-wrap items-center gap-1">
+          {Object.entries(providerLimitsHelp).map(([code, href]) => (
+            <Button key={code} asChild variant="ghost" className="h-11">
+              <a href={href} target="_blank" rel="noreferrer">
+                Limites no {walletProviderLabels[code as WalletProviderCode]} <ArrowUpRight aria-hidden="true" />
+              </a>
+            </Button>
+          ))}
+        </div>
+      </footer>
+    </Card>
   );
 }
 
@@ -205,13 +220,19 @@ function FeeRows({ items, query }: { items: PixFeeWallet[]; query: PixFeesQuery 
 export function AdminPixFeesScreen({ user }: { user: AdminIdentity }) {
   const { can } = useAdminAccess();
   const development = useDevelopmentFeatures();
-  const query = pixFeesQueryFrom(useSearchParams());
+  const params = useSearchParams();
+  const maySetPricing = can("admin.pricing.global");
+  const tabs = maySetPricing ? [...pricingTabs, ...consultationTabs] : consultationTabs;
+  const requestedTab = tabs.find(({ value }) => value === params.get("aba"));
+  const query = pixFeesQueryFrom(params);
   const filters = pixFeesParams({ ...query, page: 1 });
   const filtered = Boolean(filters);
+  const tab = requestedTab?.value ?? (filtered || query.page > 1 ? "carteiras" : tabs[0].value);
   const result = useQuery({
     queryKey: [...adminPixFeesListKey(user.id), filters, query.page],
     queryFn: ({ signal }) => adminPixFees.list(query, signal),
     placeholderData: (previous, prior) => prior?.queryKey[1] === user.id && prior.queryKey[2] === filters ? previous : undefined,
+    enabled: tab === "carteiras" || tab === "limites",
     staleTime: 15_000, retry: retryAdminRead,
   });
   const denied = result.error instanceof ApiError && [401, 403].includes(result.error.status);
@@ -219,7 +240,13 @@ export function AdminPixFeesScreen({ user }: { user: AdminIdentity }) {
   const loading = result.isLoading || result.isPlaceholderData;
 
   function navigate(next: PixFeesQuery) {
-    window.history.replaceState(null, "", adminPixFeesPath + pixFeesParams(next));
+    window.history.replaceState(null, "", adminPixFeeWalletsHref(next));
+  }
+
+  function changeTab(value: string) {
+    const next = new URLSearchParams(params.toString());
+    next.set("aba", value);
+    window.history.pushState(null, "", adminPixFeesPath + "?" + next.toString());
   }
 
   return (
@@ -230,58 +257,73 @@ export function AdminPixFeesScreen({ user }: { user: AdminIdentity }) {
             <h1 className="text-balance text-2xl font-semibold sm:text-3xl">Taxas e limites</h1>
             {development && <Badge variant="secondary">Sandbox</Badge>}
           </div>
-          <p className="text-pretty text-sm text-muted-foreground">Configure as tarifas do Slopay e consulte os limites e tarifas das carteiras.</p>
+          <p className="text-pretty text-sm text-muted-foreground">Gerencie as tarifas da plataforma, as condições do checkout e os limites Pix.</p>
         </div>
         <Button asChild variant="outline" className="h-11">
           <Link href={pixTransactionsPath + "?view=statement&type=FEE_DEBIT"} prefetch={false}>Extrato de tarifas <ArrowUpRight aria-hidden="true" /></Link>
         </Button>
       </header>
-      {can("admin.pricing.global") && <>
-        <AdminPixPricingCard adminId={user.id} />
-        <AdminCheckoutPricingCard adminId={user.id} />
-      </>}
-      {(result.isLoading || data) && <AppliedLimits limits={data?.limits} loading={result.isLoading} />}
-      <ToastNotice message={result.error?.message} />
-      <Card className="min-w-0" aria-labelledby="pix-fees-wallets">
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-4 sm:px-5">
-          <div className="space-y-1">
-            <h2 id="pix-fees-wallets" className="text-balance text-lg font-semibold">Tarifas por carteira</h2>
-            <p className="text-pretty text-sm text-muted-foreground">Abra uma carteira para consultar o provedor ou ver descontos e franquias registrados.</p>
-          </div>
-          {data && (
-            <p className="text-xs text-muted-foreground tabular-nums">
-              {count.format(data.summary.checked)} de {count.format(data.summary.total)} com tarifas registradas
-            </p>
-          )}
-          <FeeFilters query={query} onChange={navigate} />
-        </header>
-        {loading && <span role="status" className="sr-only">Carregando tarifas das carteiras</span>}
-        <SkeletonReveal flow revealed={!loading} skeleton={
-          <div className="divide-y divide-border">{[1, 2, 3, 4].map((index) => (
-            <div key={index} className="flex min-h-16 items-center justify-between gap-4 px-4 sm:px-5">
-              <Skeleton className="h-4 w-2/5 animate-none" /><Skeleton className="h-4 w-1/5 animate-none" />
-            </div>
-          ))}</div>
-        }>
-          {data?.items.length ? <FeeRows items={data.items} query={{ ...query, page: data.pagination.page }} /> : data ? (
-            <div className="grid min-h-40 content-center justify-items-center gap-3 px-4 py-6 text-center">
-              <h3 className="text-balance text-base font-semibold">{filtered ? "Nenhuma carteira para os filtros selecionados" : "Nenhuma carteira vinculada"}</h3>
-              {filtered ? (
-                <Button type="button" variant="outline" className="h-11" onClick={() => navigate(defaultQuery)}>Mostrar todas as carteiras</Button>
-              ) : (
-                <Button asChild variant="outline" className="h-11"><Link href={operationalAccountsPath} prefetch={false}>Ver contas operacionais</Link></Button>
+      <Tabs value={tab} onValueChange={changeTab} className="min-w-0">
+        <div className="border-b border-border">
+          <TabsList aria-label="Taxas e limites" className="flex h-auto w-fit max-w-full flex-wrap justify-start gap-x-1 rounded-none bg-transparent p-0 sm:gap-x-2">
+            {tabs.map(({ value, label }) => <TabsTrigger key={value} value={value} className={tabClass}>{label}</TabsTrigger>)}
+          </TabsList>
+        </div>
+        {maySetPricing && <>
+          <TabsContent value="taxas" forceMount hidden={tab !== "taxas"} className="mt-5">
+            <AdminPixPricingCard adminId={user.id} />
+          </TabsContent>
+          <TabsContent value="checkout" forceMount hidden={tab !== "checkout"} className="mt-5">
+            <AdminCheckoutPricingCard adminId={user.id} />
+          </TabsContent>
+        </>}
+        <TabsContent value="limites" className="mt-5 space-y-4">
+          {can("admin.fees.withdrawallimits") && <AdminAutomaticWithdrawalLimits key={user.id} adminId={user.id} />}
+          <AppliedLimits limits={data?.limits} loading={result.isLoading} retry={() => void result.refetch()} />
+        </TabsContent>
+        <TabsContent value="carteiras" className="mt-5">
+          <Card role="region" className="min-w-0" aria-labelledby="pix-fees-wallets">
+            <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border px-4 py-4 sm:px-5">
+              <div className="min-w-0 flex-1 basis-64 space-y-1">
+                <h2 id="pix-fees-wallets" className="text-balance text-lg font-semibold">Tarifas por carteira</h2>
+                <p className="text-pretty text-sm text-muted-foreground">Consulte as tarifas do provedor, os descontos e as franquias de cada carteira.</p>
+              </div>
+              <FeeFilters query={query} onChange={navigate} />
+            </header>
+            {data && data.summary.total > 0 && (
+              <p className="border-b border-border px-4 py-2.5 text-xs text-muted-foreground tabular-nums sm:px-5">
+                {count.format(data.summary.checked)} de {count.format(data.summary.total)} carteiras com tarifas registradas
+              </p>
+            )}
+            {loading && <span role="status" className="sr-only">Carregando tarifas das carteiras</span>}
+            <SkeletonReveal flow revealed={!loading} skeleton={
+              <div className="divide-y divide-border">{[1, 2, 3, 4].map((index) => (
+                <div key={index} className="flex min-h-16 items-center justify-between gap-4 px-4 sm:px-5">
+                  <Skeleton className="h-4 w-2/5 animate-none" /><Skeleton className="h-4 w-1/5 animate-none" />
+                </div>
+              ))}</div>
+            }>
+              {data?.items.length ? <FeeRows items={data.items} query={{ ...query, page: data.pagination.page }} /> : data ? (
+                <div className="grid min-h-40 content-center justify-items-center gap-3 px-4 py-6 text-center">
+                  <h3 className="text-balance text-base font-semibold">{filtered ? "Nenhuma carteira para os filtros selecionados" : "Nenhuma carteira vinculada"}</h3>
+                  {filtered ? (
+                    <Button type="button" variant="outline" className="h-11" onClick={() => navigate(defaultQuery)}>Mostrar todas as carteiras</Button>
+                  ) : (
+                    <Button asChild variant="outline" className="h-11"><Link href={operationalAccountsPath} prefetch={false}>Ver contas operacionais</Link></Button>
+                  )}
+                </div>
+              ) : result.isError && (
+                <div className="grid min-h-40 content-center justify-items-center gap-3 px-4 py-6 text-center">
+                  <h3 className="text-balance text-base font-semibold">Consulta de tarifas indisponível</h3>
+                  <Button type="button" variant="outline" className="h-11" onClick={() => void result.refetch()}>Tentar novamente</Button>
+                </div>
               )}
-            </div>
-          ) : result.isError && (
-            <div className="grid min-h-40 content-center justify-items-center gap-3 px-4 py-6 text-center">
-              <h3 className="text-balance text-base font-semibold">Consulta de tarifas indisponível</h3>
-              <Button type="button" variant="outline" className="h-11" onClick={() => void result.refetch()}>Tentar novamente</Button>
-            </div>
-          )}
-        </SkeletonReveal>
-        {data && data.pagination.total > 0 && <TablePagination {...data.pagination} busy={loading}
-          label="Paginação das tarifas" onPageChange={(page) => navigate({ ...query, page })} />}
-      </Card>
+            </SkeletonReveal>
+            {data && data.pagination.total > 0 && <TablePagination {...data.pagination} busy={loading}
+              label="Paginação das tarifas" onPageChange={(page) => navigate({ ...query, page })} />}
+          </Card>
+        </TabsContent>
+      </Tabs>
     </AdminPanel>
   );
 }

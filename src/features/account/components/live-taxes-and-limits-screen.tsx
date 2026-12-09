@@ -2,7 +2,7 @@
 
 import { useDevelopmentFeatures } from "@/providers/app-providers";
 
-import { useQuery } from "@tanstack/react-query";
+import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUpRight } from "lucide-react";
 import { PanelAmount } from "@/components/layout/panel-privacy";
 import { Button } from "@/components/ui/button";
@@ -14,11 +14,16 @@ import { providerLimitsHelp } from "@/lib/payment-providers";
 import type { z } from "zod";
 import { PixConditionsLayout, PixTermsList, PixTermsLoading, StatementFeesLink } from "./pix-conditions-layout";
 import { PixFeeCards } from "./pix-fee-cards";
+import { AutomaticWithdrawalLimitCard } from "./automatic-withdrawal-limit-card";
+import { accountWithdrawalLimitsKey } from "../automatic-withdrawal-limits";
 
 type PixTerms = Exclude<z.infer<typeof pixConditionsSchema>, { environment: null }>;
 
-export function LiveTaxesAndLimitsScreen({ merchantId }: { merchantId: string }) {
+export function LiveTaxesAndLimitsScreen({ merchantId, inSupport = false }: { merchantId: string; inSupport?: boolean }) {
   const development = useDevelopmentFeatures();
+  const client = useQueryClient();
+  const limitsQueryKey = accountWithdrawalLimitsKey(merchantId);
+  const refreshingLimits = useIsFetching({ queryKey: limitsQueryKey });
   const report = useQuery({
     queryKey: ["pix-conditions", merchantId],
     queryFn: ({ signal }) => requestPixGateway("/api/payments/pix/conditions", pixConditionsSchema, pixConditionsUnavailable, { signal }),
@@ -45,9 +50,13 @@ export function LiveTaxesAndLimitsScreen({ merchantId }: { merchantId: string })
       <PixConditionsLayout
         source={conditions?.environment === "sandbox" ? "Sandbox" : undefined}
         checkedAt={conditions?.checkedAt}
-        fees={conditions ? <><PixFeeCards data={conditions.fees} platformFees={conditions.platformFees} /><StatementFeesLink /></> : fallback}
-        limits={conditions ? <AccountLimits data={conditions} /> : fallback}
-        refresh={{ busy: report.isFetching, run: () => void report.refetch() }}
+        fees={conditions ? <><PixFeeCards data={conditions.fees} platformFees={conditions.platformFees}
+          sandbox={conditions.environment === "sandbox"} /><StatementFeesLink /></> : fallback}
+        limits={<><AutomaticWithdrawalLimitCard merchantId={merchantId} readOnly={inSupport} />{conditions ? <AccountLimits data={conditions} /> : fallback}</>}
+        refresh={{ busy: report.isFetching || refreshingLimits > 0, run: () => {
+          void report.refetch();
+          void client.invalidateQueries({ queryKey: limitsQueryKey });
+        } }}
       />
     </>
   );

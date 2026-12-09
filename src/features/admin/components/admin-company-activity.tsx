@@ -78,6 +78,7 @@ const eventLabels = {
   ACCOUNT_SUPPORT_ACCESSED: "Acesso de suporte à conta",
   ACCOUNT_SUPPORT_ACTION: "Solicitação durante o suporte",
   SLOPAY_PIX_PRICING_CHANGED: "Tarifa Pix do Slopay alterada",
+  PIX_AUTOMATIC_WITHDRAWAL_LIMIT: "Limites de saque automático atualizados",
   ASAAS_CONNECTION_CREATED: "Conta Sandbox vinculada",
   ASAAS_CREDENTIAL_ROTATED: "Credencial da conta atualizada",
   ASAAS_WEBHOOK_TOKEN_ROTATED: "Token de webhook renovado",

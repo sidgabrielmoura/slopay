@@ -19,7 +19,7 @@ function Promotion({ offer }: { offer: { cents: number; expiresAt: string | null
   );
 }
 
-function platformTerms(fee: PlatformPixFees["receipt"]): Parameters<typeof PixFeeCard>[0]["terms"] {
+function platformTerms(fee: NonNullable<PlatformPixFees["receipt"]>): Parameters<typeof PixFeeCard>[0]["terms"] {
   return [
     ["Tarifa fixa", <PanelAmount key="fixed" cents={fee.fixed} />],
     ["Percentual sobre o valor bruto", percentage.format(fee.percent / 1_000_000)],
@@ -28,17 +28,7 @@ function platformTerms(fee: PlatformPixFees["receipt"]): Parameters<typeof PixFe
   ];
 }
 
-export function PixFeeCards({ data, platformFees }: { data: PixFees | null; platformFees?: PlatformPixFees }) {
-  if (platformFees) return (
-    <div className="space-y-3">
-      <div className="grid min-w-0 gap-4 md:grid-cols-2">
-        <PixFeeCard direction="receive" terms={platformTerms(platformFees.receipt)} />
-        <PixFeeCard direction="withdraw" terms={platformTerms(platformFees.transfer)} />
-      </div>
-      <p className="text-sm text-muted-foreground">Tarifas do Slopay para sua conta. Consulte no extrato os valores cobrados em cada operação.</p>
-    </div>
-  );
-
+export function PixFeeCards({ data, platformFees, sandbox = false }: { data: PixFees | null; platformFees?: PlatformPixFees; sandbox?: boolean }) {
   const receive: Parameters<typeof PixFeeCard>[0]["terms"] = [];
   const withdraw: Parameters<typeof PixFeeCard>[0]["terms"] = [];
   const receipt = data?.receipt;
@@ -64,10 +54,16 @@ export function PixFeeCards({ data, platformFees }: { data: PixFees | null; plat
       withdraw.push(["Franquia mensal", quantity.format(transfer.monthlyFreeTransfers) + " Pix sem tarifa"]);
     }
   }
+  const label = sandbox ? "Tarifas do Slopay configuradas no Sandbox" : "Tarifas do Slopay para sua conta";
+  const emptyMessage = sandbox && platformFees ? "Tarifa ainda não configurada para o Sandbox." : undefined;
   return (
     <div className="grid min-w-0 gap-4 md:grid-cols-2">
-      <PixFeeCard direction="receive" terms={receive} />
-      <PixFeeCard direction="withdraw" terms={withdraw} />
+      <PixFeeCard direction="receive" emptyMessage={emptyMessage}
+        source={platformFees?.receipt ? label : sandbox && receive.length ? "Tarifa do provedor" : undefined}
+        terms={platformFees?.receipt ? platformTerms(platformFees.receipt) : receive} />
+      <PixFeeCard direction="withdraw" emptyMessage={emptyMessage}
+        source={platformFees?.transfer ? label : sandbox && withdraw.length ? "Tarifa do provedor" : undefined}
+        terms={platformFees?.transfer ? platformTerms(platformFees.transfer) : withdraw} />
     </div>
   );
 }

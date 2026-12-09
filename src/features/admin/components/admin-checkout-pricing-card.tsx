@@ -70,9 +70,9 @@ function CheckoutPricingForm({ pricing, onSaved }: { pricing: CheckoutPricing; o
   return (
     <>
       <form onSubmit={openReview} className="grid min-w-0 gap-4">
-        <div className="grid min-w-0 gap-4 lg:grid-cols-2">
+        <div className="grid min-w-0 gap-x-6 gap-y-5 xl:grid-cols-2">
           {paymentMethods.map(({ label, fee, discount }) => (
-            <fieldset key={fee} className="grid min-w-0 content-start gap-4 border-t border-border pt-3">
+            <fieldset key={fee} className="grid min-w-0 content-start gap-4 rounded-lg border border-border px-4 pb-4 pt-3">
               <legend className="pr-3 text-sm font-semibold">{label}</legend>
               <div className="grid min-w-0 gap-3 sm:grid-cols-2">
                 <div className="grid min-w-0 gap-2">
@@ -98,7 +98,9 @@ function CheckoutPricingForm({ pricing, onSaved }: { pricing: CheckoutPricing; o
             </fieldset>
           ))}
         </div>
-        <Button ref={reviewButton} type="submit" className="h-11 justify-self-start" disabled={!changed}>Revisar condições</Button>
+        <div className="flex justify-end border-t border-border pt-4">
+          <Button ref={reviewButton} type="submit" className="h-11" disabled={!changed}>Revisar condições</Button>
+        </div>
       </form>
       {review && <IntegrationConfirmationDialog
         scope={`checkout-pricing:${JSON.stringify(review)}`}

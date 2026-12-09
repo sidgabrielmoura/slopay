@@ -1,18 +1,26 @@
 import { z } from "zod";
 import { integrationProofSchema, type IntegrationProof } from "./integration-proof";
 
-export const sandboxKeyPermissions = {
+const pixKeyPermissions = {
   "pix:charges:read": "Consultar cobranças e QR Codes",
   "pix:charges:create": "Criar cobranças Pix",
   "pix:withdrawals:request": "Solicitar saques para aprovação",
   "pix:withdrawals:read": "Consultar saques da integração",
 } as const;
 
-export const integrationKeyPermissions = {
-  ...sandboxKeyPermissions,
+export const automaticWithdrawalPermission = "pix:withdrawals:automatic";
+export const sandboxKeyPermissions = {
+  ...pixKeyPermissions,
+  [automaticWithdrawalPermission]: "Enviar saques Pix automaticamente dentro dos limites",
+} as const;
+
+export const liveKeyPermissions = {
+  ...pixKeyPermissions,
   "checkouts:create": "Criar links de checkout",
   "checkouts:read": "Consultar checkouts da integração",
 } as const;
+
+export const integrationKeyPermissions = { ...liveKeyPermissions, ...sandboxKeyPermissions } as const;
 
 const scope = z.enum(Object.keys(integrationKeyPermissions) as (keyof typeof integrationKeyPermissions)[]);
 export const sandboxKeyId = z.uuid();
@@ -41,6 +49,7 @@ export const issuedKeySchema = sandboxKeySchema.extend({ secret: z.string().rege
 export const sandboxKeysSchema = z.array(sandboxKeySchema);
 export const sandboxIntegrationStatusSchema = z.object({
   environment: z.enum(["sandbox", "live"]),
+  automaticWithdrawalsAvailable: z.boolean().optional(),
   company: z.object({ id: z.uuid(), legalName: z.string(), cnpj: z.string().nullable() }).nullable(),
   verifiedAt: z.iso.datetime().nullable(),
 });

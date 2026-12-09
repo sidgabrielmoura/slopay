@@ -3,7 +3,7 @@
 import { useCallback, useRef } from "react";
 import { ApiError } from "@/lib/api-client";
 import {
-  turnstileChallengeMessage, turnstileScriptUrl, turnstileSiteKey, turnstileUnavailableMessage, type TurnstileAction,
+  turnstileChallengeMessage, turnstileScriptUrl, turnstileSiteKey, type TurnstileAction,
 } from "@/lib/turnstile";
 
 type TurnstileOptions = {
@@ -19,7 +19,7 @@ type TurnstileOptions = {
   "refresh-expired": "never";
   "refresh-timeout": "never";
   callback: (token: string) => void;
-  "error-callback": () => true;
+  "error-callback": (code: string) => true;
   "expired-callback": () => void;
   "timeout-callback": () => void;
   "unsupported-callback": () => void;
@@ -42,7 +42,10 @@ const scriptTimeoutMs = 10_000;
 const challengeTimeoutMs = 120_000;
 let loader: Promise<TurnstileApi> | null = null;
 
-const unavailable = () => new ApiError(turnstileUnavailableMessage, 503, "TURNSTILE_UNAVAILABLE");
+const unavailable = () => new ApiError(
+  "Não foi possível carregar a verificação de segurança no navegador. Recarregue a página ou tente em outro navegador.",
+  503, "TURNSTILE_WIDGET_UNAVAILABLE",
+);
 const rejected = () => new ApiError(turnstileChallengeMessage, 403, "TURNSTILE_REJECTED");
 
 function loadTurnstile() {
@@ -103,7 +106,11 @@ async function executeChallenge(api: TurnstileApi, element: HTMLDivElement, site
           size: (element.parentElement?.clientWidth ?? 320) < 320 ? "compact" : "flexible",
           retry: "never", "response-field": false, "refresh-expired": "never", "refresh-timeout": "never",
           callback: resolve,
-          "error-callback": () => { fail(); return true; },
+          "error-callback": (code) => {
+            if (code === "200500") reject(unavailable());
+            else fail();
+            return true;
+          },
           "expired-callback": fail,
           "timeout-callback": fail,
           "unsupported-callback": () => reject(unavailable()),

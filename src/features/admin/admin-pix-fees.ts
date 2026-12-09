@@ -61,6 +61,12 @@ export function pixFeesParams(query: PixFeesQuery) {
   return params.size ? "?" + params : "";
 }
 
+export function adminPixFeeWalletsHref(query: PixFeesQuery) {
+  const params = new URLSearchParams(pixFeesParams(query));
+  params.set("aba", "carteiras");
+  return adminPixFeesPath + "?" + params.toString();
+}
+
 export const adminPixFeesListKey = (userId: string) => ["admin-pix-fees", userId] as const;
 export const adminPixFeeDetailKey = (userId: string, id: string) => ["admin-pix-fee-account", userId, id] as const;
 

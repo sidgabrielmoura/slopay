@@ -85,7 +85,9 @@ export function PixTermsList({ terms }: { terms: readonly Term[] }) {
   );
 }
 
-export function PixFeeCard({ direction, terms }: { direction: "receive" | "withdraw"; terms: Term[] }) {
+export function PixFeeCard({ direction, terms, emptyMessage = "Tarifa indisponível na consulta atual.", source }: {
+  direction: "receive" | "withdraw"; terms: Term[]; emptyMessage?: string; source?: string;
+}) {
   const Icon = direction === "receive" ? ArrowDownLeft : ArrowUpRight;
   return (
     <Card className="min-w-0">
@@ -99,8 +101,9 @@ export function PixFeeCard({ direction, terms }: { direction: "receive" | "withd
         </div>
       </CardHeader>
       <CardContent className="px-5 pb-4">
+        {source && <p className="border-b border-border pb-2 text-xs text-muted-foreground">{source}</p>}
         {terms.length ? <PixTermsList terms={terms} /> : (
-          <p className="border-t border-border py-3 text-sm text-muted-foreground">Tarifa indisponível na consulta atual.</p>
+          <p className="border-t border-border py-3 text-sm text-muted-foreground">{emptyMessage}</p>
         )}
       </CardContent>
     </Card>

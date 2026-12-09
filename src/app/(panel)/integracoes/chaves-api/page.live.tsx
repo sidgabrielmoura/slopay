@@ -17,19 +17,20 @@ export default async function ApiKeysPage({ searchParams }: { searchParams: Prom
   const requested = typeof pagina === "string" && /^[1-9]\d*$/.test(pagina) ? Number(pagina) : 1;
   const page = Number.isSafeInteger(requested) ? requested : 1;
   return <LiveIntegrationPage path={apiKeysPath}>
-    {user => <LiveKeys canManage={canActInSupport(user.support, "integrations")} page={page} />}
+    {user => <LiveKeys canManage={canActInSupport(user.support, "integrations")} userInSupport={Boolean(user.support)} page={page} />}
   </LiveIntegrationPage>;
 }
 
-async function LiveKeys({ canManage, page }: { canManage: boolean; page: number }) {
+async function LiveKeys({ canManage, userInSupport, page }: { canManage: boolean; userInSupport: boolean; page: number }) {
   const development = developmentFeaturesEnabled();
   const result = await loadIntegrationKeys(development ? "sandbox" : "live", page);
   if (result.state === "ready") {
     return <SandboxIntegrationKeysScreen key={result.company.id} companyName={result.company.legalName}
-      keys={result.keys} pagination={result.pagination} development={development} apiOrigin={publicIntegrationApiOrigin()} canManage={canManage} />;
+      keys={result.keys} pagination={result.pagination} development={development} apiOrigin={publicIntegrationApiOrigin()} canManage={canManage}
+      automaticWithdrawalsAvailable={result.automaticWithdrawalsAvailable && !userInSupport} />;
   }
   return (
-    <div className="mx-auto grid w-full min-w-0 max-w-6xl gap-6">
+    <div className="mx-auto grid w-full min-w-0 gap-6">
       <IntegrationHeading title="Chaves de API" description="Gerencie o acesso das aplicações à conta da sua empresa." />
       <Card>
         <Empty className="rounded-none border-0" icon={<KeyRound aria-hidden="true" />}

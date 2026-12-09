@@ -21,7 +21,7 @@ import { providerLimitsHelp, walletProviderLabels } from "@/lib/payment-provider
 import { formatCNPJ } from "@/lib/validators";
 import { balancePositionsPath } from "../admin-balance-positions";
 import { operationalAccountsPath } from "../admin-operational-accounts";
-import { adminPixFeeDetailKey, adminPixFees, adminPixFeesListKey, adminPixFeesPath, pixFeesParams, pixFeesQueryFrom } from "../admin-pix-fees";
+import { adminPixFeeDetailKey, adminPixFees, adminPixFeesListKey, adminPixFeeWalletsHref, pixFeesQueryFrom } from "../admin-pix-fees";
 import { retryAdminRead } from "../admin-query";
 import { OperationalStatusBadge } from "./admin-operational-accounts-screen";
 import { AdminPanel, type AdminIdentity } from "./layout/admin-panel";
@@ -29,7 +29,7 @@ import { AdminPanel, type AdminIdentity } from "./layout/admin-panel";
 export function AdminPixFeeAccountScreen({ user, accountId }: { user: AdminIdentity; accountId: string }) {
   const { can } = useAdminAccess();
   const development = useDevelopmentFeatures();
-  const back = adminPixFeesPath + pixFeesParams(pixFeesQueryFrom(useSearchParams()));
+  const back = adminPixFeeWalletsHref(pixFeesQueryFrom(useSearchParams()));
   const client = useQueryClient();
   const key = adminPixFeeDetailKey(user.id, accountId);
   const result = useQuery({
@@ -53,7 +53,7 @@ export function AdminPixFeeAccountScreen({ user, accountId }: { user: AdminIdent
     <AdminPanel user={user}>
       <div className="grid min-w-0 gap-5">
         <Button asChild variant="ghost" className="-ml-2 h-11 w-fit">
-          <Link href={back} prefetch={false}><ArrowLeft aria-hidden="true" /> Taxas e limites</Link>
+          <Link href={back} prefetch={false}><ArrowLeft aria-hidden="true" /> Tarifas por carteira</Link>
         </Button>
         <ToastNotice message={refresh.error?.message ?? result.error?.message} />
         {result.isLoading && <span role="status" className="sr-only">Carregando tarifas da carteira</span>}

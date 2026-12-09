@@ -28,7 +28,7 @@ export const pixFeesSchema = z.object({
 export type PixFees = z.infer<typeof pixFeesSchema>;
 
 const platformPixFeeSchema = z.object({ fixed: cents, minimum: cents, percent: cents.max(1_000_000), monthly: cents });
-const platformPixFeesSchema = z.object({ receipt: platformPixFeeSchema, transfer: platformPixFeeSchema });
+const platformPixFeesSchema = z.object({ receipt: platformPixFeeSchema.nullable(), transfer: platformPixFeeSchema.nullable() });
 export type PlatformPixFees = z.infer<typeof platformPixFeesSchema>;
 
 export const pixConditionsSchema = z.union([

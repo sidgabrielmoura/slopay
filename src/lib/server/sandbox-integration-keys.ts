@@ -41,6 +41,7 @@ export async function loadIntegrationKeys(environment: "sandbox" | "live", reque
       keys: keys.data.slice((page - 1) * pageSize, page * pageSize),
       pagination: { page, pageSize, total },
       company: status.data.company,
+      automaticWithdrawalsAvailable: environment === "sandbox" || status.data.automaticWithdrawalsAvailable === true,
     } as const;
   } catch {
     return { state: "unavailable" } as const;

@@ -17,7 +17,7 @@ export default async function TaxesAndLimitsPage({ searchParams }: {
   return (
     <MerchantPanel user={user}>
       {user.role === "MERCHANT" ? (
-        <LiveTaxesAndLimitsScreen key={user.id} merchantId={user.id} />
+        <LiveTaxesAndLimitsScreen key={user.id} merchantId={user.id} inSupport={Boolean(user.support)} />
       ) : (
         <PanelHeading title="Taxas e limites" description="A consulta das condições Pix está disponível para o perfil de lojista." />
       )}
