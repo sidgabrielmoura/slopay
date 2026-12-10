@@ -36,6 +36,7 @@ const withdrawalMessages: Partial<Record<string, string>> = {
   PIX_WITHDRAWAL_LIMIT: "O valor excede o limite de saque da conta.",
   PIX_WITHDRAWAL_BATCH_NOT_FOUND: "Lote não encontrado.",
   PIX_WITHDRAWAL_UNAVAILABLE: "Nenhuma carteira de origem está disponível para este saque.",
+  PIX_WITHDRAWAL_FEE_NOT_COVERED: "A tarifa de saque do Slopay não cobre a tarifa da carteira de pagamentos. Fale com o suporte.",
 };
 
 export async function forwardWithdrawalRequest(

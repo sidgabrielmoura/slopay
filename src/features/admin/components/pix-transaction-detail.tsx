@@ -26,7 +26,10 @@ import {
 import { retryAdminRead } from "../admin-query";
 import { adminBatchesPath } from "../admin-withdrawal-batches";
 import { PixChargeDetails } from "./admin-pix-charge-detail";
+import { withdrawalReviewHref } from "../admin-withdrawal-review";
+import { useAdminAccess } from "./admin-access-provider";
 import { AdminPixCostReview } from "./admin-pix-cost-review";
+import { AdminPixDispatchReview } from "./admin-pix-dispatch-review";
 import { CompanyField } from "./company-display";
 import { MovementBalanceFields } from "./movement-balance-fields";
 import { PixPayerFields } from "./pix-payer-fields";
@@ -82,6 +85,8 @@ function TransactionFacts({ item, onOpen, onScope, onRecorded }: {
   onRecorded: () => void;
 }) {
   const { companyId, accountId, originalId } = item;
+  const { can } = useAdminAccess();
+  const dispatchReview = (item.kind === "WITHDRAW" || item.kind === "BATCH") && item.preDispatchReview === true;
   return (
     <div className="grid min-w-0 gap-5 divide-y divide-border [&>section]:pb-5 [&>section:last-child]:pb-0">
       <section className="grid min-w-0 gap-3">
@@ -119,6 +124,14 @@ function TransactionFacts({ item, onOpen, onScope, onRecorded }: {
         </dl>
       </section>
       {item.balance && <MovementBalanceFields balance={item.balance} />}
+      {dispatchReview && <section className="grid min-w-0 gap-3">
+        <AdminPixDispatchReview key={item.id} operationId={item.id} onDecided={onRecorded} />
+        {can("admin.approvals.read") && <p className="text-pretty text-sm text-muted-foreground">
+          Você também pode decidir pela fila em{" "}
+          <Link href={withdrawalReviewHref()} prefetch={false} className="font-medium text-primary underline-offset-4 hover:underline">
+            Aprovações de saque → Revisão operacional</Link>.
+        </p>}
+      </section>}
       {item.tariffInCents != null && item.providerCostReviewAvailable && <AdminPixCostReview key={item.id}
         operationId={item.id} tariffInCents={item.tariffInCents} costInCents={item.providerCostInCents} canSubmit
         onRecorded={onRecorded} />}
