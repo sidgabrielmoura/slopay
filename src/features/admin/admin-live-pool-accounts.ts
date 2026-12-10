@@ -11,7 +11,9 @@ import { efiCredentialsSchema } from "./admin-efi-credentials";
 import { interCredentialsSchema } from "./admin-inter-credentials";
 import { mercadoPagoLiveCredentialsSchema, mercadoPagoSellerId } from "./admin-mercado-pago-credentials";
 import { wooviAccountId, wooviCredentialsSchema } from "./admin-woovi-credentials";
-import { pagBankPoolDraft, poolEligibleList, poolOwnersList, poolUpdated, type LivePoolPolicyInput } from "./admin-pool-accounts";
+import {
+  pagBankPoolDraft, poolEligibleList, poolOwnersList, poolOwnersParams, poolUpdated, type LivePoolPolicyInput, type PoolOwnersFilter,
+} from "./admin-pool-accounts";
 
 const endpoint = "/api/admin/live-pool-accounts";
 const account = z.object({ id: z.uuid(), name: z.string(), walletId: z.union([z.uuid(), mercadoPagoSellerId, wooviAccountId]),
@@ -211,8 +213,8 @@ export const livePoolControls = {
   settingsOptions: (draft: LiveWalletRoutingSettings) => liveOptions("wallet-routing", draft),
   settingsApply: (draft: LiveWalletRoutingSettings, confirmation: string, proof: IntegrationProof) =>
     liveApply("wallet-routing", draft, confirmation, proof),
-  owners: (page: number, search: string, signal: AbortSignal) =>
-    requestPixGateway(endpoint + "/owners?" + new URLSearchParams({ page: String(page), search }), poolOwnersList, livePoolUnavailable, { signal }),
+  owners: (filter: PoolOwnersFilter, signal: AbortSignal) =>
+    requestPixGateway(endpoint + "/owners?" + poolOwnersParams(filter), poolOwnersList, livePoolUnavailable, { signal }),
   eligible: (signal: AbortSignal) =>
     requestPixGateway(endpoint + "/eligible", poolEligibleList, livePoolUnavailable, { signal }),
   routingOptions: (id: string, draft: LivePoolPolicyInput) => liveOptions("routing", routingInput(id, draft)),

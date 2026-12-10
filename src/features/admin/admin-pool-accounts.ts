@@ -25,7 +25,18 @@ const webhookPath = z.union([
 export const poolPage = z.coerce.number().int().min(1).max(10_000);
 export const poolOwnerSearch = z.string().trim().max(120).regex(/^[^\p{Cc}\p{Cf}]*$/u);
 export const poolAccountsQuery = z.strictObject({ page: poolPage.default(1) });
-export const poolOwnersQuery = poolAccountsQuery.extend({ search: poolOwnerSearch.default("") });
+export const poolOwnerModeFilter = z.enum(["RANDOM", "FIXED", "RESTRICTED"]);
+/** RANDOM lists owners without their own rule, so it cannot be combined with a wallet. */
+export const poolOwnersQuery = poolAccountsQuery.extend({
+  search: poolOwnerSearch.default(""), mode: poolOwnerModeFilter.optional(), walletId: z.uuid().optional(),
+}).refine(({ mode, walletId }) => !walletId || mode !== "RANDOM");
+export type PoolOwnersFilter = { page: number; search: string; mode?: z.infer<typeof poolOwnerModeFilter>; walletId?: string };
+export function poolOwnersParams({ page, search, mode, walletId }: PoolOwnersFilter) {
+  const params = new URLSearchParams({ search, page: String(page) });
+  if (mode) params.set("mode", mode);
+  if (mode && mode !== "RANDOM" && walletId) params.set("walletId", walletId);
+  return params;
+}
 
 const walletId = z.union([id, mercadoPagoSellerId, z.string().regex(/^pgb_[a-f0-9]{60}$/), wooviAccountId]);
 const poolAccountChoice = z.object({ id, name, walletId, active: z.boolean(), providerCode: walletProviderSchema.optional() });
@@ -106,6 +117,11 @@ function validPoolPolicy({ mode, accountIds, withdrawal }: z.infer<typeof poolPo
 export const poolPolicyInput = poolPolicy.refine(validPoolPolicy);
 export const poolPolicyProof = poolPolicy.extend({ proof: integrationProofSchema }).refine(validPoolPolicy);
 export const poolUpdated = z.object({ updated: z.literal(true) });
+export const poolDeleteDraft = z.strictObject({
+  reason: z.string().trim().min(1).max(600).regex(/^(?:[^\p{Cc}\p{Cf}]|[\r\n])*$/u),
+});
+export const poolDeleteProof = poolDeleteDraft.extend({ proof: integrationProofSchema });
+export const poolDeleted = z.object({ deleted: z.literal(true) });
 /** `null` removes the Mercado Pago webhook secret; the access token stays as it is. */
 export const poolWebhookSecretInput = z.strictObject({ webhookSecret: mercadoPagoWebhookSecret.nullable() });
 export const poolWebhookSecretProof = poolWebhookSecretInput.extend({ proof: integrationProofSchema });
@@ -155,8 +171,12 @@ function post(body: object, timeoutMs?: number) {
 export const poolAccounts = {
   list: (page: number, signal: AbortSignal) =>
     requestPixGateway(`${api}?page=${page}`, poolAccountsList, poolAccountsUnavailable, { signal }),
-  owners: (page: number, search: string, signal: AbortSignal) =>
-    requestPixGateway(`${api}/owners?${new URLSearchParams({ search, page: String(page) })}`, poolOwnersList, poolOwnersUnavailable, { signal }),
+  owners: (filter: PoolOwnersFilter, signal: AbortSignal) =>
+    requestPixGateway(`${api}/owners?${poolOwnersParams(filter)}`, poolOwnersList, poolOwnersUnavailable, { signal }),
+  deleteOptions: (id: string, reason: string) =>
+    requestPixGateway(`${api}/${id}/delete/options`, passkeyOptionsSchema, "Não foi possível preparar a exclusão.", post({ reason })),
+  delete: (id: string, reason: string, proof: IntegrationProof) =>
+    requestPixGateway(`${api}/${id}/delete`, poolDeleted, "Não foi possível excluir a carteira.", post({ reason, proof })),
   eligible: (signal: AbortSignal) =>
     requestPixGateway(`${api}/eligible`, poolEligibleList, poolAccountsUnavailable, { signal }),
   registrationOptions: (data: PoolAccountInput) =>

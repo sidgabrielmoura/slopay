@@ -84,7 +84,7 @@ function WalletPositionRow({ item, writable, canRotate, refreshingId, refreshBal
   const canConfigure = !item.closedAt && !registrationOnly && can("admin.wallets.configure");
   const canRotateKey = !item.closedAt && canRotate && can("admin.wallets.rotate");
   const canClose = !item.closedAt && !pagBank && item.providerCode !== "MERCADO_PAGO" && can("admin.wallets.close");
-  const canDelete = Boolean(item.closedAt) && can("admin.wallets.delete");
+  const canDelete = can("admin.wallets.delete");
   const nextDialog = useRef<WalletChange | null>(null);
   const withdrawalStatus = item.withdrawalStatus && ruleStatusLabels[item.withdrawalStatus];
   const canChangeRouting = canConfigure && item.defaultRoutingEnabled !== undefined && item.paused !== undefined;
@@ -184,7 +184,7 @@ function WalletPositionRow({ item, writable, canRotate, refreshingId, refreshBal
             </Button>}
             {canDelete && <Button type="button" variant="ghost" className={actionClass + " text-destructive"} disabled={!writable}
               onClick={() => review({ type: "delete", wallet: item })}>
-              <Trash2 aria-hidden="true" />Excluir permanentemente
+              <Trash2 aria-hidden="true" />Excluir carteira
             </Button>}
             {(canRefresh || canConfigure || canRotateKey || canClose || canDelete) &&
               (can("admin.movements.read") || (!registrationOnly && can("admin.fees.read"))) && <div className="border-t border-border" />}

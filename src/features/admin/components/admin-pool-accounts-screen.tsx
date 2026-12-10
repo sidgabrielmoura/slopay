@@ -4,8 +4,9 @@ import { useId, useRef, useState, type MouseEvent, type ReactNode } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { EllipsisVertical, Pause, Play, Plus, Wallet } from "lucide-react";
-import { FilterInput, FilterSheet, applySearchFilters } from "@/components/shared/filter-sheet";
+import { EllipsisVertical, Pause, Play, Plus, Trash2, Wallet } from "lucide-react";
+import { z } from "zod";
+import { FilterInput, FilterSelect, FilterSheet, applySearchFilters } from "@/components/shared/filter-sheet";
 import { OperationalDataUnavailable } from "@/components/shared/operational-data-unavailable";
 import { TablePagination } from "@/components/shared/table-pagination";
 import { Badge } from "@/components/ui/badge";
@@ -21,8 +22,9 @@ import { formatDateTime } from "@/lib/dates";
 import { openingsPath } from "../account-openings";
 import { walletsHref, type WalletView } from "../admin-balance-positions";
 import {
-  poolAccounts, poolModeLabels, poolOperationLabels, poolOwnerSearch, poolPage, type PoolAccount, type PoolOwner,
+  poolAccounts, poolModeLabels, poolOperationLabels, poolOwnerModeFilter, poolOwnerSearch, poolPage, type PoolAccount, type PoolOwner,
 } from "../admin-pool-accounts";
+import { AdminWalletRemovalDialog } from "./admin-wallet-removal-dialog";
 import { retryAdminRead } from "../admin-query";
 import { CompanyField, CompanyReadError, CompanyRowsSkeleton } from "./company-display";
 import { AdminPanel, type AdminIdentity } from "./layout/admin-panel";
@@ -42,11 +44,16 @@ import { AdminApprovalRulesScreen } from "./admin-approval-rules-screen";
 import { useAdminAccess } from "./admin-access-provider";
 
 type Dialog = { type: "register"; providers: WalletProviderCode[] }
-  | { type: "status" | "webhook-secret" | "pagbank-payout" | "operation-mode"; account: PoolAccount }
+  | { type: "status" | "webhook-secret" | "pagbank-payout" | "operation-mode" | "delete"; account: PoolAccount }
   | { type: "default-routing"; account: PoolAccount; enabled: boolean }
   | { type: "policy"; owner: PoolOwner };
 type OpenDialog = (trigger: HTMLButtonElement, dialog: Dialog) => void;
-type OwnerFilter = { page: number; search: string };
+type OwnerMode = "ALL" | z.infer<typeof poolOwnerModeFilter>;
+type OwnerFilter = { page: number; search: string; mode: OwnerMode; walletId: string };
+const ownerModeOptions = [
+  { value: "ALL", label: "Todas" }, { value: "RANDOM", label: "Sorteio padrão" },
+  { value: "FIXED", label: "Fixo" }, { value: "RESTRICTED", label: "Restrito" },
+];
 const tableHead = "border-t border-border bg-muted/50 text-xs font-medium text-muted-foreground";
 
 const walletViews = [
@@ -68,7 +75,9 @@ export function AdminWalletsScreen({ user, development }: { user: AdminIdentity;
   const tabs = development ? [...walletViews, ...sandboxViews] : walletViews;
   const view = tabs.find(tab => tab.value === params.get("aba"))?.value ?? "saldos";
   const pageNumber = poolPage.catch(1).parse(params.get("page"));
-  const ownerFilter: OwnerFilter = { search: poolOwnerSearch.catch("").parse(params.get("search")), page: pageNumber };
+  const ownerMode: OwnerMode = poolOwnerModeFilter.safeParse(params.get("mode")).data ?? "ALL";
+  const ownerFilter: OwnerFilter = { search: poolOwnerSearch.catch("").parse(params.get("search")), page: pageNumber, mode: ownerMode,
+    walletId: ownerMode === "FIXED" || ownerMode === "RESTRICTED" ? z.uuid().catch("").parse(params.get("walletId")) : "" };
 
   function navigate(tab: WalletView, filters?: URLSearchParams) {
     window.history.replaceState(null, "", walletsHref(tab, filters));
@@ -78,6 +87,8 @@ export function AdminWalletsScreen({ user, development }: { user: AdminIdentity;
     const filters = new URLSearchParams();
     if (next.page > 1) filters.set("page", String(next.page));
     if (next.search) filters.set("search", next.search);
+    if (next.mode !== "ALL") filters.set("mode", next.mode);
+    if (next.walletId && next.mode !== "ALL" && next.mode !== "RANDOM") filters.set("walletId", next.walletId);
     navigate("roteamento", filters);
   }
   const [dialog, setDialog] = useState<Dialog | null>(null);
@@ -129,6 +140,8 @@ export function AdminWalletsScreen({ user, development }: { user: AdminIdentity;
       {dialog?.type === "operation-mode" && <PoolOperationDialog account={dialog.account} {...dialogCallbacks} />}
       {dialog?.type === "webhook-secret" && <PoolWebhookSecretDialog account={dialog.account} {...dialogCallbacks} />}
       {development && dialog?.type === "pagbank-payout" && <PagBankPayoutDialog account={dialog.account} {...dialogCallbacks} />}
+      {dialog?.type === "delete" && <AdminWalletRemovalDialog operation="sandbox-delete" wallet={dialog.account}
+        onClose={dialogCallbacks.onClose} onSuccess={dialogCallbacks.onChange} restoreFocus={dialogCallbacks.restoreFocus} />}
       {dialog?.type === "policy" && <PoolPolicyDialog owner={dialog.owner} adminId={user.id} development={development} {...dialogCallbacks} />}
     </AdminPanel>
   );
@@ -148,6 +161,7 @@ function PoolAccountList({ adminId, page, setPage, show, development }: {
   const writable = development && data?.available === true && !result.isError && !result.isPlaceholderData;
   const canRegister = writable && can("admin.wallets.register");
   const canConfigure = can("admin.wallets.configure");
+  const canDelete = can("admin.wallets.delete");
 
   function registration(event: MouseEvent<HTMLButtonElement>) {
     if (data) show(event.currentTarget, { type: "register", providers: data.registrationProviders });
@@ -171,7 +185,7 @@ function PoolAccountList({ adminId, page, setPage, show, development }: {
           {result.isError && <p role="alert" className="px-5 pb-3 text-sm text-destructive">{result.error.message}</p>}
           {!data.available ? <PoolUnavailable /> : <>
             <div aria-busy={result.isPlaceholderData}>
-              {data.items.length > 0 ? <AccountRows items={data.items} writable={writable} canConfigure={canConfigure} show={show} /> : (
+              {data.items.length > 0 ? <AccountRows items={data.items} writable={writable} canConfigure={canConfigure} canDelete={canDelete} show={show} /> : (
                 <Empty title="Nenhuma conta bolsão cadastrada" description="Cadastre a primeira carteira do Slopay para habilitar o roteamento."
                   className="min-h-52 animate-none rounded-none border-0 border-t"
                   icon={<Wallet aria-hidden="true" />}
@@ -186,9 +200,10 @@ function PoolAccountList({ adminId, page, setPage, show, development }: {
   );
 }
 
-function AccountRows({ items, writable, canConfigure, show }: {
-  items: PoolAccount[]; writable: boolean; canConfigure: boolean; show: OpenDialog;
+function AccountRows({ items, writable, canConfigure, canDelete, show }: {
+  items: PoolAccount[]; writable: boolean; canConfigure: boolean; canDelete: boolean; show: OpenDialog;
 }) {
+  const actions = canConfigure || canDelete;
   const status = (entry: PoolAccount) => <Badge variant={entry.active ? "success" : "warning"}>{entry.active ? "Ativa" : "Pausada"}</Badge>;
   const identity = (entry: PoolAccount) => <div className="grid min-w-0 gap-1">
     <span className="wrap-anywhere font-medium">{entry.name}</span>
@@ -227,7 +242,7 @@ function AccountRows({ items, writable, canConfigure, show }: {
             <th scope="col" className="w-[33%] px-3 py-3">Confirmação</th>
             <th scope="col" className="w-[14%] px-3 py-3">Verificada em</th>
             <th scope="col" className="w-[12%] px-3 py-3">Situação</th>
-            {canConfigure && <th scope="col" className="px-5 py-3 text-right">Ações</th>}
+            {actions && <th scope="col" className="px-5 py-3 text-right">Ações</th>}
           </tr>
         </thead>
         <tbody className="divide-y divide-border">
@@ -236,7 +251,8 @@ function AccountRows({ items, writable, canConfigure, show }: {
             <td className="px-3 py-3 text-muted-foreground">{confirmation(entry)}</td>
             <td className="px-3 py-3 tabular-nums text-muted-foreground">{formatDateTime(entry.verifiedAt, "date-only")}</td>
             <td className="px-3 py-3">{status(entry)}</td>
-            {canConfigure && <td className="px-5 py-3 text-right"><PoolAccountActions account={entry} writable={writable} show={show} /></td>}
+            {actions && <td className="px-5 py-3 text-right"><PoolAccountActions account={entry} writable={writable} show={show}
+              canConfigure={canConfigure} canDelete={canDelete} /></td>}
           </tr>)}
         </tbody>
       </table>
@@ -246,14 +262,17 @@ function AccountRows({ items, writable, canConfigure, show }: {
           <dl>
             <CompanyField label="Confirmação">{confirmation(entry)}</CompanyField>
           </dl>
-          {canConfigure && <div className="justify-self-end"><PoolAccountActions account={entry} writable={writable} show={show} /></div>}
+          {actions && <div className="justify-self-end"><PoolAccountActions account={entry} writable={writable} show={show}
+            canConfigure={canConfigure} canDelete={canDelete} /></div>}
         </li>)}
       </ul>
     </>
   );
 }
 
-function PoolAccountActions({ account, writable, show }: { account: PoolAccount; writable: boolean; show: OpenDialog }) {
+function PoolAccountActions({ account, writable, show, canConfigure, canDelete }: {
+  account: PoolAccount; writable: boolean; show: OpenDialog; canConfigure: boolean; canDelete: boolean;
+}) {
   const switchId = useId();
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLButtonElement>(null);
@@ -279,7 +298,7 @@ function PoolAccountActions({ account, writable, show }: { account: PoolAccount;
         onCloseAutoFocus={(event) => {
           if (openingDialog.current) { event.preventDefault(); openingDialog.current = false; }
         }}>
-        <div className="flex min-h-11 items-center gap-1 rounded-md px-2">
+        {canConfigure && <><div className="flex min-h-11 items-center gap-1 rounded-md px-2">
           <label htmlFor={switchId} className="flex min-h-11 items-center text-sm font-medium">Sorteio padrão</label>
           <HelpTooltip label="Como funciona o sorteio padrão">
             Com o sorteio padrão desligado, esta carteira só pode operar para os titulares que a selecionaram em Conta fixa ou Sorteio restrito.
@@ -295,7 +314,14 @@ function PoolAccountActions({ account, writable, show }: { account: PoolAccount;
           onClick={() => confirm({ type: "status", account })}>
           {account.active ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
           {account.active ? "Pausar carteira" : "Reativar carteira"}
-        </Button>
+        </Button></>}
+        {canDelete && <>
+          {canConfigure && <div className="border-t border-border" />}
+          <Button type="button" variant="ghost" className="h-11 justify-start text-destructive" disabled={!writable}
+            onClick={() => confirm({ type: "delete", account })}>
+            <Trash2 aria-hidden="true" />Excluir carteira
+          </Button>
+        </>}
       </PopoverContent>
     </Popover>
   );
@@ -305,16 +331,29 @@ function PoolOwnerList({ adminId, filter, setFilter, show, development }: {
   adminId: string; filter: OwnerFilter; setFilter: (filter: OwnerFilter) => void; show: OpenDialog; development: boolean;
 }) {
   const { can } = useAdminAccess();
+  const filterKey = [filter.search, filter.mode, filter.walletId].join("|");
   const result = useQuery({
-    queryKey: ["admin-pool-accounts", adminId, "owners", development, filter.search, filter.page],
-    queryFn: ({ signal }) => (development ? poolAccounts : livePoolControls).owners(filter.page, filter.search, signal),
-    placeholderData: (previous, prior) => prior?.queryKey[1] === adminId && prior.queryKey[4] === filter.search ? previous : undefined,
+    queryKey: ["admin-pool-accounts", adminId, "owners", development, filterKey, filter.page],
+    queryFn: ({ signal }) => (development ? poolAccounts : livePoolControls).owners({
+      page: filter.page, search: filter.search,
+      ...(filter.mode !== "ALL" && { mode: filter.mode }), ...(filter.walletId && { walletId: filter.walletId }),
+    }, signal),
+    placeholderData: (previous, prior) => prior?.queryKey[1] === adminId && prior.queryKey[4] === filterKey ? previous : undefined,
     staleTime: 15_000, retry: retryAdminRead,
   });
   const data = result.data;
   const writable = data?.available === true && !result.isError && !result.isPlaceholderData;
+  const wallets = useQuery({
+    queryKey: ["admin-pool-accounts", adminId, "eligible", development],
+    queryFn: ({ signal }) => (development ? poolAccounts : livePoolControls).eligible(signal),
+    enabled: data?.available === true, staleTime: 30_000, retry: retryAdminRead,
+  });
+  const walletOptions = [{ value: "ALL", label: "Todas as carteiras" },
+    ...(wallets.data?.items ?? []).map(item => ({ value: item.id, label: item.name,
+      tag: item.providerCode ? walletProviderLabels[item.providerCode] : undefined }))];
 
-  const defaults = { search: "", page: 1 };
+  const defaults: OwnerFilter = { search: "", page: 1, mode: "ALL", walletId: "" };
+  const filtered = Boolean(filter.search) || filter.mode !== "ALL";
   const clearSearch = () => setFilter(defaults);
 
   return (
@@ -328,20 +367,30 @@ function PoolOwnerList({ adminId, filter, setFilter, show, development }: {
                 Por padrão, um sorteio escolhe entre todas as contas elegíveis para cada nova operação.
               </p>
             </div>
-            {data.available && <FilterSheet value={filter} defaults={defaults} active={Boolean(filter.search)}
+            {data.available && <FilterSheet value={filter} defaults={defaults} active={filtered}
               onApply={draft => applySearchFilters(draft, poolOwnerSearch, setFilter)}>
-              {(draft, setDraft) => <FilterInput label="Titular" placeholder="Nome ou e-mail" maxLength={120} value={draft.search}
-                onChange={event => setDraft({ ...draft, search: event.target.value })} />}
+              {(draft, setDraft) => <>
+                <FilterInput label="Titular" placeholder="Nome ou e-mail" maxLength={120} value={draft.search}
+                  onChange={event => setDraft({ ...draft, search: event.target.value })} />
+                <FilterSelect label="Regra" options={ownerModeOptions} value={draft.mode}
+                  onChange={value => {
+                    const mode = (poolOwnerModeFilter.safeParse(value).data ?? "ALL") as OwnerMode;
+                    setDraft({ ...draft, mode, walletId: mode === "FIXED" || mode === "RESTRICTED" ? draft.walletId : "" });
+                  }} />
+                {(draft.mode === "FIXED" || draft.mode === "RESTRICTED") && <FilterSelect label="Carteira" options={walletOptions}
+                  value={draft.walletId || "ALL"} disabled={wallets.isPending || wallets.isError}
+                  onChange={walletId => setDraft({ ...draft, walletId: walletId === "ALL" ? "" : walletId })} />}
+              </>}
             </FilterSheet>}
           </CardHeader>
           {result.isError && <p role="alert" className="px-5 pb-3 text-sm text-destructive">{result.error.message}</p>}
           {!data.available ? <PoolUnavailable /> : <>
             <div aria-busy={result.isPlaceholderData}>
               {data.items.length > 0 ? <OwnerRows items={data.items} writable={writable} canRoute={can("admin.wallets.route")} show={show} /> : <Empty
-                title={filter.search ? "Nenhum titular encontrado" : "Nenhum titular elegível"}
-                description={filter.search ? "Busque pelo nome ou pelo e-mail cadastrado." : "Titulares aprovados aparecem aqui."}
+                title={filtered ? "Nenhum titular encontrado" : "Nenhum titular elegível"}
+                description={filtered ? "Revise a busca, a regra ou a carteira escolhida." : "Titulares aprovados aparecem aqui."}
                 className="min-h-52 animate-none rounded-none border-0 border-t"
-                action={filter.search ? <Button type="button" variant="outline" className="h-11" onClick={clearSearch}>Limpar busca</Button>
+                action={filtered ? <Button type="button" variant="outline" className="h-11" onClick={clearSearch}>Limpar filtros</Button>
                   : <Button asChild variant="outline" className="h-11"><Link href={openingsPath}>Ver abertura de contas</Link></Button>} />}
             </div>
             <TablePagination {...data.pagination} busy={result.isPlaceholderData} label="Paginação dos titulares"

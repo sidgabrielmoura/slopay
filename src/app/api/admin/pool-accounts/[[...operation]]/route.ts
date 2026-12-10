@@ -7,7 +7,7 @@ import {
   poolPolicyProof, poolStatusInput, poolStatusProof, poolUpdated, poolWebhookSecretInput, poolWebhookSecretProof,
   poolWebhookSecretUpdated, poolWriteUnavailable,
   poolPagBankPayoutInput, poolPagBankPayoutProof,
-  poolRoutingConfigInput, poolRoutingConfigProof,
+  poolRoutingConfigInput, poolRoutingConfigProof, poolDeleteDraft, poolDeleteProof, poolDeleted,
 } from "@/features/admin/admin-pool-accounts";
 import { passkeyOptionsSchema } from "@/features/auth/passkey-contract";
 import { poolCredentialBodyMaxBytes } from "@/features/admin/admin-inter-credentials";
@@ -88,6 +88,13 @@ export async function POST(request: NextRequest, context: Context) {
       return forwardIntegrationRequest(request, {
         path: `${base}/${first.toLowerCase()}/status${suffix}`,
         input: options ? poolStatusInput : poolStatusProof, output, unavailable,
+      });
+    }
+    if (second === "delete" && z.uuid().safeParse(first).success) {
+      return forwardIntegrationRequest(request, {
+        path: `${base}/${first.toLowerCase()}/delete${suffix}`,
+        input: options ? poolDeleteDraft : poolDeleteProof, output: options ? passkeyOptionsSchema : poolDeleted,
+        unavailable: options ? poolOptionsUnavailable : "Não foi possível excluir a carteira.",
       });
     }
     if (second === "routing-config" && z.uuid().safeParse(first).success) {

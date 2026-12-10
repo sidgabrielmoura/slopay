@@ -6,7 +6,7 @@ import {
   livePoolConfirmationSchema, livePoolKeyDraft, livePoolKeyProof, liveRoutingDraft, liveRoutingProof, liveWalletCloseDraft, liveWalletCloseProof, liveWalletClosed, liveWalletControlDraft, liveWalletControlProof, liveWalletDeleted, liveWalletPositionsQuery, liveWalletPositionsSchema,
   liveWalletRoutingSettings, liveWalletRoutingSettingsProof, walletControlsSchema,
 } from "@/features/admin/admin-live-pool-accounts";
-import { poolEligibleList, poolOwnersList, poolOwnersQuery, poolUpdated } from "@/features/admin/admin-pool-accounts";
+import { poolEligibleList, poolOwnersList, poolOwnersParams, poolOwnersQuery, poolUpdated } from "@/features/admin/admin-pool-accounts";
 import { forwardIntegrationRequest, integrationResponse, providerVerificationUnavailable, walletCredentialStorageUnavailable } from "@/lib/server/integration-request";
 
 type Context = { params: Promise<{ operation: string[] }> };
@@ -32,7 +32,7 @@ export async function GET(request: NextRequest, context: Context) {
     const query = poolOwnersQuery.safeParse(filters);
     if (!query.success) return integrationResponse({ message: "Confira os filtros da consulta." }, 400);
     return forwardIntegrationRequest(request, { path: `${base}/owners`,
-      searchParams: new URLSearchParams({ search: query.data.search, page: String(query.data.page) }), output: poolOwnersList, unavailable });
+      searchParams: poolOwnersParams(query.data), output: poolOwnersList, unavailable });
   }
   if (operation.length === 1 && section === "eligible")
     return forwardIntegrationRequest(request, { path: "/admin/live-pool-accounts/eligible", output: poolEligibleList, unavailable });

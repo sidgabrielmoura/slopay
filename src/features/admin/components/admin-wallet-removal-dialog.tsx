@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
 import {
   AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
@@ -8,7 +9,10 @@ import { Button } from "@/components/ui/button";
 import { LoadingIndicator, OperationFailure } from "@/components/ui/loading-indicator";
 import type { PasskeyOptions } from "@/features/auth/passkey-contract";
 import { IntegrationConfirmationDialog } from "@/features/integrations/components/integration-confirmation-dialog";
-import { liveWalletCloseDraft, liveWalletPositions, type LiveWalletPosition } from "../admin-live-pool-accounts";
+import { ApiError } from "@/lib/api-client";
+import { walletsHref } from "../admin-balance-positions";
+import { liveWalletCloseDraft, liveWalletPositions } from "../admin-live-pool-accounts";
+import { poolAccounts } from "../admin-pool-accounts";
 import { AdminReasonField } from "./company-change-dialog";
 
 const operations = {
@@ -24,23 +28,30 @@ const operations = {
     options: liveWalletPositions.closeOptions,
     apply: liveWalletPositions.close,
   },
-  delete: {
-    title: "Excluir carteira permanentemente",
+  delete: deletion(liveWalletPositions.deleteOptions, liveWalletPositions.delete),
+  "sandbox-delete": deletion(poolAccounts.deleteOptions, poolAccounts.delete),
+} as const;
+
+function deletion<T>(options: (id: string, reason: string) => Promise<PasskeyOptions>, apply: T) {
+  return {
+    title: "Excluir carteira",
     description: "O cadastro e as credenciais da carteira serão removidos do Slopay. A exclusão é definitiva e fica registrada na auditoria.",
     reasonLabel: "Motivo da exclusão",
     review: "Revisar exclusão",
-    confirmationTitle: "Confirmar exclusão permanente",
-    confirmationDescription: "Confirme sua identidade para excluir definitivamente esta carteira.",
+    confirmationTitle: "Confirmar exclusão da carteira",
+    confirmationDescription: "A exclusão é definitiva. Confirme sua identidade para excluir esta carteira.",
     confirmationLabel: "Excluir definitivamente",
     completed: "Carteira excluída",
-    options: liveWalletPositions.deleteOptions,
-    apply: liveWalletPositions.delete,
-  },
-} as const;
+    options, apply,
+  };
+}
+
+/** Routing tab filtered to the owners that keep this wallet in a fixed rule. */
+const routedOwnersHref = (walletId: string) => walletsHref("roteamento", new URLSearchParams({ mode: "FIXED", walletId }));
 
 export function AdminWalletRemovalDialog({ operation, wallet, onClose, onSuccess, restoreFocus }: {
   operation: keyof typeof operations;
-  wallet: LiveWalletPosition;
+  wallet: { id: string; name: string };
   onClose: () => void;
   onSuccess: () => void;
   restoreFocus: () => void;
@@ -49,6 +60,7 @@ export function AdminWalletRemovalDialog({ operation, wallet, onClose, onSuccess
   const [open, setOpen] = useState(true);
   const [reason, setReason] = useState("");
   const [failure, setFailure] = useState("");
+  const [routed, setRouted] = useState(false);
   const [busy, setBusy] = useState(false);
   const prepared = useRef("");
   const passkeyOptions = useRef<PasskeyOptions | null>(null);
@@ -62,12 +74,14 @@ export function AdminWalletRemovalDialog({ operation, wallet, onClose, onSuccess
     preparing.current = true;
     setBusy(true);
     setFailure("");
+    setRouted(false);
     try {
       passkeyOptions.current = await copy.options(wallet.id, input.data.reason);
       prepared.current = input.data.reason;
       setOpen(false);
     } catch (error) {
       setFailure(error instanceof Error ? error.message : "Não foi possível preparar a operação.");
+      setRouted(error instanceof ApiError && error.code === "WALLET_ROUTED");
     } finally {
       preparing.current = false;
       setBusy(false);
@@ -111,6 +125,9 @@ export function AdminWalletRemovalDialog({ operation, wallet, onClose, onSuccess
         <form className="grid gap-4" onSubmit={prepare} aria-busy={busy}>
           <AdminReasonField label={copy.reasonLabel} readOnly={busy} />
           {failure && <OperationFailure message={failure} />}
+          {routed && <Button asChild variant="outline" className="h-11 w-fit">
+            <Link href={routedOwnersHref(wallet.id)} prefetch={false} onClick={() => setOpen(false)}>Ver contas no roteamento</Link>
+          </Button>}
           <AlertDialogFooter>
             <AlertDialogCancel className="mt-0 h-11" disabled={busy}>Cancelar</AlertDialogCancel>
             <Button type="submit" variant="destructive" className="h-11" disabled={busy}>
