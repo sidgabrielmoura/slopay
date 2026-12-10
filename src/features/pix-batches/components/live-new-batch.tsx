@@ -27,6 +27,7 @@ import { asaasPixWithdrawals, withdrawalOptionsKey } from "@/features/pix-withdr
 import { ApiError } from "@/lib/api-client";
 import { pixKeyInputMask } from "@/lib/validators";
 import { usePreferences } from "@/providers/preferences-provider";
+import { formatCentsToBrl } from "@/lib/money";
 import { batchesPath, batchesUnavailable, maxBatchTransferCount, type BatchDetail, type BatchDraftInput } from "../live-batches";
 import { batchKeys, liveBatchesGateway } from "../live-batches-gateway";
 import { BatchStepper } from "./batch-stepper";
@@ -73,6 +74,10 @@ export function LiveNewBatch({ merchantId, available }: { merchantId: string; av
     ? slopayWithdrawalFee(simulate || transfers.some(item => item.amountInCents < 1) ? undefined : options.data?.slopayPricing,
       transfers.map(item => item.amountInCents))
     : prepared?.input.slopayFeeInCents;
+  const batchFees = transfers.length * (fee ?? 0) + (platformFee ?? 0);
+  const balanceShortfall = step === 0 && options.data && transfers.every(item => item.amountInCents > 0)
+    ? Math.max(0, total + batchFees - options.data.availableBalanceInCents) : 0;
+  const money = (cents: number) => hideValues ? "••••••" : formatCentsToBrl(cents);
 
   useLayoutEffect(() => {
     visibleAtConfirmation.current = canReviewValues;
@@ -188,8 +193,11 @@ export function LiveNewBatch({ merchantId, available }: { merchantId: string; av
         expenseCategory: item.expenseCategory,
       });
     }
-    if (total + preparedTransfers.length * (fee ?? 0) + (platformFee ?? 0) > options.data.availableBalanceInCents)
-      return showError("O saldo disponível não cobre o lote e as tarifas.");
+    const needed = total + preparedTransfers.length * (fee ?? 0) + (platformFee ?? 0);
+    if (needed > options.data.availableBalanceInCents) {
+      return showError(`O lote precisa de ${money(needed)} de saldo: ${money(total)} em Pix e ${money(needed - total)} em tarifas. ` +
+        `Faltam ${money(needed - options.data.availableBalanceInCents)}.`);
+    }
     setPrepared({
       id: crypto.randomUUID(),
       input: { title: title.trim() || undefined, transfers: preparedTransfers, simulate, ...(fee != null && { feeLimitInCents: fee }),
@@ -383,6 +391,10 @@ export function LiveNewBatch({ merchantId, available }: { merchantId: string; av
                 {options.data ? <PanelAmount cents={options.data.availableBalanceInCents} /> : options.isLoading ? "Consultando…" : "Indisponível"}
               </dd>
             </div>
+            {balanceShortfall > 0 && <div className="flex items-center justify-between gap-2 text-sm font-medium text-destructive">
+              <dt>Falta no saldo</dt>
+              <dd className="tabular-nums"><PanelAmount cents={balanceShortfall} /></dd>
+            </div>}
           </dl>
           <p className="text-xs text-muted-foreground">As tarifas são registradas após a confirmação de cada Pix.</p>
           {options.isError && <Button variant="outline" className="h-11" onClick={() => void options.refetch()}>Consultar saldo novamente</Button>}

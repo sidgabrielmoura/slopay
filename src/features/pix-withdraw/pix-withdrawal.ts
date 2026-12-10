@@ -54,6 +54,32 @@ export function slopayWithdrawalFee(pricing: z.infer<typeof withdrawalPricingSch
     : total + Math.max(pricing.minimumCents, pricing.fixedCents + Math.floor((amount * pricing.percentageUnits + 500_000) / 1_000_000)), 0);
 }
 
+type WithdrawalPricing = z.infer<typeof withdrawalPricingSchema> | undefined;
+
+/** Fees of one withdrawal of `amount`: the wallet fee ceiling plus the Slopay fee (the next free withdrawal costs nothing). */
+export function withdrawalFees(amount: number, pricing: WithdrawalPricing, walletFee = 0) {
+  return walletFee + (slopayWithdrawalFee(pricing, [amount]) ?? 0);
+}
+
+/**
+ * Largest amount whose debit (amount and fees) fits the balance and the debit ceiling; 0 when not even 1 cent fits.
+ * The fees never decrease as the amount grows, so a binary search finds it.
+ */
+export function maxWithdrawableAmount(balance: number, pricing: WithdrawalPricing, walletFee = 0) {
+  const fits = (amount: number) => {
+    const debit = amount + withdrawalFees(amount, pricing, walletFee);
+    return debit <= balance && debit <= MAX_PIX_AMOUNT_IN_CENTS;
+  };
+  let low = 0;
+  let high = Math.min(balance, MAX_PIX_AMOUNT_IN_CENTS);
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+    if (fits(middle)) low = middle;
+    else high = middle - 1;
+  }
+  return low;
+}
+
 export const withdrawalDraftSchema = z.strictObject({
   amountInCents: pixAmountSchema,
   pixKeyType: pixKeyTypeSchema,

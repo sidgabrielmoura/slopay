@@ -21,12 +21,15 @@ import { MAX_PIX_AMOUNT_IN_CENTS, pixPaymentIdSchema } from "@/features/pix-rece
 import { ApiError } from "@/lib/api-client";
 import { pixKeyInputMask } from "@/lib/validators";
 import { usePreferences } from "@/providers/preferences-provider";
+import { formatCentsToBrl } from "@/lib/money";
 import {
   isWithdrawalFinal,
   normalizeWithdrawalKey,
   pixKeyLabels,
   pixKeyTypeSchema,
   slopayWithdrawalFee,
+  maxWithdrawableAmount,
+  withdrawalFees,
   withdrawalIssue,
   withdrawalStatusLabel,
   withdrawalUnavailable,
@@ -67,7 +70,8 @@ export function DashboardPixWithdraw({ accountId, available, pendingWithdrawal, 
 }) {
   const id = useId();
   const queries = useQueryClient();
-  const { reduceMotion } = usePreferences();
+  const { reduceMotion, hideValues } = usePreferences();
+  const money = (cents: number) => hideValues ? "••••••" : formatCentsToBrl(cents);
   const storeKey = "slopay:pix-withdrawal:" + accountId;
   const [dialogOpen, setOpen] = useState(false);
   const open = inline || dialogOpen;
@@ -311,10 +315,29 @@ export function DashboardPixWithdraw({ accountId, available, pendingWithdrawal, 
     changeOpen(true);
   }
 
+  const maximumAmount = options.data
+    ? maxWithdrawableAmount(options.data.availableBalanceInCents, options.data.slopayPricing, options.data.feeLimitInCents ?? 0)
+    : undefined;
+
   function choosePreset(cents: number) {
     if (amount !== cents) setAnimation({ from: amount, sequence: ++nextAnimation.current });
     setAmount(cents);
     setValidation(null);
+  }
+
+  /** Says how much balance the typed amount needs and the most that fits, or the minimum fee when nothing fits. */
+  function insufficientBalanceMessage(balance: number, simulate: boolean) {
+    const walletFee = options.data?.feeLimitInCents ?? 0;
+    const pricing = simulate ? undefined : options.data?.slopayPricing;
+    const fees = withdrawalFees(amount, pricing, walletFee);
+    const maximum = maxWithdrawableAmount(balance, pricing, walletFee);
+    if (maximum < 1) {
+      return `O saldo de ${money(balance)} não cobre a tarifa mínima de saque (${money(withdrawalFees(1, pricing, walletFee))}). Receba mais Pix antes de sacar.`;
+    }
+    const feeText = walletFee > 0 && fees > walletFee
+      ? `as tarifas de ${money(fees)} (Slopay ${money(fees - walletFee)} e carteira ${money(walletFee)})`
+      : `a tarifa de ${money(fees)}`;
+    return `Com ${feeText}, o saque de ${money(amount)} precisa de ${money(amount + fees)} de saldo. Você pode sacar até ${money(maximum)}.`;
   }
 
   function review(simulate: boolean) {
@@ -327,8 +350,8 @@ export function DashboardPixWithdraw({ accountId, available, pendingWithdrawal, 
       setValidation({
         field: "amount",
         message: amount < 1 ? "Informe um valor para sacar."
-          : debit > MAX_PIX_AMOUNT_IN_CENTS ? "O valor com as tarifas excede o limite do débito."
-          : "O saldo disponível não cobre o valor total e as tarifas.",
+          : debit > balance ? insufficientBalanceMessage(balance, simulate)
+          : "O valor com as tarifas excede o limite do débito.",
       });
       amountRef.current?.focus();
       return;
@@ -534,10 +557,18 @@ export function DashboardPixWithdraw({ accountId, available, pendingWithdrawal, 
               onPreset={choosePreset}
               onAnimationEnd={() => setAnimation(null)}
             />
-            <p className="text-center text-xs text-muted-foreground" role="status">
-              {options.data ? <>Saldo disponível <PanelAmount cents={options.data.availableBalanceInCents} /></>
-                : options.isError ? "Saldo indisponível" : "Consultando saldo disponível"}
-            </p>
+            <div className="grid justify-items-center gap-1 text-center text-xs text-muted-foreground">
+              <p role="status">
+                {options.data ? <>Saldo disponível <PanelAmount cents={options.data.availableBalanceInCents} /></>
+                  : options.isError ? "Saldo indisponível" : "Consultando saldo disponível"}
+              </p>
+              {maximumAmount !== undefined && (maximumAmount > 0 ? (
+                <button type="button" className="min-h-8 rounded-sm px-1 font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+                  onClick={() => choosePreset(maximumAmount)}>
+                  Máximo para sacar: <span className="tabular-nums"><PanelAmount cents={maximumAmount} /></span>
+                </button>
+              ) : <p>Saldo abaixo da tarifa mínima</p>)}
+            </div>
             <div className="grid gap-2">
               <label htmlFor={id + "-type"} className="text-sm font-medium">Tipo de chave Pix</label>
               <Select
