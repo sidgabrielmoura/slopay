@@ -1,8 +1,10 @@
 "use client";
 
-import { useRef, useState, useTransition, type FormEvent } from "react";
+import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ChevronRight, CirclePause, CirclePlay, Ellipsis, KeyRound, Plus, Trash2 } from "lucide-react";
+import { ChevronRight, CirclePause, CirclePlay, Ellipsis, KeyRound, Plus, Trash2, TriangleAlert } from "lucide-react";
+import { z } from "zod";
 import { toast } from "sonner";
 import { TablePagination } from "@/components/shared/table-pagination";
 import { Badge } from "@/components/ui/badge";
@@ -24,7 +26,7 @@ import {
   automaticWithdrawalPermission, integrationKeyPermissions, liveKeyPermissions, issuedKeySchema, keyDraftSchema, sandboxKeyPermissions, sandboxKeySchema,
   type IssuedKey, type KeyChange, type KeyDraft, type KeyProof, type SandboxKey,
 } from "../sandbox-keys";
-import { apiKeysPath } from "../navigation";
+import { apiKeysPath, integrationSecurityPath } from "../navigation";
 import { ApiKeyIssuedContent } from "./api-key-issued-content";
 import { ApiKeyQuickStart } from "./api-key-quick-start";
 import { IntegrationHeading } from "./integration-heading";
@@ -50,6 +52,48 @@ type Modal =
 type Confirmed =
   | { kind: "issued"; key: IssuedKey }
   | { kind: "changed"; key: SandboxKey; action: KeyChange };
+
+type DraftValues = { name: string; scopes: string[]; expiresOn: string };
+type Correction = "EXPIRATION" | "WITHDRAWAL_REQUEST_SCOPE" | "ALLOWED_NETWORKS";
+/** A key creation that failed verification: kept per account and environment, never with a secret. */
+type PendingDraft = { values: DraftValues; corrections: Correction[]; message?: string };
+type PasskeyOptions = z.infer<typeof passkeyOptionsSchema>;
+
+const corrections = ["EXPIRATION", "WITHDRAWAL_REQUEST_SCOPE", "ALLOWED_NETWORKS"] as const satisfies readonly Correction[];
+const storedDraftSchema = z.object({
+  values: z.object({ name: z.string().max(80), scopes: z.array(z.string().max(40)).max(20), expiresOn: z.string().max(10) }),
+  corrections: z.array(z.enum(corrections)).max(3),
+  message: z.string().max(300).optional(),
+});
+const requirementCodes = new Set(["AUTOMATIC_WITHDRAWAL_KEY_REQUIREMENTS", "AUTOMATIC_WITHDRAWAL_NETWORK_REQUIRED"]);
+
+/** What the automatic withdrawal permission still needs in the form; IPs are only known by the backend. */
+function formCorrections(values: DraftValues): Correction[] {
+  if (!values.scopes.includes(automaticWithdrawalPermission)) return [];
+  return [
+    ...(values.expiresOn ? [] : ["EXPIRATION" as const]),
+    ...(values.scopes.includes("pix:withdrawals:request") ? [] : ["WITHDRAWAL_REQUEST_SCOPE" as const]),
+  ];
+}
+
+function correctionsFromError(error: ApiError, values: DraftValues): Correction[] {
+  if (error.code === "AUTOMATIC_WITHDRAWAL_NETWORK_REQUIRED") return ["ALLOWED_NETWORKS"];
+  return error.code === "AUTOMATIC_WITHDRAWAL_KEY_REQUIREMENTS" ? formCorrections(values) : [];
+}
+
+function DraftCorrections({ issue }: { issue: PendingDraft }) {
+  return (
+    <div className="grid gap-1.5 rounded-lg border border-warning/40 bg-warning-surface p-3 text-sm">
+      <p className="flex items-center gap-2 font-medium"><TriangleAlert aria-hidden="true" className="size-4 shrink-0 text-warning" /> Corrija antes de continuar</p>
+      {issue.corrections.length ? <ul className="list-disc space-y-1 pl-6 marker:text-muted-foreground">
+        {issue.corrections.map((item) => <li key={item}>{item === "EXPIRATION" ? "Defina uma data de vencimento."
+          : item === "WITHDRAWAL_REQUEST_SCOPE" ? "Marque Solicitar saques para aprovação."
+            : <>Cadastre os IPs permitidos em{" "}
+              <Link href={integrationSecurityPath} className="font-medium underline underline-offset-4">Segurança da API</Link>.</>}</li>)}
+      </ul> : <p className="text-pretty text-muted-foreground">{issue.message ?? "Revise os dados da chave."}</p>}
+    </div>
+  );
+}
 
 function post(body: object): RequestInit {
   return { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
@@ -83,7 +127,7 @@ function ApiKeyPermissions({ name, scopes }: Pick<SandboxKey, "name" | "scopes">
 }
 
 export function SandboxIntegrationKeysScreen({
-  keys, pagination, companyName, development, apiOrigin, canManage = true, automaticWithdrawalsAvailable = false,
+  keys, pagination, companyName, development, apiOrigin, canManage = true, automaticWithdrawalsAvailable = false, draftScope,
 }: {
   keys: SandboxKey[];
   pagination: { page: number; pageSize: number; total: number };
@@ -92,6 +136,8 @@ export function SandboxIntegrationKeysScreen({
   apiOrigin: string | null;
   canManage?: boolean;
   automaticWithdrawalsAvailable?: boolean;
+  /** Account and environment that own the saved draft, e.g. `<merchantId>:live`. */
+  draftScope?: string;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -104,6 +150,82 @@ export function SandboxIntegrationKeysScreen({
   const listTitle = useRef<HTMLHeadingElement>(null);
   const formName = useRef<HTMLInputElement>(null);
   const confirmation = modal?.kind === "confirm" ? modal.operation : null;
+  const draftKey = draftScope ? "slopay:api-key-draft:" + draftScope : null;
+  const [pendingDraft, setPendingDraft] = useState<PendingDraft | null>(null);
+  const [formIssue, setFormIssue] = useState<PendingDraft | null>(null);
+  const [prefill, setPrefill] = useState<DraftValues | null>(null);
+  const [verifying, setVerifying] = useState(false);
+  const preloaded = useRef<{ scope: string; options: PasskeyOptions } | null>(null);
+  const draftHeading = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    if (!draftKey) return;
+    try {
+      const stored = storedDraftSchema.safeParse(JSON.parse(localStorage.getItem(draftKey) ?? "null"));
+      if (stored.success) setPendingDraft(stored.data);
+    } catch {
+      // Unreadable storage keeps the screen without a draft.
+    }
+  }, [draftKey]);
+
+  function saveDraft(next: PendingDraft | null) {
+    setPendingDraft(next);
+    if (!draftKey) return;
+    try {
+      if (next) localStorage.setItem(draftKey, JSON.stringify(next));
+      else localStorage.removeItem(draftKey);
+    } catch {
+      // The draft still shows for this visit.
+    }
+  }
+
+  function openForm(values: DraftValues | null, issue: PendingDraft | null) {
+    setPrefill(values);
+    setFormIssue(issue);
+    setModal({ kind: "form" });
+  }
+
+  /** Checks the draft with the backend (passkey options) and opens the confirmation, or records what to correct. */
+  async function verify(values: DraftValues, fromForm: boolean) {
+    const local = formCorrections(values);
+    if (local.length) {
+      const issue = { values, corrections: local };
+      saveDraft(issue);
+      if (fromForm) setFormIssue(issue);
+      else draftHeading.current?.focus();
+      return;
+    }
+    const draft = keyDraftSchema.safeParse({
+      name: values.name, scopes: values.scopes, expiresAt: values.expiresOn ? values.expiresOn + "T23:59:59-03:00" : undefined,
+    });
+    if (!draft.success) {
+      if (fromForm && !values.name.trim()) formName.current?.focus();
+      toast.error("Informe um nome e selecione as permissões da chave.");
+      return;
+    }
+    if (draft.data.expiresAt && Date.parse(draft.data.expiresAt) <= Date.now()) {
+      toast.error("Escolha uma data de vencimento futura.");
+      return;
+    }
+    setVerifying(true);
+    try {
+      const options = await requestPixGateway(endpoint + "/passkey-options", passkeyOptionsSchema, unavailable, post(draft.data));
+      preloaded.current = { scope: JSON.stringify(draft.data), options };
+      setFormIssue(null);
+      setModal({ kind: "confirm", operation: { kind: "create", draft: draft.data } });
+    } catch (error) {
+      if (error instanceof ApiError && error.status >= 400 && error.status < 500 && ![401, 403, 429].includes(error.status)) {
+        const issue = { values, corrections: correctionsFromError(error, values), message: error.message };
+        saveDraft(issue);
+        if (fromForm) setFormIssue(issue);
+        else draftHeading.current?.focus();
+      } else {
+        toast.error(error instanceof Error ? error.message : unavailable);
+      }
+    } finally {
+      setVerifying(false);
+    }
+  }
 
   function changePage(page: number) {
     const query = new URLSearchParams(searchParams.toString());
@@ -115,8 +237,19 @@ export function SandboxIntegrationKeysScreen({
 
   async function mutate(proof: KeyProof): Promise<Confirmed> {
     if (confirmation?.kind === "create") {
-      const key = await requestPixGateway(endpoint, issuedKeySchema, unavailable, post({ ...confirmation.draft, proof }));
-      return { kind: "issued", key };
+      try {
+        const key = await requestPixGateway(endpoint, issuedKeySchema, unavailable, post({ ...confirmation.draft, proof }));
+        saveDraft(null);
+        return { kind: "issued", key };
+      } catch (error) {
+        // Requirements can change between the check and the creation (IPs removed meanwhile).
+        if (error instanceof ApiError && requirementCodes.has(error.code ?? "")) {
+          const values = pendingDraft?.values ?? { name: confirmation.draft.name, scopes: [...confirmation.draft.scopes],
+            expiresOn: confirmation.draft.expiresAt?.slice(0, 10) ?? "" };
+          saveDraft({ values, corrections: correctionsFromError(error, values), message: error.message });
+        }
+        throw error;
+      }
     }
     if (confirmation?.kind === "change") {
       const { key, action } = confirmation;
@@ -145,7 +278,7 @@ export function SandboxIntegrationKeysScreen({
   const passkey = usePasskeyConfirmation({
     scope: confirmation ? (confirmation.kind === "create" ? JSON.stringify(confirmation.draft) : confirmation.key.id + confirmation.action) : null,
     loadOptions: () => confirmation?.kind === "create"
-      ? requestPixGateway(endpoint + "/passkey-options", passkeyOptionsSchema, unavailable, post(confirmation.draft))
+      ? takePreloaded(JSON.stringify(confirmation.draft)) ?? requestPixGateway(endpoint + "/passkey-options", passkeyOptionsSchema, unavailable, post(confirmation.draft))
       : confirmation ? requestPixGateway(endpoint + "/" + confirmation.key.id + "/passkey-options",
         passkeyOptionsSchema, unavailable, post({ action: confirmation.action }))
         : Promise.resolve({ options: null }),
@@ -154,6 +287,12 @@ export function SandboxIntegrationKeysScreen({
     onSuccess: apply,
   });
   const busy = modal?.kind === "confirm" && (code.busy || passkey.busy);
+
+  function takePreloaded(scope: string) {
+    const ready = preloaded.current;
+    preloaded.current = null;
+    return ready?.scope === scope ? Promise.resolve(ready.options) : undefined;
+  }
 
   function close() {
     if (busy) return;
@@ -169,27 +308,11 @@ export function SandboxIntegrationKeysScreen({
   function review(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const day = String(form.get("expiresOn") ?? "");
-    const scopes = form.getAll("scopes");
-    if (scopes.includes(automaticWithdrawalPermission) && (!day || !scopes.includes("pix:withdrawals:request"))) {
-      toast.error("Para saque automático, defina um vencimento e marque a permissão de solicitar saques.");
-      return;
-    }
-    const draft = keyDraftSchema.safeParse({
-      name: form.get("name"),
-      scopes,
-      expiresAt: day ? day + "T23:59:59-03:00" : undefined,
-    });
-    if (!draft.success) {
-      if (!String(form.get("name") ?? "").trim()) formName.current?.focus();
-      toast.error("Informe um nome e selecione as permissões da chave.");
-      return;
-    }
-    if (draft.data.expiresAt && Date.parse(draft.data.expiresAt) <= Date.now()) {
-      toast.error("Escolha uma data de vencimento futura.");
-      return;
-    }
-    setModal({ kind: "confirm", operation: { kind: "create", draft: draft.data } });
+    void verify({
+      name: String(form.get("name") ?? "").trim(),
+      scopes: form.getAll("scopes").map(String),
+      expiresOn: String(form.get("expiresOn") ?? ""),
+    }, true);
   }
 
   const title = modal?.kind === "done" ? actionResults[modal.action]
@@ -203,7 +326,7 @@ export function SandboxIntegrationKeysScreen({
         description={development ? "Gerencie o acesso das aplicações ao Sandbox da sua empresa." : "Gerencie o acesso das aplicações à sua conta Slopay."}
         action={canManage && <Button className="h-11 w-full sm:w-auto" onClick={(event) => {
           button.current = event.currentTarget;
-          setModal({ kind: "form" });
+          openForm(null, null);
         }}><Plus aria-hidden="true" data-icon="inline-start" /> Nova chave</Button>}
       />
 
@@ -215,6 +338,34 @@ export function SandboxIntegrationKeysScreen({
           </div>
           {development && <Badge variant="secondary" className="shrink-0">Sandbox</Badge>}
         </div>
+        {canManage && pendingDraft && <Card className="grid min-w-0 gap-3 border-warning/40 p-4 sm:p-5">
+          <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-secondary text-muted-foreground">
+                <KeyRound aria-hidden="true" className="size-4" />
+              </span>
+              <div className="grid min-w-0 gap-0.5">
+                <h3 ref={draftHeading} tabIndex={-1} className="text-balance wrap-anywhere font-semibold leading-snug">
+                  {pendingDraft.values.name || "Nova chave"}
+                </h3>
+                <p className="text-xs text-muted-foreground">Rascunho de chave</p>
+              </div>
+            </div>
+            <Badge variant="warning">Aguardando correções</Badge>
+          </div>
+          <DraftCorrections issue={pendingDraft} />
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button type="button" variant="ghost" className="h-11" disabled={verifying} onClick={() => saveDraft(null)}>Descartar rascunho</Button>
+            <Button type="button" variant="outline" className="h-11" disabled={verifying} onClick={(event) => {
+              button.current = event.currentTarget;
+              openForm(pendingDraft.values, pendingDraft);
+            }}>Corrigir</Button>
+            <Button type="button" className="h-11" disabled={verifying} onClick={(event) => {
+              button.current = event.currentTarget;
+              void verify(pendingDraft.values, false);
+            }}>{verifying ? "Verificando…" : "Continuar"}</Button>
+          </div>
+        </Card>}
         {keys.length === 0 ? (
           <Card>
             <Empty icon={<KeyRound aria-hidden="true" />} className="border-0" title="Nenhuma chave cadastrada"
@@ -317,16 +468,16 @@ export function SandboxIntegrationKeysScreen({
           )}
 
           {modal?.kind === "form" && (
-            <form className="grid min-w-0 gap-5" onSubmit={review}>
+            <form key={JSON.stringify(prefill)} className="grid min-w-0 gap-5" onSubmit={review}>
               <div className="grid min-w-0 gap-4 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
                 <div className="grid min-w-0 gap-1.5">
                   <label htmlFor="sandbox-key-name" className="text-sm font-medium">Nome da chave</label>
                   <Input ref={formName} id="sandbox-key-name" name="name" required autoComplete="off" maxLength={80}
-                    placeholder="Ex. ERP da empresa" className="h-11" />
+                    placeholder="Ex. ERP da empresa" className="h-11" defaultValue={prefill?.name} />
                 </div>
                 <div className="grid min-w-0 gap-1.5">
                   <label htmlFor="sandbox-key-expiration" className="text-sm font-medium">Vencimento <span className="text-muted-foreground">(opcional)</span></label>
-                  <Input id="sandbox-key-expiration" name="expiresOn" type="date" className="h-11 min-w-0 scheme-dark" />
+                  <Input id="sandbox-key-expiration" name="expiresOn" type="date" className="h-11 min-w-0 scheme-dark" defaultValue={prefill?.expiresOn} />
                 </div>
               </div>
               <fieldset className="min-w-0">
@@ -334,17 +485,20 @@ export function SandboxIntegrationKeysScreen({
                 <div className="divide-y rounded-lg border bg-background">
                   {permissions.map(([scope, label]) => (
                     <label key={scope} className="flex min-h-11 cursor-pointer items-center gap-3 px-3 py-2 text-sm">
-                      <Checkbox name="scopes" value={scope} defaultChecked={scope === "pix:charges:read"} /> {label}
+                      <Checkbox name="scopes" value={scope} defaultChecked={prefill ? prefill.scopes.includes(scope) : scope === "pix:charges:read"} />
+                      <span className="grid gap-0.5">{label}
+                        {scope === automaticWithdrawalPermission && <span className="text-pretty text-xs text-muted-foreground">
+                          Exige vencimento, a permissão Solicitar saques para aprovação e IPs permitidos em Segurança da API.
+                        </span>}
+                      </span>
                     </label>
                   ))}
                 </div>
-                {automaticWithdrawalsAvailable && <p className="mt-2 text-pretty text-xs text-muted-foreground">
-                  Saque automático exige IPs autorizados, vencimento e a permissão de solicitar saques.
-                </p>}
               </fieldset>
+              {formIssue && <DraftCorrections issue={formIssue} />}
               <footer className="flex justify-end gap-2 border-t pt-4">
                 <Button type="button" variant="ghost" className="h-11" onClick={close}>Cancelar</Button>
-                <Button type="submit" className="h-11">Continuar</Button>
+                <Button type="submit" className="h-11" disabled={verifying}>{verifying ? "Verificando…" : "Continuar"}</Button>
               </footer>
             </form>
           )}

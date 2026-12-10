@@ -17,17 +17,20 @@ export default async function ApiKeysPage({ searchParams }: { searchParams: Prom
   const requested = typeof pagina === "string" && /^[1-9]\d*$/.test(pagina) ? Number(pagina) : 1;
   const page = Number.isSafeInteger(requested) ? requested : 1;
   return <LiveIntegrationPage path={apiKeysPath}>
-    {user => <LiveKeys canManage={canActInSupport(user.support, "integrations")} userInSupport={Boolean(user.support)} page={page} />}
+    {user => <LiveKeys canManage={canActInSupport(user.support, "integrations")} userInSupport={Boolean(user.support)} accountId={user.id} page={page} />}
   </LiveIntegrationPage>;
 }
 
-async function LiveKeys({ canManage, userInSupport, page }: { canManage: boolean; userInSupport: boolean; page: number }) {
+async function LiveKeys({ canManage, userInSupport, accountId, page }: {
+  canManage: boolean; userInSupport: boolean; accountId: string; page: number;
+}) {
   const development = developmentFeaturesEnabled();
   const result = await loadIntegrationKeys(development ? "sandbox" : "live", page);
   if (result.state === "ready") {
     return <SandboxIntegrationKeysScreen key={result.company.id} companyName={result.company.legalName}
       keys={result.keys} pagination={result.pagination} development={development} apiOrigin={publicIntegrationApiOrigin()} canManage={canManage}
-      automaticWithdrawalsAvailable={result.automaticWithdrawalsAvailable && !userInSupport} />;
+      automaticWithdrawalsAvailable={result.automaticWithdrawalsAvailable && !userInSupport}
+      draftScope={accountId + ":" + (development ? "sandbox" : "live")} />;
   }
   return (
     <div className="mx-auto grid w-full min-w-0 gap-6">
