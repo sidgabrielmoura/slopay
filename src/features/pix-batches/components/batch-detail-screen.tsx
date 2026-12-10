@@ -8,7 +8,7 @@ import { useGatewayService } from "@/providers/demo-provider";
 import { usePreferences } from "@/providers/preferences-provider";
 import { queryKeys } from "@/lib/query-keys";
 import { formatCentsToBrl } from "@/lib/money";
-import { formatDateTime } from "@/lib/dates";
+import { formatMovementDateTime } from "@/lib/dates";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -149,7 +149,7 @@ export function BatchDetailScreen({ batchId }: { batchId: string }) {
             <div>
               <span className="text-muted-foreground block">Data de Criação</span>
               <span className="font-medium text-foreground">
-                {formatDateTime(batch.createdAt, "short")}
+                {formatMovementDateTime(batch.createdAt)}
               </span>
             </div>
             <div>

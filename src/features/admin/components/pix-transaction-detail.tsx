@@ -17,7 +17,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { SkeletonReveal } from "@/components/ui/skeleton-reveal";
 import { ToastNotice } from "@/components/ui/toast-notice";
 import { ApiError } from "@/lib/api-client";
-import { formatDateTime } from "@/lib/dates";
+import { formatMovementDateTime } from "@/lib/dates";
 import { formatCNPJ } from "@/lib/validators";
 import {
   adminPixTransactions, movementKindLabel, pixStatusLabels, type PixTransactionDetail, type PixTransactionId,
@@ -106,7 +106,7 @@ function TransactionFacts({ item, onOpen, onScope, onRecorded }: {
           </p>
         )}
         {item.manualPaidAt && <p className="rounded-lg border border-border bg-muted/40 p-3 text-pretty text-sm">
-          Pago manualmente pela Slopay em <span className="tabular-nums">{formatDateTime(item.manualPaidAt, "short")}</span>.
+          Pago manualmente pela Slopay em <span className="tabular-nums">{formatMovementDateTime(item.manualPaidAt)}</span>.
           {item.manualEndToEndId && <span className="mt-1 block wrap-anywhere font-mono text-xs text-muted-foreground">End-to-End {item.manualEndToEndId}</span>}
         </p>}
         <dl className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
@@ -120,10 +120,10 @@ function TransactionFacts({ item, onOpen, onScope, onRecorded }: {
           {item.netInCents !== null && <CompanyField label="Valor líquido"><span className="tabular-nums"><PanelAmount cents={item.netInCents} /></span></CompanyField>}
           {item.refundedInCents !== null && item.refundedInCents > 0 &&
             <CompanyField label="Total estornado"><span className="tabular-nums"><PanelAmount cents={item.refundedInCents} /></span></CompanyField>}
-          <CompanyField label={dateLabels[item.dateSource]}>{formatDateTime(item.occurredAt, item.dateOnly ? "date-only" : "medium")}</CompanyField>
+          <CompanyField label={dateLabels[item.dateSource]}>{formatMovementDateTime(item.occurredAt, item.dateOnly)}</CompanyField>
           <CompanyField label="Origem">{movementOriginLabel(item.origin)}</CompanyField>
-          {item.dateSource !== "CREATED" && item.kind !== "REFUND" && <CompanyField label="Criação">{formatDateTime(item.createdAt)}</CompanyField>}
-          {item.requestedAt && <CompanyField label="Solicitação do estorno">{formatDateTime(item.requestedAt)}</CompanyField>}
+          {item.dateSource !== "CREATED" && item.kind !== "REFUND" && <CompanyField label="Criação">{formatMovementDateTime(item.createdAt)}</CompanyField>}
+          {item.requestedAt && <CompanyField label="Solicitação do estorno">{formatMovementDateTime(item.requestedAt)}</CompanyField>}
           {item.refundPending && <CompanyField label="Estorno"><Badge variant="warning">Em processamento</Badge></CompanyField>}
         </dl>
       </section>

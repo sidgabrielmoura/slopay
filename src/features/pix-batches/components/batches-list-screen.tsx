@@ -8,7 +8,7 @@ import { useGatewayService } from "@/providers/demo-provider";
 import { usePreferences } from "@/providers/preferences-provider";
 import { queryKeys } from "@/lib/query-keys";
 import { formatCentsToBrl } from "@/lib/money";
-import { formatDateTime } from "@/lib/dates";
+import { formatMovementDateTime } from "@/lib/dates";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -124,7 +124,7 @@ export function BatchesListScreen() {
                   onClick={() => router.push(`/pix/saques-em-lote/${batch.id}`)}
                 >
                   <TableCell className="text-xs font-mono text-muted-foreground whitespace-nowrap">
-                    {formatDateTime(batch.createdAt, "short")}
+                    {formatMovementDateTime(batch.createdAt)}
                   </TableCell>
                   <TableCell className="font-mono text-xs font-semibold text-foreground">
                     {batch.id}

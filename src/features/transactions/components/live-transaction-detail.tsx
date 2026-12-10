@@ -9,7 +9,7 @@ import { ShareCheckoutButton } from "@/features/checkout/share-checkout-button";
 import { pixPaymentIdSchema } from "@/features/pix-receive/pix-receipt";
 import { canSharePixReceipt } from "@/features/receipts/pix-receipt-share";
 import { ShareReceiptButton } from "@/features/receipts/share-receipt-button";
-import { formatDateTime } from "@/lib/dates";
+import { formatMovementDateTime } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import type { LiveTransactionDetail as TransactionDetail } from "../live-transactions";
 import { statusPresentation, statementTransactionName, transactionStatusLabel } from "../transaction-presentation";
@@ -136,7 +136,7 @@ export function LiveTransactionDetail({ data, backTo, share = true, shareCheckou
                   <div className="min-w-0 pt-0.5">
                     <p className="text-sm font-medium">{label}</p>
                     <time dateTime={date} className="mt-0.5 block text-sm text-muted-foreground tabular-nums">
-                      {formatDateTime(date, dateOnly ? "date-only" : "medium")}
+                      {formatMovementDateTime(date, dateOnly)}
                     </time>
                   </div>
                 </li>

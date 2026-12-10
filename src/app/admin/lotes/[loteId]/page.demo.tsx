@@ -5,7 +5,7 @@ import NextLink from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { demoRepository } from "@/services/demo-repository";
 import { formatCentsToBrl } from "@/lib/money";
-import { formatDateTime } from "@/lib/dates";
+import { formatMovementDateTime } from "@/lib/dates";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -160,7 +160,7 @@ export default function AdminLoteDetailPage({
             {renderStatusBadge(batch.status)}
           </div>
           <p className="text-xs text-muted-foreground">
-            Criado em {formatDateTime(batch.createdAt)} • Beneficiário:{" "}
+            Criado em {formatMovementDateTime(batch.createdAt)} • Beneficiário:{" "}
             <span className="font-semibold text-foreground">
               {batch.recipientName}
             </span>{" "}
@@ -285,7 +285,7 @@ export default function AdminLoteDetailPage({
                   </TableCell>
                   <TableCell>{renderInstallmentStatus(inst.status)}</TableCell>
                   <TableCell className="text-xs text-muted-foreground">
-                    {inst.settledAt ? formatDateTime(inst.settledAt) : "-"}
+                    {inst.settledAt ? formatMovementDateTime(inst.settledAt) : "-"}
                   </TableCell>
                 </TableRow>
               ))}

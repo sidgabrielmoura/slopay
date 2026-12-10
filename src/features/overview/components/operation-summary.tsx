@@ -2,7 +2,7 @@ import Link from "next/link";
 import { PanelAmount } from "@/components/layout/panel-privacy";
 import { Badge } from "@/components/ui/badge";
 import { ToastNotice } from "@/components/ui/toast-notice";
-import { formatDateTime } from "@/lib/dates";
+import { formatMovementDateTime } from "@/lib/dates";
 import type { DashboardOperation, DashboardSummary } from "@/lib/server/dashboard";
 
 export const operationStatus = {
@@ -69,7 +69,7 @@ export function OperationsSummary({
                   </td>
                   <td className="px-4 py-3 text-muted-foreground">{operationStatus[operation.status]}</td>
                   <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
-                    <time dateTime={operation.createdAt}>{formatDateTime(operation.createdAt)}</time>
+                    <time dateTime={operation.createdAt}>{formatMovementDateTime(operation.createdAt)}</time>
                   </td>
                   <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">
                     <PanelAmount cents={operation.amountInCents} />

@@ -6,7 +6,7 @@ import { FilterSelect, FilterSheet } from "@/components/shared/filter-sheet";
 import { ToastNotice } from "@/components/ui/toast-notice";
 import { usePreferences } from "@/providers/preferences-provider";
 import { formatCentsToBrl } from "@/lib/money";
-import { formatDateTime } from "@/lib/dates";
+import { formatMovementDateTime } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -558,7 +558,7 @@ export function OverviewScreen({
                             ) : tx.description}
                         </p>
                         <p className="text-xs text-muted-foreground truncate">
-                          {formatDateTime(tx.createdAt, "short")} • {tx.id}
+                          {formatMovementDateTime(tx.createdAt)} • {tx.id}
                         </p>
                       </div>
                     </div>

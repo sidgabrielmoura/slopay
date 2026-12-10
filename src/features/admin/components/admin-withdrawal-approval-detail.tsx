@@ -14,7 +14,7 @@ import { SkeletonReveal } from "@/components/ui/skeleton-reveal";
 import { ToastNotice } from "@/components/ui/toast-notice";
 import { pixKeyLabels } from "@/features/pix-withdraw/pix-withdrawal";
 import { ApiError } from "@/lib/api-client";
-import { formatDateTime } from "@/lib/dates";
+import { formatMovementDateTime } from "@/lib/dates";
 import { formatCNPJ } from "@/lib/validators";
 import { pixQueryString, pixStatusLabels, pixTransactionsPath } from "../admin-pix-transactions";
 import { retryAdminRead } from "../admin-query";
@@ -54,7 +54,7 @@ function ApprovalHistory({ approval }: { approval: AdminApprovalDetail }) {
         {events.map(({ label, at, dateOnly }) => (
           <li key={label} className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3 first:pt-0 last:pb-0">
             <p className="text-pretty text-sm font-medium">{label}</p>
-            {at && <time dateTime={at} className="text-xs tabular-nums text-muted-foreground">{formatDateTime(at, dateOnly ? "date-only" : "medium")}</time>}
+            {at && <time dateTime={at} className="text-xs tabular-nums text-muted-foreground">{formatMovementDateTime(at, dateOnly)}</time>}
           </li>
         ))}
       </ol>
@@ -99,7 +99,7 @@ function ApprovalDetails({ approval }: { approval: AdminApprovalDetail }) {
           </dl>
         </div>
         <div className="border-t border-border px-4 py-3 text-xs text-muted-foreground sm:px-5">
-          Última atualização em <time className="tabular-nums" dateTime={approval.updatedAt}>{formatDateTime(approval.updatedAt)}</time>
+          Última atualização em <time className="tabular-nums" dateTime={approval.updatedAt}>{formatMovementDateTime(approval.updatedAt)}</time>
         </div>
       </Card>
 

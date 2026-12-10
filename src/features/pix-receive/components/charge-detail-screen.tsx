@@ -8,7 +8,7 @@ import { useGatewayService } from "@/providers/demo-provider";
 import { usePreferences } from "@/providers/preferences-provider";
 import { queryKeys } from "@/lib/query-keys";
 import { formatCentsToBrl } from "@/lib/money";
-import { formatDateTime, formatTimeRemaining } from "@/lib/dates";
+import { formatMovementDateTime, formatTimeRemaining } from "@/lib/dates";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -149,7 +149,7 @@ export function ChargeDetailScreen({ chargeId }: { chargeId: string }) {
                   O valor de {formatCentsToBrl(charge.netAmountInCents)} líquido já foi creditado no saldo disponível da sua conta.
                 </p>
                 <p className="text-[11px] text-muted-foreground/80">
-                  Data: {formatDateTime(charge.paidAt || charge.createdAt, "medium")}
+                  Data: {formatMovementDateTime(charge.paidAt || charge.createdAt)}
                 </p>
               </div>
             ) : isFailed ? (

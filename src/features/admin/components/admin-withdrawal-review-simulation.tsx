@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { GlideSelect } from "@/components/ui/glide-select";
 import { LoadingConfirmation, OperationFailure } from "@/components/ui/loading-indicator";
 import { IntegrationConfirmationDialog } from "@/features/integrations/components/integration-confirmation-dialog";
-import { formatDateTime } from "@/lib/dates";
+import { formatMovementDateTime } from "@/lib/dates";
 import { walletProviderLabels } from "@/lib/payment-providers";
 import {
   applyWithdrawalSimulation, simulationRefusalReasons, withdrawalSimulationDraft, withdrawalSimulationOptions,
@@ -118,7 +118,7 @@ export function WithdrawalSimulationHistory({ attempts }: Pick<SimulatedItem["si
             </Badge>
           </div>
           <p className="mt-1 text-xs tabular-nums text-muted-foreground">
-            <time dateTime={attempt.resolvedAt ?? attempt.createdAt}>{formatDateTime(attempt.resolvedAt ?? attempt.createdAt)}</time>
+            <time dateTime={attempt.resolvedAt ?? attempt.createdAt}>{formatMovementDateTime(attempt.resolvedAt ?? attempt.createdAt)}</time>
           </p>
         </li>)}
       </ul> : <p className="text-sm text-muted-foreground">Nenhuma tentativa registrada.</p>}

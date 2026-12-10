@@ -4,6 +4,7 @@ import React, { use, useState } from "react";
 import NextLink from "next/link";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useGatewayService } from "@/providers/demo-provider";
+import { formatMovementDateTime } from "@/lib/dates";
 import {
   Wallet,
   ArrowLeft,
@@ -293,7 +294,7 @@ export default function AdminContaDetalhePage({ params }: { params: Promise<{ co
                         {formatCentsToBrl(tx.feeInCents)}
                       </td>
                       <td className="py-3 px-4 text-muted-foreground">
-                        {new Date(tx.createdAt).toLocaleString("pt-BR")}
+                        {formatMovementDateTime(tx.createdAt)}
                       </td>
                       <td className="py-3 px-4 text-center">
                         <Badge variant="outline" className="text-[10px] border-border">

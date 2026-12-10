@@ -19,7 +19,7 @@ import { asaasPixWithdrawals, recentWithdrawalsKey, withdrawalOptionsKey } from 
 import { isWithdrawalFinal, withdrawalStatusLabel } from "@/features/pix-withdraw/pix-withdrawal";
 import { fetchLiveTransactions } from "@/features/transactions/live-transactions";
 import { statusPresentation, transactionStatusLabel, transactionTabs } from "@/features/transactions/transaction-presentation";
-import { formatDateTime } from "@/lib/dates";
+import { formatMovementDateTime } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { asaasPixReceive } from "../pix-receive-gateway";
 import { DashboardPixReceive } from "./dashboard-pix-receive";
@@ -73,7 +73,7 @@ function PixHistory({ direction, rows, loading, error, retry }: {
                     <span className="block truncate text-sm font-medium">{row.description}</span>
                     <span className="block truncate text-xs text-muted-foreground">
                       {row.detail ? row.detail + " · " : ""}
-                      <time dateTime={row.createdAt}>{formatDateTime(row.createdAt, "short")}</time>
+                      <time dateTime={row.createdAt}>{formatMovementDateTime(row.createdAt)}</time>
                     </span>
                   </span>
                   <span className="grid shrink-0 justify-items-end gap-1 text-right text-sm font-medium tabular-nums">

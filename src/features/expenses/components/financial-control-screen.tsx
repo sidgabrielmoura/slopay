@@ -16,7 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ToastNotice } from "@/components/ui/toast-notice";
 import { recentWithdrawalsKey } from "@/features/pix-withdraw/pix-withdrawal-gateway";
-import { formatDateTime } from "@/lib/dates";
+import { formatMovementDateTime } from "@/lib/dates";
 import { expenseKeys, fetchExpenseItems, saveExpenseCategory } from "../expense-gateway";
 import {
   defaultExpensePeriod, expenseCategories, expenseCategoryFilterSchema, expenseCategoryPresentation, expensePeriodLabels, expensePeriods,
@@ -96,7 +96,7 @@ function ExpenseItems({ merchantId, period, category, page, setPage, canCategori
                 {data.data.map((item) => (
                   <TableRow key={item.reference}>
                     <TableCell className="whitespace-nowrap text-muted-foreground tabular-nums">
-                      <time dateTime={item.date}>{formatDateTime(item.date, "date-only")}</time>
+                      <time dateTime={item.occurredAt ?? item.date}>{formatMovementDateTime(item.occurredAt ?? item.date)}</time>
                     </TableCell>
                     <TableCell>
                       <Link href={`/movimentacoes/${item.reference}?origem=OUT`} prefetch={false}
@@ -108,7 +108,7 @@ function ExpenseItems({ merchantId, period, category, page, setPage, canCategori
                     <TableCell className="w-59">
                       {canCategorize ? <ExpenseCategorySelect
                         value={item.category}
-                        label={"Categoria do saque para " + item.destination + " em " + formatDateTime(item.date, "date-only")}
+                        label={"Categoria do saque para " + item.destination + " em " + formatMovementDateTime(item.occurredAt ?? item.date)}
                         disabled={update.isPending}
                         onChange={(next) => update.mutate({ reference: item.reference, next })}
                       /> : <ExpenseCategoryLabel category={item.category ?? "UNCATEGORIZED"} />}

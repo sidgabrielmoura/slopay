@@ -6,7 +6,7 @@ import { demoRepository } from "@/services/demo-repository";
 import { useAdminFilters } from "@/features/admin/hooks/use-admin-filters";
 import { AdminFilterBar } from "@/features/admin/components/filters/admin-filter-bar";
 import { formatCentsToBrl } from "@/lib/money";
-import { formatDateTime } from "@/lib/dates";
+import { formatMovementDateTime } from "@/lib/dates";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -71,7 +71,7 @@ export default function AdminExtratoPage() {
     const rows = entries.map((e) => [
       e.id,
       e.transactionId || "-",
-      formatDateTime(e.date),
+      formatMovementDateTime(e.date),
       e.type,
       `"${e.description.replace(/"/g, '""')}"`,
       (e.amountInCents / 100).toFixed(2),
@@ -208,7 +208,7 @@ export default function AdminExtratoPage() {
                       {entry.id}
                     </TableCell>
                     <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
-                      {formatDateTime(entry.date)}
+                      {formatMovementDateTime(entry.date)}
                     </TableCell>
                     <TableCell className="font-mono text-xs text-muted-foreground">
                       {entry.transactionId || "-"}

@@ -16,7 +16,7 @@ import { SkeletonReveal } from "@/components/ui/skeleton-reveal";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ToastNotice } from "@/components/ui/toast-notice";
 import { ApiError } from "@/lib/api-client";
-import { formatDateTime } from "@/lib/dates";
+import { formatMovementDateTime } from "@/lib/dates";
 import { adminDatePeriod, adminDatePeriodLabels } from "../admin-date-period";
 import { retryAdminRead } from "../admin-query";
 import {
@@ -128,7 +128,7 @@ function BatchRows({ batches, query }: { batches: AdminWithdrawalBatch[]; query:
                 <p className="truncate text-xs text-muted-foreground">Carteira · {batch.walletSuffix}</p>
               </TableCell>
               <TableCell className="py-2.5">
-                <time dateTime={batch.createdAt} className="block text-xs tabular-nums text-muted-foreground">{formatDateTime(batch.createdAt, "date-only")}</time>
+                <time dateTime={batch.createdAt} className="block text-xs tabular-nums text-muted-foreground">{formatMovementDateTime(batch.createdAt)}</time>
               </TableCell>
               <TableCell className="py-2.5 tabular-nums">
                 <p className="font-medium">{batch.completedCount} de {batch.count}</p><p className="text-xs text-muted-foreground">liquidados</p>

@@ -6,7 +6,7 @@ import { demoRepository } from "@/services/demo-repository";
 import { useAdminFilters } from "@/features/admin/hooks/use-admin-filters";
 import { AdminFilterBar } from "@/features/admin/components/filters/admin-filter-bar";
 import { formatCentsToBrl } from "@/lib/money";
-import { formatDateTime } from "@/lib/dates";
+import { formatMovementDateTime } from "@/lib/dates";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -108,7 +108,7 @@ export default function AdminOperacoesPage() {
     const rows = data.data.map((tx) => [
       tx.id,
       tx.endToEndId || "-",
-      formatDateTime(tx.createdAt),
+      formatMovementDateTime(tx.createdAt),
       tx.companyName || "Alpha Tech Ltda",
       tx.type,
       tx.direction,
@@ -397,7 +397,7 @@ export default function AdminOperacoesPage() {
                       </div>
                     </TableCell>
                     <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
-                      {formatDateTime(tx.createdAt)}
+                      {formatMovementDateTime(tx.createdAt)}
                     </TableCell>
                     <TableCell>
                       <div className="flex flex-col">
@@ -572,7 +572,7 @@ export default function AdminOperacoesPage() {
                     Data de Liquidação
                   </span>
                   <span className="font-medium text-foreground mt-1 block">
-                    {formatDateTime(selectedTx.createdAt)}
+                    {formatMovementDateTime(selectedTx.createdAt)}
                   </span>
                 </div>
 

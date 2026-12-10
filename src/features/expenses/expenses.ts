@@ -57,6 +57,7 @@ const expenseItemSchema = z.object({
   reference: z.string().regex(expenseReferencePattern),
   category: expenseCategorySchema.nullable(),
   date: z.iso.date(),
+  occurredAt: z.iso.datetime({ offset: true }).nullish(),
   destination: z.string().max(80),
   amountInCents: cents,
   feeInCents: cents.nullable(),

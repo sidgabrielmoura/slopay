@@ -15,7 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { SkeletonReveal } from "@/components/ui/skeleton-reveal";
 import { fetchLiveTransactions, type LiveTransaction } from "@/features/transactions/live-transactions";
 import { transactionName } from "@/features/transactions/transaction-presentation";
-import { formatDateTime } from "@/lib/dates";
+import { formatMovementDateTime } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { canSharePixReceipt } from "./pix-receipt-share";
 import { ShareReceiptButton } from "./share-receipt-button";
@@ -108,7 +108,7 @@ function ReceiptRow({ operation, share }: { operation: LiveTransaction; share: b
         <span className="text-xs text-muted-foreground lg:sr-only">Efetivado em</span>
         {date ? (
           <time dateTime={date} className="text-sm tabular-nums">
-            {formatDateTime(date, operation.settledAt ? "medium" : "date-only")}
+            {formatMovementDateTime(date, !operation.settledAt)}
           </time>
         ) : <span className="text-sm text-muted-foreground">Data indisponível</span>}
       </div>

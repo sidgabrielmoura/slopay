@@ -7,7 +7,7 @@ import { useGatewayService } from "@/providers/demo-provider";
 import { usePreferences } from "@/providers/preferences-provider";
 import { queryKeys } from "@/lib/query-keys";
 import { formatCentsToBrl } from "@/lib/money";
-import { formatDateTime } from "@/lib/dates";
+import { formatMovementDateTime } from "@/lib/dates";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -142,7 +142,7 @@ export function PixHubScreen() {
                       {c.payerName || "Cobrança sem pagador informado"}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      {c.id} • {formatDateTime(c.createdAt, "short")}
+                      {c.id} • {formatMovementDateTime(c.createdAt)}
                     </p>
                   </div>
                 </div>

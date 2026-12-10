@@ -20,7 +20,7 @@ import { SkeletonReveal } from "@/components/ui/skeleton-reveal";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { IntegrationHeading } from "@/features/integrations/components/integration-heading";
 import { copyShareLink } from "@/lib/copy-share-link";
-import { formatDateTime } from "@/lib/dates";
+import { formatDateTime, formatMovementDateTime } from "@/lib/dates";
 import { checkoutLinksTitle, publicCheckoutPath } from "./checkout";
 import { CheckoutLinkDialog, type CheckoutLinkCreation } from "./checkout-link-dialog";
 import { checkoutLinksQuery, checkoutLinkStatus, readCheckoutLinks, readCheckoutShareLink, type CheckoutLink } from "./checkout-links";
@@ -215,8 +215,8 @@ function CheckoutLinkDetails({ link, scope, live }: { link: CheckoutLink; scope:
         <div><dt className="text-muted-foreground">Valor base</dt><dd className="mt-1 font-semibold tabular-nums"><PanelAmount cents={link.amountInCents} /></dd></div>
         <div><dt className="text-muted-foreground">Origem</dt><dd>{origins[link.origin]}</dd></div>
         <div><dt className="text-muted-foreground">Válido até</dt><dd className="tabular-nums"><time dateTime={link.expiresAt}>{formatDateTime(link.expiresAt)}</time></dd></div>
-        {link.createdAt && <div><dt className="text-muted-foreground">Criado em</dt><dd className="tabular-nums"><time dateTime={link.createdAt}>{formatDateTime(link.createdAt)}</time></dd></div>}
-        {link.confirmedAt && <div><dt className="text-muted-foreground">Confirmado em</dt><dd className="tabular-nums"><time dateTime={link.confirmedAt}>{formatDateTime(link.confirmedAt)}</time></dd></div>}
+        {link.createdAt && <div><dt className="text-muted-foreground">Criado em</dt><dd className="tabular-nums"><time dateTime={link.createdAt}>{formatMovementDateTime(link.createdAt)}</time></dd></div>}
+        {link.confirmedAt && <div><dt className="text-muted-foreground">Confirmado em</dt><dd className="tabular-nums"><time dateTime={link.confirmedAt}>{formatMovementDateTime(link.confirmedAt)}</time></dd></div>}
         <div className="col-span-2"><dt className="text-muted-foreground">Identificador</dt><dd className="wrap-anywhere font-mono text-xs">{link.reference}</dd></div>
         {link.externalReference && <div className="col-span-2"><dt className="text-muted-foreground">Referência do pedido</dt><dd className="wrap-anywhere">{link.externalReference}</dd></div>}
       </dl>

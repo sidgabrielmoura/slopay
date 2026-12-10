@@ -8,7 +8,7 @@ import { LoadingConfirmation } from "@/components/ui/loading-indicator";
 import { expenseCategoryPresentation } from "@/features/expenses/expenses";
 import { PixFlowTitle } from "@/features/pix-receive/components/pix-operation-surface";
 import { ShareReceiptButton } from "@/features/receipts/share-receipt-button";
-import { formatDateTime } from "@/lib/dates";
+import { formatMovementDateTime } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { ShimmerText } from "@/components/ui/transitions";
 import { awaitsProviderApproval, isWithdrawalFinal, pixKeyLabels, providerApprovalGuidance, type PixWithdrawal, withdrawalIssue, withdrawalStatusLabel } from "../pix-withdrawal";
@@ -81,18 +81,18 @@ export function PixWithdrawalDetails({ withdrawal, heading, inline, animate, onE
         )}
         <div className="flex justify-between gap-3">
           <dt className="text-muted-foreground">Solicitado em</dt>
-          <dd><time dateTime={withdrawal.createdAt}>{formatDateTime(withdrawal.createdAt)}</time></dd>
+          <dd><time dateTime={withdrawal.createdAt}>{formatMovementDateTime(withdrawal.createdAt)}</time></dd>
         </div>
         {effective && (
           <div className="flex justify-between gap-3">
             <dt className="text-muted-foreground">Efetivado em</dt>
-            <dd><time dateTime={effective}>{formatDateTime(effective, withdrawal.effectiveAt ? "medium" : "date-only")}</time></dd>
+            <dd><time dateTime={effective}>{formatMovementDateTime(effective, !withdrawal.effectiveAt)}</time></dd>
           </div>
         )}
         {withdrawal.confirmedAt && !withdrawal.effectiveAt && (
           <div className="flex justify-between gap-3">
             <dt className="text-muted-foreground">Confirmação registrada em</dt>
-            <dd><time dateTime={withdrawal.confirmedAt}>{formatDateTime(withdrawal.confirmedAt)}</time></dd>
+            <dd><time dateTime={withdrawal.confirmedAt}>{formatMovementDateTime(withdrawal.confirmedAt)}</time></dd>
           </div>
         )}
         {withdrawal.paidBy === "SLOPAY" && (

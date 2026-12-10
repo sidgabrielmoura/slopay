@@ -20,7 +20,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { SkeletonReveal } from "@/components/ui/skeleton-reveal";
 import { ToastNotice } from "@/components/ui/toast-notice";
 import { LoadingIndicator } from "@/components/ui/loading-indicator";
-import { formatDateTime } from "@/lib/dates";
+import { formatDateTime, formatMovementDateTime } from "@/lib/dates";
 import { openingsPath } from "../account-openings";
 import { adminWebhooksPath } from "../admin-webhooks";
 import { pixTransactionsPath } from "../admin-pix-transactions";
@@ -148,7 +148,7 @@ export function AdminPendingScreen({ user, initialReport }: { user: AdminIdentit
                 </tr></thead>
                 <tbody className="divide-y divide-border">{data.items.map((item) => <tr key={item.id} className="hover:bg-muted/35">
                   <td className="px-5 py-4"><p className="truncate font-medium">{item.company}</p><p className="mt-1 truncate text-xs text-muted-foreground">{pendingKindLabels[item.referenceKind]}</p></td>
-                  <td className="px-4 py-4"><PendingBadge item={item} /><p className="mt-1.5 text-xs text-muted-foreground">{formatDateTime(item.createdAt, "short")}</p></td>
+                  <td className="px-4 py-4"><PendingBadge item={item} /><p className="mt-1.5 text-xs tabular-nums text-muted-foreground">{pendingCreatedAt(item)}</p></td>
                   <td className="px-4 py-4 text-muted-foreground">{pendingResponsibleLabels[item.responsible]}</td>
                   <td className="px-4 py-4 text-right font-medium tabular-nums">{item.amountInCents === null ? "—" : <PanelAmount cents={item.amountInCents} />}</td>
                   <td className="px-3 py-4"><Button type="button" variant="ghost" size="icon" className="size-11" aria-label={`Ver detalhes de ${item.company}, ${pendingKindLabels[item.referenceKind]}`} onClick={(event) => openDetail(item, event.currentTarget)}><ChevronRight aria-hidden="true" className="size-4" /></Button></td>
@@ -163,7 +163,7 @@ export function AdminPendingScreen({ user, initialReport }: { user: AdminIdentit
                     <span className="grid min-w-0 flex-1 gap-1"><span className="truncate text-sm font-medium">{item.company}</span><span className="text-xs text-muted-foreground">{pendingKindLabels[item.referenceKind]}</span></span><ChevronRight aria-hidden="true" className="mt-2 size-4 shrink-0 text-muted-foreground" />
                   </span>
                   <span className="flex flex-wrap items-center justify-between gap-2"><PendingBadge item={item} />{item.amountInCents !== null && <span className="text-sm font-medium tabular-nums"><PanelAmount cents={item.amountInCents} /></span>}</span>
-                  <span className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground"><span>{pendingResponsibleLabels[item.responsible]}</span><span>{formatDateTime(item.createdAt, "short")}</span></span>
+                  <span className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground"><span>{pendingResponsibleLabels[item.responsible]}</span><span className="tabular-nums">{pendingCreatedAt(item)}</span></span>
                 </button></li>;
               })}</ul>
             </> : <div className="grid justify-items-center gap-3 border-t border-border px-5 py-12 text-center">
@@ -205,6 +205,12 @@ function PendingBadge({ item }: { item: PendingItem }) {
   return <Badge variant={item.category === "ONBOARDING" ? "secondary" : "warning"} className="max-w-full whitespace-normal text-xs">{pendingStateLabels[item.state]}</Badge>;
 }
 
+function pendingCreatedAt(item: PendingItem, style: "short" | "medium" = "short") {
+  return item.category === "PIX_REVIEW" || item.category === "OWNER_APPROVAL"
+    ? formatMovementDateTime(item.createdAt)
+    : formatDateTime(item.createdAt, style);
+}
+
 function PendingDetail({ item }: { item: PendingItem }) {
   const reference = encodeURIComponent(item.referenceId);
   const action = item.referenceKind === "ACCOUNT" ? { href: openingsPath + "/" + reference, label: "Abrir cadastro" }
@@ -227,7 +233,7 @@ function PendingDetail({ item }: { item: PendingItem }) {
     <dl className="grid gap-4 border-t border-border pt-5 text-sm">
       <div className="grid gap-1"><dt className="text-muted-foreground">Responsável pela próxima etapa</dt><dd>{pendingResponsibleLabels[item.responsible]}</dd></div>
       <div className="grid gap-1"><dt className="text-muted-foreground">Titular</dt><dd className="break-words">{item.ownerName}</dd><dd className="break-all text-muted-foreground">{item.ownerEmail}</dd></div>
-      <div className="grid gap-1"><dt className="text-muted-foreground">Registrado em</dt><dd>{formatDateTime(item.createdAt, "medium")}</dd></div>
+      <div className="grid gap-1"><dt className="text-muted-foreground">Registrado em</dt><dd className="tabular-nums"><time dateTime={item.createdAt}>{pendingCreatedAt(item, "medium")}</time></dd></div>
       <div className="grid gap-1"><dt className="text-muted-foreground">Identificador Slopay</dt><dd className="break-all font-mono text-xs">{item.referenceId}</dd></div>
     </dl>
     <Button asChild className="h-11 w-fit"><Link href={action.href} prefetch={false}>{action.label}</Link></Button>

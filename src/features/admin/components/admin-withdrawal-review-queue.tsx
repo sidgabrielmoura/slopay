@@ -16,7 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { SkeletonReveal } from "@/components/ui/skeleton-reveal";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ApiError } from "@/lib/api-client";
-import { formatDateTime } from "@/lib/dates";
+import { formatMovementDateTime } from "@/lib/dates";
 import { walletProviderCodes, walletProviderLabels } from "@/lib/payment-providers";
 import { adminApprovalSearch } from "../admin-withdrawal-approvals";
 import { pixTransactionsPath } from "../admin-pix-transactions";
@@ -118,8 +118,8 @@ function ReviewRows({ items, open }: {
                 </TableCell>
                 <TableCell className="py-3"><ReviewStatus item={item} /></TableCell>
                 <TableCell className="py-3">
-                  <time dateTime={item.createdAt} title={formatDateTime(item.createdAt)}
-                    className="text-xs tabular-nums text-muted-foreground">{formatDateTime(item.createdAt, "short")}</time>
+                  <time dateTime={item.createdAt} title={formatMovementDateTime(item.createdAt)}
+                    className="text-xs tabular-nums text-muted-foreground">{formatMovementDateTime(item.createdAt)}</time>
                 </TableCell>
                 <TableCell className="py-3"><ReviewValue item={item} /></TableCell>
                 <TableCell className="px-1.5 py-2 text-right"><ReviewDetailsButton item={item} open={open} /></TableCell>
@@ -142,7 +142,7 @@ function ReviewRows({ items, open }: {
               <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                 <ReviewStatus item={item} />
                 <time dateTime={item.createdAt} className="text-xs tabular-nums text-muted-foreground">
-                  {formatDateTime(item.createdAt, "short")}
+                  {formatMovementDateTime(item.createdAt)}
                 </time>
               </div>
               <ReviewDetailsButton item={item} open={open} />
@@ -184,8 +184,8 @@ function ReviewDetailsDialog({ item, canReview, onReview, onClose, onDecided, re
           <CompanyField label="Saldo reservado" className="tabular-nums"><PanelAmount cents={item.reservedInCents} /></CompanyField>
           <CompanyField label="Provedor">{item.providerName}</CompanyField>
           <CompanyField label="Carteira">{item.wallet}</CompanyField>
-          <CompanyField label="Criado em" className="tabular-nums"><time dateTime={item.createdAt}>{formatDateTime(item.createdAt)}</time></CompanyField>
-          <CompanyField label="Atualizado em" className="tabular-nums"><time dateTime={item.updatedAt}>{formatDateTime(item.updatedAt)}</time></CompanyField>
+          <CompanyField label="Criado em" className="tabular-nums"><time dateTime={item.createdAt}>{formatMovementDateTime(item.createdAt)}</time></CompanyField>
+          <CompanyField label="Atualizado em" className="tabular-nums"><time dateTime={item.updatedAt}>{formatMovementDateTime(item.updatedAt)}</time></CompanyField>
           {item.destination && <CompanyField label="Destino">{item.destination}</CompanyField>}
           {item.batchId && <CompanyField label="Lote" className="col-span-2"><span className="font-mono text-xs">{item.batchId}</span></CompanyField>}
           <CompanyField label="Identificador" className="col-span-2"><span className="font-mono text-xs">{item.id}</span></CompanyField>

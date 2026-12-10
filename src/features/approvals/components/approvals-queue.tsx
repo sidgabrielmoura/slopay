@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { formatDateTime } from "@/lib/dates";
+import { formatMovementDateTime } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import type { ApprovalRequest, ApprovalRequestStatus } from "@/types/domain";
 
@@ -173,7 +173,7 @@ function ApprovalRow({ item, history }: { item: ApprovalRequest; history: boolea
         </div>
         <div className="col-start-1 row-start-2 min-w-0 text-xs lg:col-start-2 lg:row-start-1">
           <p className="truncate text-sm">{item.requesterName}</p>
-          <time dateTime={date} className="text-muted-foreground tabular-nums">{formatDateTime(date, "short")}</time>
+          <time dateTime={date} className="text-muted-foreground tabular-nums">{formatMovementDateTime(date)}</time>
         </div>
         <div className="col-start-2 row-start-2 text-right lg:col-start-3 lg:row-start-1 lg:text-left">
           {history ? <Badge variant={status.variant}>{status.label}</Badge> : (

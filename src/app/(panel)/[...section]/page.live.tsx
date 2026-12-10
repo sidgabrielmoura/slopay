@@ -14,7 +14,7 @@ import { LiveTransactionsScreen } from "@/features/transactions/components/live-
 import { StatementNavigation } from "@/features/transactions/components/statement-navigation";
 import { transactionReferencePattern, transactionSearchLimit } from "@/features/transactions/live-transactions";
 import { transactionTabs, type TransactionTab } from "@/features/transactions/transaction-presentation";
-import { formatDateTime } from "@/lib/dates";
+import { formatMovementDateTime } from "@/lib/dates";
 import { loadDashboardOperation, loadDashboardTransaction } from "@/lib/server/dashboard";
 import { requireSession } from "@/lib/server/session";
 import { canActInSupport } from "@/lib/support-scope";
@@ -122,7 +122,7 @@ export default async function PanelPage({
               </div>
               <div>
                 <dt className="text-muted-foreground">Criada em</dt>
-                <dd><time dateTime={operation.createdAt}>{formatDateTime(operation.createdAt)}</time></dd>
+                <dd><time dateTime={operation.createdAt}>{formatMovementDateTime(operation.createdAt)}</time></dd>
               </div>
             </dl>
           </div>

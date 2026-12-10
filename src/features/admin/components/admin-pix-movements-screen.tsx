@@ -16,7 +16,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToastNotice } from "@/components/ui/toast-notice";
 import { ApiError } from "@/lib/api-client";
-import { formatDateTime } from "@/lib/dates";
+import { formatDateTime, formatMovementDateTime } from "@/lib/dates";
 import { useDevelopmentFeatures } from "@/providers/app-providers";
 import { adminDatePeriod, adminDatePeriodLabels } from "../admin-date-period";
 import { movementOriginLabel, type MovementOrigin } from "../admin-movement-origin";
@@ -194,7 +194,7 @@ function MovementTable({ report, open, filter }: { report: PixMovementReport; op
   const columns = [
     { title: view.firstColumn, width: "w-56" },
     { title: "Empresa e carteira", width: "w-52" },
-    { title: view.dateColumn, width: "w-40" },
+    { title: view.dateColumn, width: "w-44" },
   ];
   if (report.view === "charges") columns.push({ title: "Vencimento", width: "w-36" });
   if (report.view !== "statement") columns.push({ title: "Situação", width: "w-36" });
@@ -252,7 +252,7 @@ function MovementTable({ report, open, filter }: { report: PixMovementReport; op
 
 function movementCells(row: MovementRow, open: OpenMovement, filter: FilterByScope) {
   const Icon = row.icon;
-  const date = formatDateTime(row.date, "date-only");
+  const date = formatMovementDateTime(row.date, row.dateOnly);
   return {
     balance: row.balance && <dl className="grid min-w-0 gap-1 tabular-nums">
       <div className="flex flex-wrap items-baseline gap-x-1.5">
@@ -274,7 +274,7 @@ function movementCells(row: MovementRow, open: OpenMovement, filter: FilterBySco
       {row.walletSuffix && <ScopeFilter label={"Carteira · " + row.walletSuffix} id={row.accountId} onFilter={id => filter("accountId", id)} secondary />}
     </div>,
     date: <span className="text-xs tabular-nums text-muted-foreground">
-      <time dateTime={row.dateOnly ? date.split("/").reverse().join("-") : row.date}>{row.dateOnly ? date : formatDateTime(row.date)}</time>
+      <time dateTime={row.dateOnly ? date.split("/").reverse().join("-") : row.date}>{date}</time>
       {row.registeredDate && <span className="block">Registro no Slopay</span>}
     </span>,
     due: <span className="text-xs tabular-nums text-muted-foreground">{row.due ? formatDateTime(row.due, "date-only") : "—"}</span>,
@@ -303,7 +303,7 @@ async function exportStatement(query: GlobalStatementQuery) {
   const columns = ["ID da transação", "Lançamento", "Operação Pix", "Empresa", "Carteira (final)", "Origem", "Data e hora (Brasília)", "Origem da data", "Valor (BRL)"];
   downloadAdminCsv("extrato-global-pagina-" + query.page + ".csv", columns, items.map(item => [
     item.transactionId, statementTypeLabels[item.type], movementKindLabel(item), item.company, item.walletSuffix, movementOriginLabel(item.origin),
-    formatDateTime(item.occurredAt, item.dateOnly ? "date-only" : "medium"),
+    formatMovementDateTime(item.occurredAt, item.dateOnly),
     item.dateSource === "SETTLED" ? "Efetivação" : "Registro no Slopay", { cents: item.amountInCents },
   ]));
 }

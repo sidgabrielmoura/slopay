@@ -17,7 +17,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { IntegrationConfirmationDialog } from "@/features/integrations/components/integration-confirmation-dialog";
 import { ApiError } from "@/lib/api-client";
-import { formatDateTime } from "@/lib/dates";
+import { formatMovementDateTime } from "@/lib/dates";
 import { usePreferences } from "@/providers/preferences-provider";
 import {
   approvalGroupSchema, withdrawalApprovalIdSchema, withdrawalApprovalReviewParam,
@@ -104,7 +104,7 @@ export function LiveWithdrawalApprovals({ accountId, rule, canDecide = true }: {
                     <li key={item.id} className="grid min-w-0 items-center gap-x-4 gap-y-2 p-4 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:px-5">
                       <div className="grid min-w-0 gap-1 text-sm">
                         <span className="wrap-anywhere font-medium">{item.destination}</span>
-                        <time className="text-xs text-muted-foreground" dateTime={item.createdAt}>{formatDateTime(item.createdAt)}</time>
+                        <time className="text-xs text-muted-foreground" dateTime={item.createdAt}>{formatMovementDateTime(item.createdAt)}</time>
                       </div>
                       <div className="flex flex-wrap items-center gap-3 text-sm tabular-nums sm:justify-end">
                         <strong><PanelAmount cents={item.amountInCents} /></strong><Badge variant={variant}>{label}</Badge>

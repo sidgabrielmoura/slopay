@@ -10,7 +10,7 @@ import { usePreferences } from "@/providers/preferences-provider";
 import { PanelAmount } from "@/components/layout/panel-privacy";
 import { queryKeys } from "@/lib/query-keys";
 import { formatCentsToBrl } from "@/lib/money";
-import { formatDateTime } from "@/lib/dates";
+import { formatMovementDateTime } from "@/lib/dates";
 import { Button } from "@/components/ui/button";
 import { LoadingIndicator } from "@/components/ui/loading-indicator";
 import { Input } from "@/components/ui/input";
@@ -165,7 +165,7 @@ export function ApprovalDetailScreen({ approvalId }: { approvalId: string }) {
               </CardTitle>
               <p className="text-xs text-muted-foreground mt-1">
                 Solicitado por <strong>{approval.requesterName}</strong> em{" "}
-                {formatDateTime(approval.createdAt, "medium")}
+                {formatMovementDateTime(approval.createdAt)}
               </p>
             </div>
 
@@ -243,7 +243,7 @@ export function ApprovalDetailScreen({ approvalId }: { approvalId: string }) {
                         {d.decision === "APPROVE" ? "Aprovou" : "Recusou"}
                       </Badge>
                       <span className="text-[10px] text-muted-foreground block mt-0.5">
-                        {formatDateTime(d.decidedAt, "short")}
+                        {formatMovementDateTime(d.decidedAt)}
                       </span>
                     </div>
                   </div>

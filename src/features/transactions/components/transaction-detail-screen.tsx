@@ -10,7 +10,7 @@ import { useGatewayService } from "@/providers/demo-provider";
 import { usePreferences } from "@/providers/preferences-provider";
 import { queryKeys } from "@/lib/query-keys";
 import { formatCentsToBrl } from "@/lib/money";
-import { formatDateTime } from "@/lib/dates";
+import { formatMovementDateTime } from "@/lib/dates";
 import { brandConfig } from "@/config/brand.config";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -287,14 +287,14 @@ export function TransactionDetailScreen({ transactionId }: { transactionId: stri
                 <div>
                   <span className="text-muted-foreground block text-[10px]">Data de Criação</span>
                   <span className="text-foreground font-medium">
-                    {formatDateTime(tx.createdAt, "medium")}
+                    {formatMovementDateTime(tx.createdAt)}
                   </span>
                 </div>
                 {tx.settledAt && (
                   <div>
                     <span className="text-muted-foreground block text-[10px]">Data de Liquidação</span>
                     <span className="text-foreground font-medium">
-                      {formatDateTime(tx.settledAt, "medium")}
+                      {formatMovementDateTime(tx.settledAt)}
                     </span>
                   </div>
                 )}

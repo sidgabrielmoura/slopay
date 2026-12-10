@@ -8,7 +8,7 @@ import { GlideSelect } from "@/components/ui/glide-select";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { IntegrationConfirmationDialog } from "@/features/integrations/components/integration-confirmation-dialog";
-import { formatDateTime } from "@/lib/dates";
+import { formatMovementDateTime } from "@/lib/dates";
 import { parseWalletProvider, walletProviderLabels } from "@/lib/payment-providers";
 import { formatCNPJ } from "@/lib/validators";
 import {
@@ -67,7 +67,7 @@ function ManualPayoutDetails({ id, payout }: { id: string; payout: ManualPayout 
       {payout.company.cnpj && <span className="block tabular-nums text-muted-foreground">{formatCNPJ(payout.company.cnpj)}</span>}
     </CompanyField>
     <CompanyField label="Solicitante"><span className="wrap-anywhere">{requesterLabel(payout)}</span></CompanyField>
-    <CompanyField label="Solicitado em"><span className="tabular-nums">{formatDateTime(payout.requestedAt, "short")}</span></CompanyField>
+    <CompanyField label="Solicitado em"><span className="tabular-nums">{formatMovementDateTime(payout.requestedAt)}</span></CompanyField>
   </dl>;
 }
 

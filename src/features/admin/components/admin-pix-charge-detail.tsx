@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { SkeletonReveal } from "@/components/ui/skeleton-reveal";
 import { ToastNotice } from "@/components/ui/toast-notice";
 import { ApiError } from "@/lib/api-client";
-import { formatDateTime } from "@/lib/dates";
+import { formatDateTime, formatMovementDateTime } from "@/lib/dates";
 import { parseWalletProvider, walletProviderLabels } from "@/lib/payment-providers";
 import { formatCNPJ } from "@/lib/validators";
 import { movementOriginLabel } from "../admin-movement-origin";
@@ -63,13 +63,13 @@ function ChargeFacts({ adminId, charge, qrAllowed, onScope, onPayerReview }: {
           <AdminChargeBadge status={charge.status} />
         </div>
         <dl className="grid min-w-0 grid-cols-2 gap-4 tabular-nums">
-          <CompanyField label="Criada em">{formatDateTime(charge.createdAt)}</CompanyField>
+          <CompanyField label="Criada em">{formatMovementDateTime(charge.createdAt)}</CompanyField>
           <CompanyField label="Origem">{movementOriginLabel(charge.origin)}</CompanyField>
           <CompanyField label="Vencimento">{charge.dueDate ? formatDateTime(charge.dueDate, "date-only") : "Aguardando emissão"}</CompanyField>
           {settled && (charge.paidAt || charge.paidDate) &&
-            <CompanyField label="Pagamento">{charge.paidAt ? formatDateTime(charge.paidAt) : formatDateTime(charge.paidDate!, "date-only")}</CompanyField>}
+            <CompanyField label="Pagamento">{formatMovementDateTime(charge.paidAt ?? charge.paidDate!)}</CompanyField>}
           {settled && !charge.paidAt && !charge.paidDate && charge.recordedAt &&
-            <CompanyField label="Confirmação registrada">{formatDateTime(charge.recordedAt)}</CompanyField>}
+            <CompanyField label="Confirmação registrada">{formatMovementDateTime(charge.recordedAt)}</CompanyField>}
           {settled && charge.netInCents !== null && <CompanyField label="Valor líquido"><PanelAmount cents={charge.netInCents} /></CompanyField>}
           {settled && !charge.inclusivePricing && charge.feeInCents !== null &&
             <CompanyField label="Tarifa registrada"><PanelAmount cents={charge.feeInCents} /></CompanyField>}

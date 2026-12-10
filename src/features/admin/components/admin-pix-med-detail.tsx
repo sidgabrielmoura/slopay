@@ -17,7 +17,7 @@ import { LoadingConfirmation } from "@/components/ui/loading-indicator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError } from "@/lib/api-client";
-import { formatDateTime } from "@/lib/dates";
+import { formatDateTime, formatMovementDateTime } from "@/lib/dates";
 import { movementOriginLabel } from "../admin-movement-origin";
 import {
   adminPixMed, medBalanceLabels, medDirectionLabels, medProviderOutcome, medProviderOutcomeLabels,
@@ -227,7 +227,7 @@ function ProviderFacts({ detail, canReview, onRefresh }: { detail: MedDetail; ca
       <CompanyField label="Valor original"><Money cents={snapshot.amountInCents} /></CompanyField>
       <CompanyField label="Valor líquido"><Money cents={snapshot.netInCents} /></CompanyField>
       <CompanyField label="Tarifa do provedor"><Money cents={snapshot.feeInCents} /></CompanyField>
-      <CompanyField label="Data da operação">{snapshot.date ? formatDateTime(snapshot.date, "date-only") : missing}</CompanyField>
+      <CompanyField label="Data da operação">{snapshot.date ? formatMovementDateTime(snapshot.date) : missing}</CompanyField>
       <CompanyField label="End-to-End do Pix">{snapshot.endToEndId ?? missing}</CompanyField>
       <CompanyField label="ID Pix no provedor">{snapshot.pixId ?? missing}</CompanyField>
       <CompanyField label="Estornos do Pix original">{snapshot.refunds.length || missing}</CompanyField>
@@ -236,7 +236,7 @@ function ProviderFacts({ detail, canReview, onRefresh }: { detail: MedDetail; ca
       </CompanyField>}
       {snapshot.refunds.map((refund, i) => <CompanyField key={i} label={`Estorno ${i + 1} · ${refundLabels[refund.status]}`}>
         <Money cents={refund.amountInCents} />
-        {refund.requestedAt && <span className="block text-xs text-muted-foreground">{formatDateTime(refund.requestedAt)}</span>}
+        {refund.requestedAt && <span className="block text-xs text-muted-foreground">{formatMovementDateTime(refund.requestedAt)}</span>}
         {refund.endToEndId && <span className="block font-mono text-xs">{refund.endToEndId}</span>}
       </CompanyField>)}
     </dl>}
@@ -363,8 +363,8 @@ export function AdminPixMedDetail({ adminId, caseId, canReview, canViewOperation
               <CompanyField label="Valor líquido"><Money cents={detail.operation.netInCents} /></CompanyField>
               <CompanyField label="Tarifa registrada"><Money cents={detail.operation.feeInCents} /></CompanyField>
               <CompanyField label="Estornos registrados"><Money cents={detail.operation.refundInCents} /></CompanyField>
-              <CompanyField label="Confirmação no Slopay">{detail.operation.confirmedAt ? formatDateTime(detail.operation.confirmedAt) : missing}</CompanyField>
-              <CompanyField label="Liquidação">{detail.operation.settledAt ? formatDateTime(detail.operation.settledAt) : missing}</CompanyField>
+              <CompanyField label="Confirmação no Slopay">{detail.operation.confirmedAt ? formatMovementDateTime(detail.operation.confirmedAt) : missing}</CompanyField>
+              <CompanyField label="Liquidação">{detail.operation.settledAt ? formatMovementDateTime(detail.operation.settledAt) : missing}</CompanyField>
               {detail.operation.destination && <CompanyField label="Chave Pix de destino">{detail.operation.pixKeyType} · {detail.operation.destination}</CompanyField>}
             </>}
             {movement && canViewOperation && <div className="sm:col-span-2">

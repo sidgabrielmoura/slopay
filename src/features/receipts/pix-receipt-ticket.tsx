@@ -3,7 +3,7 @@ import { ArrowUpRight, Landmark } from "lucide-react";
 import { BrandImage } from "@/components/shared/brand-image";
 import { Button } from "@/components/ui/button";
 import { LoadingConfirmation } from "@/components/ui/loading-indicator";
-import { formatDateTime } from "@/lib/dates";
+import { formatDateTime, formatMovementDateTime } from "@/lib/dates";
 import { formatCentsToBrl } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import type { SharedReceipt } from "./pix-receipt-share";
@@ -99,7 +99,7 @@ export function PixReceiptDocument({ data: { receipt, expiresAt }, confirmation,
               <div className="min-w-0 sm:text-right">
                 <dt className={styles.label}>Efetivado em{receipt.settledAt && " · Brasília"}</dt>
                 <dd className="text-sm font-medium tabular-nums">
-                  <time dateTime={settled}>{formatDateTime(settled, receipt.settledAt ? "medium" : "date-only")}</time>
+                  <time dateTime={settled}>{formatMovementDateTime(settled, !receipt.settledAt)}</time>
                 </dd>
               </div>
             )}
@@ -156,7 +156,7 @@ export function PixReceiptDocument({ data: { receipt, expiresAt }, confirmation,
             {!settled && receipt.createdAt && (
               <div>
                 <dt className={styles.label}>Solicitado em · Brasília</dt>
-                <dd className="text-sm tabular-nums"><time dateTime={receipt.createdAt}>{formatDateTime(receipt.createdAt)}</time></dd>
+                <dd className="text-sm tabular-nums"><time dateTime={receipt.createdAt}>{formatMovementDateTime(receipt.createdAt)}</time></dd>
               </div>
             )}
           </dl>

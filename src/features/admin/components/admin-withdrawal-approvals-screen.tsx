@@ -16,7 +16,7 @@ import { SkeletonReveal } from "@/components/ui/skeleton-reveal";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ToastNotice } from "@/components/ui/toast-notice";
 import { ApiError } from "@/lib/api-client";
-import { formatDateTime } from "@/lib/dates";
+import { formatMovementDateTime } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { adminDatePeriod, adminDatePeriodLabels } from "../admin-date-period";
 import { pixStatusLabels, pixTransactionsPath } from "../admin-pix-transactions";
@@ -131,7 +131,7 @@ function ApprovalRows({ approvals, query }: { approvals: AdminWithdrawalApproval
             <TableRow key={approval.id}>
               <TableCell className="py-3"><ApprovalCompany approval={approval} /></TableCell>
               <TableCell className="py-3">
-                <time dateTime={approval.requestedAt} className="block text-xs tabular-nums">{formatDateTime(approval.requestedAt)}</time>
+                <time dateTime={approval.requestedAt} className="block text-xs tabular-nums">{formatMovementDateTime(approval.requestedAt)}</time>
                 <p className="mt-0.5 font-mono text-xs text-muted-foreground" title={approval.id}>{approval.id.slice(0, 8)}</p>
               </TableCell>
               <TableCell className="py-3">
@@ -151,7 +151,7 @@ function ApprovalRows({ approvals, query }: { approvals: AdminWithdrawalApproval
               <ApprovalCompany approval={approval} /><ApprovalLink approval={approval} query={query} />
             </div>
             <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-              <time dateTime={approval.requestedAt} className="text-xs tabular-nums text-muted-foreground">{formatDateTime(approval.requestedAt)}</time>
+              <time dateTime={approval.requestedAt} className="text-xs tabular-nums text-muted-foreground">{formatMovementDateTime(approval.requestedAt)}</time>
               <p className="wrap-anywhere text-sm font-semibold tabular-nums"><PanelAmount cents={approval.amountInCents} /></p>
             </div>
             <div className="flex min-w-0 flex-wrap items-center gap-2">

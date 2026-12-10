@@ -143,6 +143,8 @@ function WalletSettingsForm({ poolId, data, onReview, onCancel }: {
   const withdrawalsSupported = data.withdrawalsSupported !== false;
   const fees = contractFees(data);
   const [withdraws, setWithdraws] = useState(withdrawalsSupported && data.withdraws);
+  const [signatureConfirmed, setSignatureConfirmed] = useState(data.mercadoPagoSignatureConfirmed === true);
+  const canEnableWithdrawals = withdrawalsSupported && (!mercadoPago || signatureConfirmed);
   // Woovi starts from the usual contract: 0,80% with R$ 0,50 to R$ 5,00 per receipt and R$ 1,00 per withdrawal.
   const [feeLimit, setFeeLimit] = useState(data.feeLimit ?? (woovi ? 100 : 0));
   const [receiptFixedFee, setReceiptFixedFee] = useState(fees.fixed ?? 0);
@@ -157,9 +159,12 @@ function WalletSettingsForm({ poolId, data, onReview, onCancel }: {
     const validationToken = String(form.get("validationToken") ?? "").trim() || undefined;
     const percentage = String(form.get("receiptPercentage") ?? "").trim();
     const webhookConfirmed = form.get("mercadoPagoWebhookConfirmed") === "on";
-    const signatureConfirmed = form.get("mercadoPagoSignatureConfirmed") === "on";
-    if (mercadoPago && (receives || withdraws) && (!data.eventsUrl || !webhookConfirmed || (withdraws && !signatureConfirmed))) {
-      setError("Confirme o webhook do evento Order (Mercado Pago) e, para saques, a aceitação da chave pública pelo Mercado Pago.");
+    if (mercadoPago && (receives || withdraws) && !data.eventsUrl) {
+      setError("Configure MERCADO_PAGO_WEBHOOK_ORIGIN no backend com a origem HTTPS pública da API.");
+      return;
+    }
+    if (mercadoPago && receives && !webhookConfirmed) {
+      setError("Confirme a configuração do webhook Order para habilitar o recebimento Pix.");
       return;
     }
     if (contract && receives && !/^\d{1,2}(?:[.,]\d{1,2})?$/.test(percentage)) {
@@ -178,8 +183,8 @@ function WalletSettingsForm({ poolId, data, onReview, onCancel }: {
       setError("Configure a origem HTTPS do webhook do PagBank no servidor para habilitar recebimentos.");
       return;
     }
-    const result = liveWalletControlDraft.safeParse({ poolId, receives, withdraws: withdrawalsSupported && withdraws,
-      feeLimit: withdraws ? feeLimit : undefined, eventsToken, validationToken,
+    const result = liveWalletControlDraft.safeParse({ poolId, receives, withdraws: canEnableWithdrawals && withdraws,
+      feeLimit: canEnableWithdrawals && withdraws ? feeLimit : undefined, eventsToken, validationToken,
       ...(mercadoPago && { mercadoPagoWebhookConfirmed: webhookConfirmed, mercadoPagoSignatureConfirmed: signatureConfirmed,
         mercadoPagoCredentialVersion: data.credentialVersion }),
       ...(contract && receives && contractFeeFields(provider, receiptFixedFee, Math.round(Number(percentage.replace(",", ".")) * 100))),
@@ -203,13 +208,17 @@ function WalletSettingsForm({ poolId, data, onReview, onCancel }: {
           <legend className="px-1 text-sm font-semibold">Permissões</legend>
           <label className="flex min-h-8 items-center gap-2 text-sm"><Checkbox checked={receives} onChange={e => setReceives(e.currentTarget.checked)} /> Receber Pix</label>
           <label className="flex min-h-8 items-center gap-2 text-sm">
-            <Checkbox checked={withdraws} disabled={!withdrawalsSupported} aria-describedby={withdrawalsSupported ? undefined : id + "-withdraw-help"}
+            <Checkbox checked={canEnableWithdrawals && withdraws} disabled={!canEnableWithdrawals}
+              aria-describedby={canEnableWithdrawals ? undefined : id + "-withdraw-help"}
               onChange={e => setWithdraws(e.currentTarget.checked)} /> Saques Pix
           </label>
           {!withdrawalsSupported && <p id={id + "-withdraw-help"} className="text-pretty text-sm text-muted-foreground">
             Esta carteira não oferece saque via API.
           </p>}
-          {withdraws && <div className="grid gap-2">
+          {withdrawalsSupported && mercadoPago && !signatureConfirmed && <p id={id + "-withdraw-help"} className="text-pretty text-sm text-muted-foreground">
+            Para habilitar saques, confirme a liberação de Payouts abaixo.
+          </p>}
+          {canEnableWithdrawals && withdraws && <div className="grid gap-2">
             <div className="flex items-center gap-1">
               <label htmlFor={id + "-fee"} className="text-sm font-medium">
                 {efi || woovi ? `Tarifa contratada por saque na ${providerLabel}` : contract ? `Tarifa contratada por saque no ${providerLabel}` : "Tarifa máxima por saque"}
@@ -252,9 +261,18 @@ function WalletSettingsForm({ poolId, data, onReview, onCancel }: {
         </fieldset>
         {mercadoPago ? (
           <div className="grid min-w-0 gap-3 text-sm">
-            <p className="font-medium">Webhook do evento Order (Mercado Pago)</p>
-            {data.eventsUrl ? <CopyableAddress id={id + "-mp-webhook"} value={data.eventsUrl} /> :
-              <p className="text-muted-foreground">Endereço HTTPS pendente no servidor.</p>}
+            <div className="grid gap-2">
+              <p className="font-medium">ID da carteira no SloPay</p>
+              <CopyableAddress id={id + "-mp-wallet"} value={poolId} copiedMessage="ID da carteira copiado." />
+            </div>
+            <div className="grid gap-2">
+              <p className="font-medium">Webhook Order para recebimentos Pix</p>
+              <CopyableAddress id={id + "-mp-webhook"} value={data.eventsUrl ?? data.eventsPath}
+                copiedMessage={data.eventsUrl ? "Endereço do webhook copiado." : "Caminho do webhook copiado."} />
+              {!data.eventsUrl && <p className="text-pretty text-muted-foreground">
+                O caminho já inclui o ID da carteira. Configure <code className="wrap-anywhere">MERCADO_PAGO_WEBHOOK_ORIGIN</code> no backend para exibir o endereço HTTPS completo.
+              </p>}
+            </div>
             <label className="flex min-h-8 items-center gap-2">
               <Checkbox name="mercadoPagoWebhookConfirmed" defaultChecked={data.eventsConfigured} />
               Cadastrei o webhook em produção e salvei a assinatura secreta nas credenciais da carteira.
@@ -265,8 +283,12 @@ function WalletSettingsForm({ poolId, data, onReview, onCancel }: {
                 <CopyableAddress id={id + "-mp-key"} value={data.mercadoPagoPublicKey} copiedMessage="Chave pública copiada." />
               </div>
               <label className="flex min-h-8 items-center gap-2">
-                <Checkbox name="mercadoPagoSignatureConfirmed" defaultChecked={data.mercadoPagoSignatureConfirmed} />
-                O Mercado Pago liberou Payouts e confirmou a chave pública.
+                <Checkbox checked={signatureConfirmed} onChange={event => {
+                  const checked = event.currentTarget.checked;
+                  setSignatureConfirmed(checked);
+                  if (!checked) setWithdraws(false);
+                }} />
+                O Mercado Pago liberou Payouts e confirmou a chave pública (opcional).
               </label>
             </>}
           </div>

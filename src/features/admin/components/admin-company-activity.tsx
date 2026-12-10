@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardHeader } from "@/components/ui/card";
 import { SkeletonReveal } from "@/components/ui/skeleton-reveal";
 import { ToastNotice } from "@/components/ui/toast-notice";
-import { formatDateTime } from "@/lib/dates";
+import { formatDateTime, formatMovementDateTime } from "@/lib/dates";
 import { adminCompanies, type CompanyAuditItem, type CompanyOperation } from "../admin-companies";
 import { retryAdminRead } from "../admin-query";
 import { CompanyReadError, CompanyRowsSkeleton } from "./company-display";
@@ -59,7 +59,7 @@ function OperationRow({ operation }: { operation: CompanyOperation }) {
     <li className="grid min-w-0 gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center sm:gap-5 sm:px-5">
       <div className="min-w-0">
         <p className="text-sm font-medium">{kinds[operation.kind]}</p>
-        <p className="mt-0.5 text-xs tabular-nums text-muted-foreground">{formatDateTime(operation.occurredAt, "medium")}</p>
+        <p className="mt-0.5 text-xs tabular-nums text-muted-foreground">{formatMovementDateTime(operation.occurredAt)}</p>
       </div>
       <div className="min-w-0 text-sm sm:text-right">
         <p className="wrap-anywhere font-semibold tabular-nums"><PanelAmount cents={operation.amountInCents} /></p>

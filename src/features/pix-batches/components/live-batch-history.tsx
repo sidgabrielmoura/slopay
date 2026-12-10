@@ -21,7 +21,7 @@ import { expenseCategoryPresentation } from "@/features/expenses/expenses";
 import { pixKeyLabels, withdrawalIssue, withdrawalStatusLabel } from "@/features/pix-withdraw/pix-withdrawal";
 import { recentWithdrawalsKey, withdrawalOptionsKey } from "@/features/pix-withdraw/pix-withdrawal-gateway";
 import { ApiError } from "@/lib/api-client";
-import { formatDateTime } from "@/lib/dates";
+import { formatMovementDateTime } from "@/lib/dates";
 import { usePreferences } from "@/providers/preferences-provider";
 import { batchIsPending, batchesPath, batchStatus, type BatchSummary } from "../live-batches";
 import { batchKeys, liveBatchesGateway } from "../live-batches-gateway";
@@ -107,7 +107,7 @@ export function LiveBatchHistory({ merchantId, canCreate }: { merchantId: string
                         {batch.simulated && <span className="text-xs text-muted-foreground">Simulado</span>}
                       </TableCell>
                       <TableCell className="whitespace-nowrap text-muted-foreground">
-                        <time dateTime={batch.createdAt}>{formatDateTime(batch.createdAt, "short")}</time>
+                        <time dateTime={batch.createdAt}>{formatMovementDateTime(batch.createdAt)}</time>
                       </TableCell>
                       <TableCell className="tabular-nums">{batch.completedCount} de {batch.count}</TableCell>
                       <TableCell><BatchStatus state={batch.state} /></TableCell>
@@ -188,7 +188,7 @@ export function LiveBatchDetail({ merchantId, batchId }: { merchantId: string; b
                 {batch.environment === "sandbox" && <Badge variant="secondary">{batch.simulated ? "Simulado" : "Sandbox"}</Badge>}
               </div>
               <p className="break-all text-sm text-muted-foreground">
-                Criado em <time dateTime={batch.createdAt}>{formatDateTime(batch.createdAt)}</time> · <span className="font-mono">{batch.id}</span>
+                Criado em <time dateTime={batch.createdAt}>{formatMovementDateTime(batch.createdAt)}</time> · <span className="font-mono">{batch.id}</span>
               </p>
             </div>
             <Button variant="outline" className="h-11" onClick={() => void detail.refetch()} disabled={detail.isFetching}>
@@ -258,7 +258,7 @@ export function LiveBatchDetail({ merchantId, batchId }: { merchantId: string; b
                           : item.state === "REVIEW" || item.state === "BLOCKED" ? "warning" : "secondary"}>
                           {withdrawalStatusLabel(item)}
                         </Badge>
-                        {item.confirmedAt && <time dateTime={item.confirmedAt} className="mt-1 block text-xs text-muted-foreground">{formatDateTime(item.confirmedAt, "short")}</time>}
+                        {item.confirmedAt && <time dateTime={item.confirmedAt} className="mt-1 block text-xs text-muted-foreground">{formatMovementDateTime(item.confirmedAt)}</time>}
                         {withdrawalIssue(item) && <p className="mt-1 max-w-52 text-xs text-muted-foreground">{withdrawalIssue(item)}</p>}
                       </TableCell>
                       <TableCell className="whitespace-nowrap text-right font-medium tabular-nums"><PanelAmount cents={item.amountInCents} /></TableCell>

@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { demoRepository } from "@/services/demo-repository";
 import { formatCentsToBrl } from "@/lib/money";
-import { formatDateTime } from "@/lib/dates";
+import { formatMovementDateTime } from "@/lib/dates";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -215,7 +215,7 @@ export default function AdminAprovacoesFinanceirasPage() {
                         {req.requesterName}
                       </span>
                       <span className="text-[10px] text-muted-foreground block">
-                        Em {formatDateTime(req.createdAt)}
+                        Em {formatMovementDateTime(req.createdAt)}
                       </span>
                     </div>
 
@@ -256,7 +256,7 @@ export default function AdminAprovacoesFinanceirasPage() {
                           <span className="font-medium text-foreground">{dec.userName}</span>:
                           <span>{dec.decision === "APPROVE" ? "Aprovou" : "Recusou"}</span>
                           {dec.reason && <span className="italic">({dec.reason})</span>}
-                          <span className="text-[10px]">às {formatDateTime(dec.decidedAt)}</span>
+                          <span className="text-[10px]">às {formatMovementDateTime(dec.decidedAt)}</span>
                         </div>
                       ))}
                     </div>

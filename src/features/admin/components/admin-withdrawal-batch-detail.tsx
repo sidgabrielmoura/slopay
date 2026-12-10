@@ -19,7 +19,7 @@ import { ToastNotice } from "@/components/ui/toast-notice";
 import { expenseCategoryPresentation } from "@/features/expenses/expenses";
 import { pixKeyLabels, withdrawalStatusLabel } from "@/features/pix-withdraw/pix-withdrawal";
 import { ApiError } from "@/lib/api-client";
-import { formatDateTime } from "@/lib/dates";
+import { formatMovementDateTime } from "@/lib/dates";
 import { formatCNPJ } from "@/lib/validators";
 import { pixQueryString, pixTransactionsPath } from "../admin-pix-transactions";
 import { retryAdminRead } from "../admin-query";
@@ -52,7 +52,7 @@ function TransferConfirmation({ item }: { item: AdminBatchTransfer }) {
   const calendarDay = !item.effectiveAt && Boolean(item.effectiveDate);
   const recorded = !item.effectiveAt && !item.effectiveDate;
   return <div className="text-xs tabular-nums text-muted-foreground">
-    <time dateTime={date}>{formatDateTime(date, calendarDay ? "date-only" : "medium")}</time>
+    <time dateTime={date}>{formatMovementDateTime(date, calendarDay)}</time>
     {recorded && <p className="mt-0.5">Registro no Slopay</p>}
   </div>;
 }
@@ -141,7 +141,7 @@ function BatchDetails({ batch, listQuery }: {
           <h1 className="min-w-0 wrap-anywhere text-balance text-2xl font-semibold sm:text-3xl">{batch.title || "Detalhes do lote"}</h1>
           <AdminBatchBadge state={batch.state} />{development && <Badge variant="outline">{batch.simulated ? "Simulação" : "Sandbox"}</Badge>}
         </div>
-        <p className="text-pretty text-sm text-muted-foreground">Criado em <time className="tabular-nums" dateTime={batch.createdAt}>{formatDateTime(batch.createdAt)}</time></p>
+        <p className="text-pretty text-sm text-muted-foreground">Criado em <time className="tabular-nums" dateTime={batch.createdAt}>{formatMovementDateTime(batch.createdAt)}</time></p>
       </div>
       <Button type="button" variant="outline" className="h-11 w-fit" onClick={() => void copyId()}><Copy aria-hidden="true" /> Copiar ID do lote</Button>
     </header>

@@ -13,7 +13,7 @@ import { Empty } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ToastNotice } from "@/components/ui/toast-notice";
-import { formatDateTime } from "@/lib/dates";
+import { formatMovementDateTime } from "@/lib/dates";
 import { queryKeys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
 import { StatementExportDialog } from "./statement-export-dialog";
@@ -98,8 +98,8 @@ function exportPage(data: StatementPage) {
   const rows = data.data.map((tx) => [
     tx.id,
     (demo ? tx.endToEndId : tx.providerId) ?? "",
-    formatDateTime(tx.createdAt, "medium"),
-    tx.settledAt ? formatDateTime(tx.settledAt) : tx.settledDate ? formatDateTime(tx.settledDate, "date-only") : "",
+    formatMovementDateTime(tx.createdAt),
+    tx.settledAt ? formatMovementDateTime(tx.settledAt) : tx.settledDate ? formatMovementDateTime(tx.settledDate) : "",
     statementTransactionName(tx),
     tx.counterparty,
     tx.document ?? (tx.direction === "OUT" && !demo ? tx.counterpartyReference ?? "" : ""),
@@ -279,7 +279,7 @@ export function StatementScreen({ initialTab, initialSearch = "", merchantId, fe
                   return (
                     <TableRow key={tx.reference} className="hover:bg-muted/30">
                       <TableCell className="whitespace-nowrap font-mono text-xs text-muted-foreground">
-                        <time dateTime={tx.createdAt}>{formatDateTime(tx.createdAt, "short")}</time>
+                        <time dateTime={tx.createdAt}>{formatMovementDateTime(tx.createdAt)}</time>
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center gap-2">

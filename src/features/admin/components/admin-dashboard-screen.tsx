@@ -17,7 +17,7 @@ import { SkeletonReveal } from "@/components/ui/skeleton-reveal";
 import { ToastNotice } from "@/components/ui/toast-notice";
 import { IndicatorVolumeChart, type IndicatorMeasure } from "@/features/analytics/components/indicator-volume-chart";
 import { defaultIndicatorPeriod, indicatorPeriods, indicatorPeriodSchema, periodLabels, type IndicatorPeriod } from "@/features/analytics/indicators";
-import { formatDateTime } from "@/lib/dates";
+import { formatDateTime, formatMovementDateTime } from "@/lib/dates";
 import { useDevelopmentFeatures } from "@/providers/app-providers";
 import { adminDashboardUnavailable, adminPendingCount, fetchAdminDashboard, type AdminDashboardOperation, type AdminDashboardReport } from "../admin-dashboard";
 import { AdminPanel, type AdminIdentity } from "./layout/admin-panel";
@@ -180,7 +180,8 @@ export function AdminDashboardScreen({ user, initialReport }: { user: AdminIdent
                           <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground"><Icon aria-hidden="true" className="size-4" /></span>
                           <span className="grid min-w-0 flex-1 gap-1">
                             <span className="truncate text-sm font-medium">{item.company}</span>
-                            <span className="truncate text-xs text-muted-foreground">{kinds[item.kind]} · {formatDateTime(item.occurredAt, "date-only")}</span>
+                            <span className="text-xs text-muted-foreground">{kinds[item.kind]}</span>
+                            <time className="text-xs tabular-nums text-muted-foreground" dateTime={item.occurredAt}>{formatMovementDateTime(item.occurredAt)}</time>
                           </span>
                           <span className="grid shrink-0 justify-items-end gap-1.5">
                             <span className="text-sm font-medium tabular-nums"><PanelAmount cents={item.amountInCents} /></span>
@@ -237,7 +238,7 @@ export function AdminDashboardScreen({ user, initialReport }: { user: AdminIdent
             </div>
             <dl className="grid gap-4 text-sm">
               <div className="grid gap-1"><dt className="text-muted-foreground">Descrição</dt><dd className="break-words">{operation.description}</dd></div>
-              <div className="grid gap-1"><dt className="text-muted-foreground">Registrado em</dt><dd>{formatDateTime(operation.createdAt, "medium")}</dd></div>
+              <div className="grid gap-1"><dt className="text-muted-foreground">Registrado em</dt><dd className="tabular-nums"><time dateTime={operation.createdAt}>{formatMovementDateTime(operation.createdAt)}</time></dd></div>
               <div className="grid gap-1"><dt className="text-muted-foreground">Identificador Slopay</dt><dd className="break-all font-mono text-xs">{operation.id}</dd></div>
             </dl>
           </>}
