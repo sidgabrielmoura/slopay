@@ -356,12 +356,20 @@ function PoolOwnerList({ adminId, filter, setFilter, show, development }: {
 function OwnerRows({ items, writable, canRoute, show }: {
   items: PoolOwner[]; writable: boolean; canRoute: boolean; show: OpenDialog;
 }) {
-  const policy = (owner: PoolOwner): ReactNode => (
+  const count = (ids: string[]) => `${ids.length} ${ids.length === 1 ? "conta selecionada" : "contas selecionadas"}`;
+  const policy = (owner: PoolOwner): ReactNode => owner.withdrawalMode ? (
+    <div className="grid min-w-0 gap-1.5">
+      <Badge variant="secondary" className="w-fit">Responsabilidades divididas</Badge>
+      <span className="text-xs tabular-nums text-muted-foreground">Pix: {poolModeLabels[owner.mode]} · {count(owner.accountIds)}</span>
+      <span className="text-xs tabular-nums text-muted-foreground">
+        Saque: {poolModeLabels[owner.withdrawalMode]} · {count(owner.withdrawalAccountIds ?? [])}
+      </span>
+    </div>
+  ) : (
     <div className="grid min-w-0 gap-1">
       <Badge variant="secondary" className="w-fit">{poolModeLabels[owner.mode]}</Badge>
       <span className="text-xs tabular-nums text-muted-foreground">
-        {owner.mode === "RANDOM" ? "Todas as contas elegíveis" :
-          `${owner.accountIds.length} ${owner.accountIds.length === 1 ? "conta selecionada" : "contas selecionadas"}`}
+        {owner.mode === "RANDOM" ? "Todas as contas elegíveis" : count(owner.accountIds)}
       </span>
     </div>
   );

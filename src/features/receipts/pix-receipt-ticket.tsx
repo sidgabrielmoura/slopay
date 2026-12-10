@@ -17,7 +17,7 @@ export const receiptFooter = "grid gap-4 px-5 pt-5 pb-7 sm:px-7";
 type ReceiptTicketData = {
   receipt: Omit<SharedReceipt["receipt"], "amountInCents" | "providerId" | "createdAt"> & {
     amountInCents: number | null;
-    providerId?: string;
+    providerId?: string | null;
     createdAt?: string;
   };
   expiresAt?: string;
@@ -66,7 +66,8 @@ export function PixReceiptDocument({ data: { receipt, expiresAt }, confirmation,
   const status = confirmation
     ? checkoutApproval[confirmation.kind]
     : receipt.kind === "refund" ? "Estorno Pix confirmado" : incoming ? "Recebimento confirmado" : "Saque confirmado";
-  const hasFooter = receipt.providerId || receipt.endToEndId || (!settled && receipt.createdAt) || receipt.officialUrl || expiresAt;
+  const paidBySlopay = receipt.paidBy === "SLOPAY";
+  const hasFooter = paidBySlopay || receipt.providerId || receipt.endToEndId || (!settled && receipt.createdAt) || receipt.officialUrl || expiresAt;
 
   return (
     <>
@@ -131,6 +132,12 @@ export function PixReceiptDocument({ data: { receipt, expiresAt }, confirmation,
         <div className={styles.perforation} aria-hidden="true" />
         <footer className={receiptFooter}>
           <dl className="grid min-w-0 gap-3">
+            {paidBySlopay && (
+              <div>
+                <dt className={styles.label}>Pagamento</dt>
+                <dd className="text-sm">Pago pela Slopay</dd>
+              </div>
+            )}
             {receipt.providerId && (
               <div>
                 <dt className={styles.label}>

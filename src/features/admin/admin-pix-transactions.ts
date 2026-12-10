@@ -58,6 +58,9 @@ export const pixTransactionDetail = row.extend({
   providerCostReviewAvailable: z.boolean().optional(),
   /** LIVE inclusive withdrawals held in REVIEW before dispatch; absent on other operations. */
   preDispatchReview: z.boolean().optional(),
+  /** Withdrawal the Slopay paid by hand after a pre-dispatch hold. */
+  manualPaidAt: z.iso.datetime({ offset: true }).nullish(),
+  manualEndToEndId: z.string().max(64).nullish(),
   createdAt: date, cnpj: z.string().nullable(), description: z.string().nullable(),
   providerReference: z.string().max(64).nullable(), endToEndId: z.string().max(32).nullable(),
   destination: z.string().max(80).nullable(), pixKeyType: z.string().max(5).nullable(),

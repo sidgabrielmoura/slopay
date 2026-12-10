@@ -11,6 +11,7 @@ import { GlideSelect } from "@/components/ui/glide-select";
 import { Input } from "@/components/ui/input";
 import { OperationFailure } from "@/components/ui/loading-indicator";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
 import { SkeletonReveal } from "@/components/ui/skeleton-reveal";
 import { IntegrationConfirmationDialog } from "@/features/integrations/components/integration-confirmation-dialog";
 import type { IntegrationProof } from "@/features/integrations/integration-proof";
@@ -25,7 +26,7 @@ import {
 import {
   asaasPoolDraft, efiPoolDraft, interPoolDraft, mercadoPagoPoolDraft, pagBankPoolDraft, wooviPoolDraft, pagBankPayoutDraft, poolAccounts, poolDraftProvider, poolModeLabels,
   poolOperationLabels, poolOperationMode, type PagBankPayoutDraft, type PoolRoutingConfigInput,
-  type PoolAccount, type PoolAccountChoice, type PoolAccountInput, type PoolCreateResult, type PoolMode, type PoolOwner, type PoolPolicyInput,
+  type LivePoolPolicyInput, type PoolAccount, type PoolAccountChoice, type PoolAccountInput, type PoolCreateResult, type PoolMode, type PoolOwner,
 } from "../admin-pool-accounts";
 import { livePoolControls } from "../admin-live-pool-accounts";
 import { parseWalletProvider, walletProviderLabels, type WalletProviderCode } from "@/lib/payment-providers";
@@ -625,45 +626,105 @@ export function PagBankPayoutDialog({ account, onClose, restoreFocus, onChange }
   );
 }
 
+type ExplicitMode = Exclude<PoolMode, "RANDOM">;
+const explicitModes = modes.filter(({ value }) => value !== "RANDOM");
+const dividedHint = "A Slopay garante o saldo nas contas de saque. O saldo do cliente é somado entre as carteiras.";
+
+/** Accounts of one routing rule, or an error message when the selection does not fit the rule. */
+function routingAccounts(mode: PoolMode, ids: string[], active: Set<string>, side?: "Pix" | "saque") {
+  const accountIds = mode === "RANDOM" ? [] : [...(mode === "FIXED" ? ids.slice(0, 1) : ids)].sort();
+  const suffix = side ? ` do ${side}` : "";
+  if (mode === "FIXED" && accountIds.length !== 1) return `Escolha a conta fixa${suffix}.`;
+  if (mode === "RESTRICTED" && accountIds.length < 2) return `Marque pelo menos duas contas para sortear${suffix}.`;
+  if (accountIds.some((accountId) => !active.has(accountId))) return "Selecione somente contas ativas.";
+  return accountIds;
+}
+
+function PoolAccountPicker({ id, mode, ids, accounts, onChange, fixedLabel, listLabel }: {
+  id: string; mode: ExplicitMode; ids: string[]; accounts: PoolAccountChoice[]; onChange: (ids: string[]) => void;
+  fixedLabel: string; listLabel: string;
+}) {
+  if (mode === "FIXED") return (
+    <div className="grid gap-2">
+      <label htmlFor={id} className="text-sm font-medium">{fixedLabel}</label>
+      <GlideSelect id={id} size="lg" menuWidth={280} value={ids[0] ?? ""}
+        options={accounts.map((account) => ({
+          value: account.id, label: account.name, tag: poolAccountTag(account), disabled: !account.active,
+        }))}
+        onChange={(value) => onChange([value])} />
+    </div>
+  );
+  return (
+    <fieldset className="grid min-w-0 gap-2">
+      <legend className="mb-2 text-sm font-medium">{listLabel}</legend>
+      <div className="max-h-56 overflow-auto rounded-lg border border-border px-3">
+        {accounts.map((account) => <label key={account.id} className="flex min-h-11 min-w-0 items-center gap-3 border-b border-border py-2 last:border-0">
+          <Checkbox checked={ids.includes(account.id)} disabled={!account.active && !ids.includes(account.id)}
+            onChange={(event) => onChange(event.target.checked ? [...ids, account.id] : ids.filter((accountId) => accountId !== account.id))} />
+          <span className="min-w-0 flex-1 wrap-anywhere text-sm">{account.name}</span>
+          <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{poolAccountTag(account)}</span>
+        </label>)}
+      </div>
+    </fieldset>
+  );
+}
+
 export function PoolPolicyDialog({ owner, adminId, development, onClose, restoreFocus, onChange }: DialogCallbacks & { owner: PoolOwner; adminId: string; development: boolean }) {
   const id = useId();
   const [open, setOpen] = useState(true);
   const [mode, setMode] = useState(owner.mode);
   const [ids, setIds] = useState(owner.accountIds);
+  const [divided, setDivided] = useState(!development && Boolean(owner.withdrawalMode));
+  const [withdrawalMode, setWithdrawalMode] = useState<ExplicitMode>(owner.withdrawalMode ?? "FIXED");
+  const [withdrawalIds, setWithdrawalIds] = useState(owner.withdrawalAccountIds ?? []);
   const [error, setError] = useState("");
-  const [draft, setDraft] = useState<PoolPolicyInput>();
-  const prepared = useRef<PoolPolicyInput>(null);
+  const [draft, setDraft] = useState<LivePoolPolicyInput>();
+  const prepared = useRef<LivePoolPolicyInput>(null);
   const { attempt, failure } = useFailure(onChange);
   const confirmationToken = useRef<string>(null);
   const choices = useQuery({
     queryKey: ["admin-pool-accounts", adminId, "eligible", development],
     queryFn: ({ signal }) => (development ? poolAccounts : livePoolControls).eligible(signal),
-    enabled: mode !== "RANDOM" && !draft,
+    enabled: (divided || mode !== "RANDOM") && !draft,
     retry: retryAdminRead,
     staleTime: 10_000,
   });
   const accounts = choices.data?.items ?? [];
-  const selected = mode === "FIXED" ? ids.slice(0, 1) : ids;
+  const pixLabel = (fixed: boolean) => divided ? fixed ? "Conta fixa do Pix" : "Contas do Pix" : fixed ? "Conta fixa" : "Contas no sorteio";
+
+  function changeMode(value: PoolMode) {
+    setMode(value);
+    setIds(value === owner.mode ? owner.accountIds : []);
+    setError("");
+  }
+
+  function divide(enabled: boolean) {
+    setDivided(enabled);
+    if (enabled && mode === "RANDOM") changeMode("FIXED");
+    setError("");
+  }
 
   function review(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const accountIds = mode === "RANDOM" ? [] : [...selected].sort();
-    if (mode === "FIXED" && accountIds.length !== 1) {
-      setError("Escolha a conta fixa.");
-      return;
+    const active = new Set(accounts.filter((account) => account.active).map((account) => account.id));
+    const accountIds = routingAccounts(mode, ids, active, divided ? "Pix" : undefined);
+    if (typeof accountIds === "string") { setError(accountIds); return; }
+    let withdrawal: LivePoolPolicyInput["withdrawal"];
+    if (divided) {
+      const withdrawalAccountIds = routingAccounts(withdrawalMode, withdrawalIds, active, "saque");
+      if (typeof withdrawalAccountIds === "string") { setError(withdrawalAccountIds); return; }
+      withdrawal = { mode: withdrawalMode, accountIds: withdrawalAccountIds };
     }
-    if (mode === "RESTRICTED" && accountIds.length < 2) {
-      setError("Marque pelo menos duas contas para sortear.");
-      return;
-    }
-    const activeAccountIds = new Set(accounts.filter((account) => account.active).map((account) => account.id));
-    if (accountIds.some((accountId) => !activeAccountIds.has(accountId))) {
-      setError("Selecione somente contas ativas.");
-      return;
-    }
-    prepared.current = { mode, accountIds, version: owner.version };
+    prepared.current = { mode, accountIds, version: owner.version, ...(withdrawal && { withdrawal }) };
     setOpen(false);
   }
+
+  const accountList = (accountIds: string[]) => <ul className="grid gap-1">
+    {accountIds.map((accountId) => {
+      const account = accounts.find((account) => account.id === accountId);
+      return <li key={accountId}>{account ? `${account.name} · ${poolAccountTag(account)}` : accountId}</li>;
+    })}
+  </ul>;
 
   if (draft) return (
     <IntegrationConfirmationDialog
@@ -685,69 +746,73 @@ export function PoolPolicyDialog({ owner, adminId, development, onClose, restore
       onSuccess={onChange} onClose={onClose} restoreFocus={restoreFocus}>
       <dl className="grid min-w-0 gap-3 rounded-lg border border-border bg-muted/40 p-4">
         <CompanyField label="Titular">{owner.name}</CompanyField>
-        <CompanyField label="Roteamento">{poolModeLabels[draft.mode]}</CompanyField>
-        {draft.accountIds.length > 0 && <CompanyField label="Contas selecionadas">
-          <ul className="grid gap-1">
-            {draft.accountIds.map((accountId) => {
-              const account = accounts.find((account) => account.id === accountId);
-              return <li key={accountId}>{account ? `${account.name} · ${poolAccountTag(account)}` : accountId}</li>;
-            })}
-          </ul>
-        </CompanyField>}
+        {draft.withdrawal ? <>
+          <CompanyField label="Recebimento Pix">{poolModeLabels[draft.mode]}</CompanyField>
+          <CompanyField label="Contas do Pix">{accountList(draft.accountIds)}</CompanyField>
+          <CompanyField label="Saque">{poolModeLabels[draft.withdrawal.mode]}</CompanyField>
+          <CompanyField label="Contas de saque">{accountList(draft.withdrawal.accountIds)}</CompanyField>
+        </> : <>
+          <CompanyField label="Roteamento">{poolModeLabels[draft.mode]}</CompanyField>
+          {draft.accountIds.length > 0 && <CompanyField label="Contas selecionadas">{accountList(draft.accountIds)}</CompanyField>}
+        </>}
       </dl>
+      {draft.withdrawal && <p className="text-pretty text-sm text-muted-foreground">{dividedHint}</p>}
       {failure && <OperationFailure message={failure} />}
     </IntegrationConfirmationDialog>
   );
 
+  const needsAccounts = divided || mode !== "RANDOM";
   return (
     <EditDialog open={open} close={() => setOpen(false)} title="Alterar roteamento" description={owner.name}
-      review={review} disabled={mode !== "RANDOM" && (choices.isPending || choices.isError)} finishClose={() => {
+      review={review} disabled={needsAccounts && (choices.isPending || choices.isError)} finishClose={() => {
         if (prepared.current) { setDraft(prepared.current); prepared.current = null; return; }
         restoreFocus();
         onClose();
       }}>
+      {!development && <div className="grid gap-1">
+        <div className="flex min-h-11 items-center justify-between gap-3">
+          <label htmlFor={`${id}-divided`} className="text-sm font-medium">Dividir responsabilidades</label>
+          <Switch id={`${id}-divided`} checked={divided} onCheckedChange={divide} aria-describedby={`${id}-divided-hint`} />
+        </div>
+        <p id={`${id}-divided-hint`} className="text-pretty text-sm text-muted-foreground">
+          {divided ? dividedHint : "Use carteiras próprias para o recebimento Pix e para o saque."}
+        </p>
+      </div>}
       <div className="grid gap-2">
-        <label htmlFor={`${id}-mode`} className="text-sm font-medium">Regra de roteamento</label>
-        <GlideSelect id={`${id}-mode`} size="lg" menuWidth={260} options={modes} value={mode} aria-describedby={`${id}-hint`}
-          onChange={(value) => {
-            setMode(value as PoolMode);
-            setIds(value === owner.mode ? owner.accountIds : []);
-            setError("");
-          }} />
+        <label htmlFor={`${id}-mode`} className="text-sm font-medium">{divided ? "Recebimento Pix" : "Regra de roteamento"}</label>
+        <GlideSelect id={`${id}-mode`} size="lg" menuWidth={260} options={divided ? explicitModes : modes} value={mode}
+          aria-describedby={`${id}-hint`} onChange={(value) => changeMode(value as PoolMode)} />
         <p id={`${id}-hint`} className="text-pretty text-sm text-muted-foreground">{descriptions[mode]}</p>
         {development && <p className="text-pretty text-sm text-muted-foreground">{sandboxWithdrawalHint}</p>}
       </div>
-      {mode !== "RANDOM" && (
+      {needsAccounts && (
         <SkeletonReveal flow revealed={!choices.isPending} skeleton={<Skeleton className="h-14 animate-none" />}>
           {choices.isError ? <div className="grid gap-2">
             <p role="alert" className="text-sm text-destructive">{choices.error.message}</p>
             <Button type="button" variant="outline" className="h-11 w-fit" onClick={() => void choices.refetch()}>Tentar novamente</Button>
           </div> : !accounts.length ? <p className="text-pretty text-sm text-muted-foreground">Cadastre uma conta bolsão para usar esta regra.</p>
-            : mode === "FIXED" ? (
-              <div className="grid gap-2">
-                <label htmlFor={`${id}-fixed`} className="text-sm font-medium">Conta fixa</label>
-                <GlideSelect id={`${id}-fixed`} size="lg" menuWidth={280} value={selected[0] ?? ""}
-                  options={accounts.map((account) => ({
-                    value: account.id, label: account.name, tag: poolAccountTag(account), disabled: !account.active,
-                  }))}
-                  onChange={(value) => { setIds([value]); setError(""); }} />
-              </div>
-            ) : (
-              <fieldset className="grid min-w-0 gap-2">
-                <legend className="mb-2 text-sm font-medium">Contas no sorteio</legend>
-                <div className="max-h-56 overflow-auto rounded-lg border border-border px-3">
-                  {accounts.map((account) => <label key={account.id} className="flex min-h-11 min-w-0 items-center gap-3 border-b border-border py-2 last:border-0">
-                    <Checkbox checked={ids.includes(account.id)} disabled={!account.active && !ids.includes(account.id)}
-                      onChange={(event) => {
-                        setIds((current) => event.target.checked ? [...current, account.id] : current.filter((accountId) => accountId !== account.id));
-                        setError("");
-                      }} />
-                    <span className="min-w-0 flex-1 wrap-anywhere text-sm">{account.name}</span>
-                    <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{poolAccountTag(account)}</span>
-                  </label>)}
+            : <div className="grid gap-4">
+              {mode !== "RANDOM" && <PoolAccountPicker id={`${id}-pix`} mode={mode} accounts={accounts}
+                ids={mode === "FIXED" ? ids.slice(0, 1) : ids} fixedLabel={pixLabel(true)} listLabel={pixLabel(false)}
+                onChange={(next) => { setIds(next); setError(""); }} />}
+              {divided && <>
+                <div className="grid gap-2 border-t border-border pt-4">
+                  <label htmlFor={`${id}-withdrawal-mode`} className="text-sm font-medium">Saque</label>
+                  <GlideSelect id={`${id}-withdrawal-mode`} size="lg" menuWidth={260} options={explicitModes} value={withdrawalMode}
+                    aria-describedby={`${id}-withdrawal-hint`} onChange={(value) => {
+                      const next = value as ExplicitMode;
+                      setWithdrawalMode(next);
+                      setWithdrawalIds(next === owner.withdrawalMode ? owner.withdrawalAccountIds ?? [] : []);
+                      setError("");
+                    }} />
+                  <p id={`${id}-withdrawal-hint`} className="text-pretty text-sm text-muted-foreground">{descriptions[withdrawalMode]}</p>
                 </div>
-              </fieldset>
-            )}
+                <PoolAccountPicker id={`${id}-withdrawal`} mode={withdrawalMode} accounts={accounts}
+                  ids={withdrawalMode === "FIXED" ? withdrawalIds.slice(0, 1) : withdrawalIds}
+                  fixedLabel="Conta fixa de saque" listLabel="Contas de saque"
+                  onChange={(next) => { setWithdrawalIds(next); setError(""); }} />
+              </>}
+            </div>}
         </SkeletonReveal>
       )}
       {error && <p role="alert" className="text-pretty text-sm text-destructive">{error}</p>}

@@ -105,6 +105,10 @@ function TransactionFacts({ item, onOpen, onScope, onRecorded }: {
             {withdrawalReviewHint({ state: item.status, reason: item.reason })!.hint}
           </p>
         )}
+        {item.manualPaidAt && <p className="rounded-lg border border-border bg-muted/40 p-3 text-pretty text-sm">
+          Pago manualmente pela Slopay em <span className="tabular-nums">{formatDateTime(item.manualPaidAt, "short")}</span>.
+          {item.manualEndToEndId && <span className="mt-1 block wrap-anywhere font-mono text-xs text-muted-foreground">End-to-End {item.manualEndToEndId}</span>}
+        </p>}
         <dl className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
           <CompanyField label={item.tariffInCents == null ? "Tarifa" : "Tarifa do Slopay"}>
             {(item.tariffInCents ?? item.feeInCents) === null ? "Sem registro" : <span className="tabular-nums"><PanelAmount cents={item.tariffInCents ?? item.feeInCents!} /></span>}

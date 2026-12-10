@@ -37,7 +37,9 @@ export const sharedReceiptSchema = z.object({
     settledAt: z.iso.datetime().nullable(),
     settledDate: z.iso.date().nullable(),
     createdAt: z.iso.datetime(),
-    providerId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
+    // Null when the Slopay paid the withdrawal by hand (paidBy SLOPAY).
+    providerId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).nullable(),
+    paidBy: z.enum(["PROVIDER", "SLOPAY"]).optional(),
     endToEndId: z.string().regex(/^E[A-Za-z0-9]{31}$/).nullable(),
     // The contract has no provider, so any provider rule may match; the backend validates it too.
     officialUrl: z.string().max(500).refine(url => isOfficialReceiptUrl(url)).nullable(),
@@ -51,9 +53,10 @@ export type SharedReceipt = z.infer<typeof sharedReceiptSchema>;
 
 export function canSharePixReceipt(
   environment: LiveTransactionDetail["environment"],
-  operation: Pick<LiveTransactionDetail["operation"], "status" | "providerId" | "refundedInCents" | "refundPending">,
+  operation: Pick<LiveTransactionDetail["operation"], "status" | "providerId" | "paidBy" | "refundedInCents" | "refundPending">,
 ) {
-  return (environment === "sandbox" || environment === "live") && operation.status === "COMPLETED" && Boolean(operation.providerId) &&
+  return (environment === "sandbox" || environment === "live") && operation.status === "COMPLETED" &&
+    (Boolean(operation.providerId) || operation.paidBy === "SLOPAY") &&
     !operation.refundPending && !operation.refundedInCents;
 }
 

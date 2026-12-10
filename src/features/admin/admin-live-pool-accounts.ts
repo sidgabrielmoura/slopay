@@ -11,7 +11,7 @@ import { efiCredentialsSchema } from "./admin-efi-credentials";
 import { interCredentialsSchema } from "./admin-inter-credentials";
 import { mercadoPagoLiveCredentialsSchema, mercadoPagoSellerId } from "./admin-mercado-pago-credentials";
 import { wooviAccountId, wooviCredentialsSchema } from "./admin-woovi-credentials";
-import { pagBankPoolDraft, poolEligibleList, poolOwnersList, poolUpdated, type PoolPolicyInput } from "./admin-pool-accounts";
+import { pagBankPoolDraft, poolEligibleList, poolOwnersList, poolUpdated, type LivePoolPolicyInput } from "./admin-pool-accounts";
 
 const endpoint = "/api/admin/live-pool-accounts";
 const account = z.object({ id: z.uuid(), name: z.string(), walletId: z.union([z.uuid(), mercadoPagoSellerId, wooviAccountId]),
@@ -158,11 +158,20 @@ export const liveWalletRoutingSettings = z.strictObject({
 });
 export const liveWalletRoutingSettingsProof = liveWalletRoutingSettings.extend({ confirmation, proof: integrationProofSchema });
 export type LiveWalletRoutingSettings = z.infer<typeof liveWalletRoutingSettings>;
-export const liveRoutingDraft = z.strictObject({
+const liveRoutingFields = z.strictObject({
   merchantId: z.uuidv4(), mode: z.enum(["RANDOM", "FIXED", "RESTRICTED"]),
   poolIds: z.array(z.uuidv4()).max(100), version: z.int().min(0).max(2_000_000_000),
+  withdrawal: z.strictObject({ mode: z.enum(["FIXED", "RESTRICTED"]), poolIds: z.array(z.uuidv4()).min(1).max(100) }).optional(),
 });
-export const liveRoutingProof = liveRoutingDraft.extend({ confirmation, proof: integrationProofSchema });
+/** Divided routing names the Pix and withdrawal wallets explicitly: no random draw on either side. */
+function explicitDivision({ mode, withdrawal }: z.infer<typeof liveRoutingFields>) {
+  if (!withdrawal) return true;
+  const ids = withdrawal.poolIds;
+  return mode !== "RANDOM" && (withdrawal.mode === "FIXED" ? ids.length === 1
+    : ids.length >= 2 && new Set(ids.map(id => id.toLowerCase())).size === ids.length);
+}
+export const liveRoutingDraft = liveRoutingFields.refine(explicitDivision);
+export const liveRoutingProof = liveRoutingFields.extend({ confirmation, proof: integrationProofSchema }).refine(explicitDivision);
 export type LiveWalletControlDraft = z.infer<typeof liveWalletControlDraft>;
 
 export const liveWalletPositions = {
@@ -188,8 +197,9 @@ const liveApply = (section: "controls" | "routing" | "wallet-routing", draft: ob
   requestPixGateway(endpoint + "/" + section, poolUpdated, livePoolUnavailable,
     post({ ...draft, confirmation, proof }, section === "controls" ? 45_000 : undefined));
 
-function routingInput(merchantId: string, draft: PoolPolicyInput) {
-  return { merchantId, mode: draft.mode, poolIds: draft.accountIds, version: draft.version };
+function routingInput(merchantId: string, draft: LivePoolPolicyInput) {
+  return { merchantId, mode: draft.mode, poolIds: draft.accountIds, version: draft.version,
+    ...(draft.withdrawal && { withdrawal: { mode: draft.withdrawal.mode, poolIds: draft.withdrawal.accountIds } }) };
 }
 
 export const livePoolControls = {
@@ -205,7 +215,7 @@ export const livePoolControls = {
     requestPixGateway(endpoint + "/owners?" + new URLSearchParams({ page: String(page), search }), poolOwnersList, livePoolUnavailable, { signal }),
   eligible: (signal: AbortSignal) =>
     requestPixGateway(endpoint + "/eligible", poolEligibleList, livePoolUnavailable, { signal }),
-  routingOptions: (id: string, draft: PoolPolicyInput) => liveOptions("routing", routingInput(id, draft)),
-  routingApply: (id: string, draft: PoolPolicyInput, confirmation: string, proof: IntegrationProof) =>
+  routingOptions: (id: string, draft: LivePoolPolicyInput) => liveOptions("routing", routingInput(id, draft)),
+  routingApply: (id: string, draft: LivePoolPolicyInput, confirmation: string, proof: IntegrationProof) =>
     liveApply("routing", routingInput(id, draft), confirmation, proof),
 };

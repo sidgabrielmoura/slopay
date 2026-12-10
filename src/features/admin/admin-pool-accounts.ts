@@ -35,9 +35,13 @@ const poolAccount = poolAccountChoice.extend({
   defaultRoutingEnabled: z.boolean().default(true), operationMode: poolOperationMode.default("BOTH"),
 });
 const poolMode = z.enum(["RANDOM", "FIXED", "RESTRICTED"]);
+export const poolWithdrawalMode = z.enum(["FIXED", "RESTRICTED"]);
 const owner = z.object({
   id, name: z.string(), email: z.email(), mode: poolMode,
   accountIds: z.array(id).max(100), version,
+  /** Production only: set when Pix and withdrawals use their own wallets. */
+  withdrawalMode: poolWithdrawalMode.nullish(),
+  withdrawalAccountIds: z.array(id).max(100).optional(),
 });
 
 const list = z.object({ available: z.boolean(), pagination: adminPaginationSchema });
@@ -119,6 +123,9 @@ export type PoolMode = z.infer<typeof poolMode>;
 export type PoolAccountInput = z.infer<typeof poolAccountInput>;
 export type PoolCreateResult = z.infer<typeof poolCreateResult>;
 export type PoolPolicyInput = z.infer<typeof poolPolicyInput>;
+export type PoolWithdrawalMode = z.infer<typeof poolWithdrawalMode>;
+/** Production routing; `withdrawal` divides Pix and withdrawals between their own wallets. */
+export type LivePoolPolicyInput = PoolPolicyInput & { withdrawal?: { mode: PoolWithdrawalMode; accountIds: string[] } };
 export type PoolOperationMode = z.infer<typeof poolOperationMode>;
 export type PoolRoutingConfigInput = z.infer<typeof poolRoutingConfigInput>;
 
