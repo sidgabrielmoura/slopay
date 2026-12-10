@@ -19,6 +19,7 @@ export function AdminPixDispatchReview({ operationId, onDecided }: { operationId
   const [action, setAction] = useState<DispatchReviewDraft["action"]>();
   const [walletId, setWalletId] = useState<string>();
   const [reason, setReason] = useState("");
+  const [attempted, setAttempted] = useState(false);
   const [draft, setDraft] = useState<DispatchReviewDraft>();
   const trigger = useRef<HTMLButtonElement>(null);
   const saved = useRef(false);
@@ -30,6 +31,11 @@ export function AdminPixDispatchReview({ operationId, onDecided }: { operationId
   const wallet = choices?.wallets.find(item => item.id === walletId);
   const input = dispatchReviewDraft.safeParse({ action, walletId: action === "REROUTE" ? wallet?.id : undefined, reason });
   const cancel = draft?.action === "CANCEL";
+  const reasonLength = reason.trim().length;
+  const formError = !action ? "Escolha uma decisão."
+    : action === "REROUTE" && !wallet ? "Escolha a nova carteira."
+    : reasonLength < 8 ? "Escreva uma justificativa com pelo menos 8 caracteres."
+    : !input.success ? "Revise a justificativa: use até 200 caracteres, sem quebras de linha." : null;
   if (!permitted) return null;
 
   return <section className="grid gap-3" aria-label="Revisão antes do envio">
@@ -41,7 +47,8 @@ export function AdminPixDispatchReview({ operationId, onDecided }: { operationId
         <Button variant="outline" className="h-11 justify-self-start" onClick={() => void result.refetch()}>Atualizar operação</Button>
       </div> : choices && <form className="grid gap-4 rounded-lg border border-border p-3" onSubmit={event => {
         event.preventDefault();
-        if (input.success && (action === "CANCEL" || wallet)) setDraft(input.data);
+        setAttempted(true);
+        if (!formError && input.success) setDraft(input.data);
       }}>
         <div className="grid gap-1.5">
           <label htmlFor={`${id}-action`} className="text-sm font-medium">Decisão</label>
@@ -62,9 +69,12 @@ export function AdminPixDispatchReview({ operationId, onDecided }: { operationId
             })} />
         </div>}
         <label className="grid gap-1.5 text-sm font-medium" htmlFor={`${id}-reason`}>Justificativa
-          <Input id={`${id}-reason`} value={reason} onChange={event => setReason(event.target.value)} minLength={8} maxLength={200} required />
+          <Input id={`${id}-reason`} value={reason} onChange={event => setReason(event.target.value)} maxLength={200} required
+            aria-invalid={attempted && reasonLength < 8 || undefined} aria-describedby={`${id}-reason-help${attempted && formError ? ` ${id}-error` : ""}`} />
+          <span id={`${id}-reason-help`} className="text-xs font-normal tabular-nums text-muted-foreground">De 8 a 200 caracteres · {reasonLength}/200</span>
         </label>
-        <Button className="h-11 justify-self-start" type="submit" disabled={!input.success || (action === "REROUTE" && !wallet)}>Revisar decisão</Button>
+        {attempted && formError && <p id={`${id}-error`} role="alert" className="text-pretty text-sm text-destructive">{formError}</p>}
+        <Button className="h-11 justify-self-start" type="submit">Revisar decisão</Button>
       </form>}
     </div>}
     {draft && choices && <IntegrationConfirmationDialog scope={operationId}
