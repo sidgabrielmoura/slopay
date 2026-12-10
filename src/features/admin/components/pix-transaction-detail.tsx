@@ -130,7 +130,7 @@ function TransactionFacts({ item, onOpen, onScope, onRecorded }: {
       {item.balance && <MovementBalanceFields balance={item.balance} />}
       {dispatchReview && <section className="grid min-w-0 gap-3">
         <AdminPixDispatchReview key={item.id} operationId={item.id} onDecided={onRecorded} />
-        {can("admin.approvals.read") && <p className="text-pretty text-sm text-muted-foreground">
+        {can("admin.approvals.read") && item.environment !== "sandbox" && <p className="text-pretty text-sm text-muted-foreground">
           Você também pode decidir pela fila em{" "}
           <Link href={withdrawalReviewHref()} prefetch={false} className="font-medium text-primary underline-offset-4 hover:underline">
             Aprovações de saque → Revisão operacional</Link>.

@@ -114,7 +114,7 @@ export function PixWithdrawalDetails({ withdrawal, heading, inline, animate, onE
           </div>
         )}
       </dl>
-      {withdrawal.state === "DONE" && (withdrawal.asaasTransferId || withdrawal.paidBy === "SLOPAY") && (
+      {withdrawal.state === "DONE" && (withdrawal.asaasTransferId || (withdrawal.environment === "live" && withdrawal.paidBy === "SLOPAY")) && (
         <ShareReceiptButton key={withdrawal.id} reference={"saque-" + withdrawal.id} />
       )}
       {(onClose || showNew) && (

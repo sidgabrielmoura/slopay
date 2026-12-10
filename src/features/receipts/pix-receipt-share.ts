@@ -56,7 +56,7 @@ export function canSharePixReceipt(
   operation: Pick<LiveTransactionDetail["operation"], "status" | "providerId" | "paidBy" | "refundedInCents" | "refundPending">,
 ) {
   return (environment === "sandbox" || environment === "live") && operation.status === "COMPLETED" &&
-    (Boolean(operation.providerId) || operation.paidBy === "SLOPAY") &&
+    (Boolean(operation.providerId) || (environment === "live" && operation.paidBy === "SLOPAY")) &&
     !operation.refundPending && !operation.refundedInCents;
 }
 
