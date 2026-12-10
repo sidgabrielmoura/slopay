@@ -35,7 +35,7 @@ const transactionSchema = z.object({
   description: z.string().min(1),
   providerId: z.string().nullable(),
   /** SLOPAY when the withdrawal was paid by hand after a hold; the receipt then has no provider id. */
-  paidBy: z.enum(["PROVIDER", "SLOPAY"]).optional(),
+  paidBy: z.enum(["PROVIDER", "SLOPAY"]).nullish(),
   destination: z.string().nullable(),
   amountInCents: z.int().positive(),
   netInCents: z.int().nonnegative().nullable(),

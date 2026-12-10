@@ -39,7 +39,7 @@ export const sharedReceiptSchema = z.object({
     createdAt: z.iso.datetime(),
     // Null when the Slopay paid the withdrawal by hand (paidBy SLOPAY).
     providerId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).nullable(),
-    paidBy: z.enum(["PROVIDER", "SLOPAY"]).optional(),
+    paidBy: z.enum(["PROVIDER", "SLOPAY"]).nullish(),
     endToEndId: z.string().regex(/^E[A-Za-z0-9]{31}$/).nullable(),
     // The contract has no provider, so any provider rule may match; the backend validates it too.
     officialUrl: z.string().max(500).refine(url => isOfficialReceiptUrl(url)).nullable(),
