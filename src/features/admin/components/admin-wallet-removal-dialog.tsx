@@ -46,8 +46,13 @@ function deletion<T>(options: (id: string, reason: string) => Promise<PasskeyOpt
   };
 }
 
-/** Routing tab filtered to the owners that keep this wallet in a fixed rule. */
-const routedOwnersHref = (walletId: string) => walletsHref("roteamento", new URLSearchParams({ mode: "FIXED", walletId }));
+const routedOwnersHref = (walletId: string) => walletsHref("roteamento", new URLSearchParams({ walletId }));
+
+function RoutingLink({ walletId, onClick }: { walletId: string; onClick: () => void }) {
+  return <Button asChild variant="outline" className="h-11 w-fit">
+    <Link href={routedOwnersHref(walletId)} prefetch={false} onClick={onClick}>Ver contas no roteamento</Link>
+  </Button>;
+}
 
 export function AdminWalletRemovalDialog({ operation, wallet, onClose, onSuccess, restoreFocus }: {
   operation: keyof typeof operations;
@@ -66,6 +71,10 @@ export function AdminWalletRemovalDialog({ operation, wallet, onClose, onSuccess
   const passkeyOptions = useRef<PasskeyOptions | null>(null);
   const preparing = useRef(false);
 
+  function reportRouted(error: unknown) {
+    if (error instanceof ApiError && error.code === "WALLET_ROUTED") setRouted(true);
+  }
+
   async function prepare(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (preparing.current) return;
@@ -81,7 +90,7 @@ export function AdminWalletRemovalDialog({ operation, wallet, onClose, onSuccess
       setOpen(false);
     } catch (error) {
       setFailure(error instanceof Error ? error.message : "Não foi possível preparar a operação.");
-      setRouted(error instanceof ApiError && error.code === "WALLET_ROUTED");
+      reportRouted(error);
     } finally {
       preparing.current = false;
       setBusy(false);
@@ -91,18 +100,31 @@ export function AdminWalletRemovalDialog({ operation, wallet, onClose, onSuccess
   if (reason) return (
     <IntegrationConfirmationDialog scope={`admin-wallet-${operation}:${wallet.id}`}
       title={copy.confirmationTitle} description={copy.confirmationDescription}
-      confirmationLabel={copy.confirmationLabel} retryExpiredConfirmation={operation === "delete"}
+      confirmationLabel={copy.confirmationLabel} retryExpiredConfirmation={operation !== "close"}
       completed={copy.completed} options={() => {
         const options = passkeyOptions.current;
         passkeyOptions.current = null;
-        return options ? Promise.resolve(options) : copy.options(wallet.id, reason);
+        return options ? Promise.resolve(options) : copy.options(wallet.id, reason).catch(error => {
+          reportRouted(error);
+          throw error;
+        });
       }}
-      apply={async proof => { await copy.apply(wallet.id, reason, proof); }}
+      apply={async proof => {
+        try {
+          await copy.apply(wallet.id, reason, proof);
+        } catch (error) {
+          reportRouted(error);
+          throw error;
+        }
+      }}
       onSuccess={onSuccess} onClose={onClose} restoreFocus={restoreFocus}>
-      <div className="grid gap-1 rounded-lg border border-border p-4 text-sm">
-        <strong className="wrap-anywhere">{wallet.name}</strong>
-        <p className="wrap-anywhere whitespace-pre-wrap text-muted-foreground">{reason}</p>
-      </div>
+      <>
+        <div className="grid gap-1 rounded-lg border border-border p-4 text-sm">
+          <strong className="wrap-anywhere">{wallet.name}</strong>
+          <p className="wrap-anywhere whitespace-pre-wrap text-muted-foreground">{reason}</p>
+        </div>
+        {routed && <RoutingLink walletId={wallet.id} onClick={onClose} />}
+      </>
     </IntegrationConfirmationDialog>
   );
 
@@ -125,9 +147,7 @@ export function AdminWalletRemovalDialog({ operation, wallet, onClose, onSuccess
         <form className="grid gap-4" onSubmit={prepare} aria-busy={busy}>
           <AdminReasonField label={copy.reasonLabel} readOnly={busy} />
           {failure && <OperationFailure message={failure} />}
-          {routed && <Button asChild variant="outline" className="h-11 w-fit">
-            <Link href={routedOwnersHref(wallet.id)} prefetch={false} onClick={() => setOpen(false)}>Ver contas no roteamento</Link>
-          </Button>}
+          {routed && <RoutingLink walletId={wallet.id} onClick={() => setOpen(false)} />}
           <AlertDialogFooter>
             <AlertDialogCancel className="mt-0 h-11" disabled={busy}>Cancelar</AlertDialogCancel>
             <Button type="submit" variant="destructive" className="h-11" disabled={busy}>

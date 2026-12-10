@@ -34,7 +34,7 @@ export type PoolOwnersFilter = { page: number; search: string; mode?: z.infer<ty
 export function poolOwnersParams({ page, search, mode, walletId }: PoolOwnersFilter) {
   const params = new URLSearchParams({ search, page: String(page) });
   if (mode) params.set("mode", mode);
-  if (mode && mode !== "RANDOM" && walletId) params.set("walletId", walletId);
+  if (mode !== "RANDOM" && walletId) params.set("walletId", walletId);
   return params;
 }
 

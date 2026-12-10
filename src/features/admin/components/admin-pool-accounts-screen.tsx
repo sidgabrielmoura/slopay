@@ -77,7 +77,7 @@ export function AdminWalletsScreen({ user, development }: { user: AdminIdentity;
   const pageNumber = poolPage.catch(1).parse(params.get("page"));
   const ownerMode: OwnerMode = poolOwnerModeFilter.safeParse(params.get("mode")).data ?? "ALL";
   const ownerFilter: OwnerFilter = { search: poolOwnerSearch.catch("").parse(params.get("search")), page: pageNumber, mode: ownerMode,
-    walletId: ownerMode === "FIXED" || ownerMode === "RESTRICTED" ? z.uuid().catch("").parse(params.get("walletId")) : "" };
+    walletId: ownerMode !== "RANDOM" ? z.uuid().catch("").parse(params.get("walletId")) : "" };
 
   function navigate(tab: WalletView, filters?: URLSearchParams) {
     window.history.replaceState(null, "", walletsHref(tab, filters));
@@ -88,7 +88,7 @@ export function AdminWalletsScreen({ user, development }: { user: AdminIdentity;
     if (next.page > 1) filters.set("page", String(next.page));
     if (next.search) filters.set("search", next.search);
     if (next.mode !== "ALL") filters.set("mode", next.mode);
-    if (next.walletId && next.mode !== "ALL" && next.mode !== "RANDOM") filters.set("walletId", next.walletId);
+    if (next.walletId && next.mode !== "RANDOM") filters.set("walletId", next.walletId);
     navigate("roteamento", filters);
   }
   const [dialog, setDialog] = useState<Dialog | null>(null);
@@ -338,7 +338,8 @@ function PoolOwnerList({ adminId, filter, setFilter, show, development }: {
       page: filter.page, search: filter.search,
       ...(filter.mode !== "ALL" && { mode: filter.mode }), ...(filter.walletId && { walletId: filter.walletId }),
     }, signal),
-    placeholderData: (previous, prior) => prior?.queryKey[1] === adminId && prior.queryKey[4] === filterKey ? previous : undefined,
+    placeholderData: (previous, prior) => prior?.queryKey[1] === adminId && prior.queryKey[3] === development &&
+      prior.queryKey[4] === filterKey ? previous : undefined,
     staleTime: 15_000, retry: retryAdminRead,
   });
   const data = result.data;
@@ -353,7 +354,7 @@ function PoolOwnerList({ adminId, filter, setFilter, show, development }: {
       tag: item.providerCode ? walletProviderLabels[item.providerCode] : undefined }))];
 
   const defaults: OwnerFilter = { search: "", page: 1, mode: "ALL", walletId: "" };
-  const filtered = Boolean(filter.search) || filter.mode !== "ALL";
+  const filtered = Boolean(filter.search || filter.walletId) || filter.mode !== "ALL";
   const clearSearch = () => setFilter(defaults);
 
   return (
@@ -375,9 +376,9 @@ function PoolOwnerList({ adminId, filter, setFilter, show, development }: {
                 <FilterSelect label="Regra" options={ownerModeOptions} value={draft.mode}
                   onChange={value => {
                     const mode = (poolOwnerModeFilter.safeParse(value).data ?? "ALL") as OwnerMode;
-                    setDraft({ ...draft, mode, walletId: mode === "FIXED" || mode === "RESTRICTED" ? draft.walletId : "" });
+                    setDraft({ ...draft, mode, walletId: mode === "RANDOM" ? "" : draft.walletId });
                   }} />
-                {(draft.mode === "FIXED" || draft.mode === "RESTRICTED") && <FilterSelect label="Carteira" options={walletOptions}
+                {draft.mode !== "RANDOM" && <FilterSelect label="Carteira" options={walletOptions}
                   value={draft.walletId || "ALL"} disabled={wallets.isPending || wallets.isError}
                   onChange={walletId => setDraft({ ...draft, walletId: walletId === "ALL" ? "" : walletId })} />}
               </>}
