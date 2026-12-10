@@ -19,7 +19,7 @@ import { adminPixPricing, maxFixedPixFee, maxMonthlyPix, pixPricingTerms,
 import { retryAdminRead } from "../admin-query";
 import { CompanyReadError } from "./company-display";
 
-const sourceLabels = { NONE: "Sem regra", DEFAULT: "Padrão atribuído", CUSTOM: "Regra individual" } as const;
+const sourceLabels = { NONE: "Sem regra", DEFAULT: "Segue o padrão", CUSTOM: "Tarifa personalizada" } as const;
 const percentageFormat = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 4 });
 const directionLabels = { CASH_IN: "Recebimento Pix", CASH_OUT: "Saque Pix" } as const;
 
@@ -32,7 +32,7 @@ export function AdminPixPricingCard(props: PricingScope) {
         <header className="space-y-1">
           <h2 className="text-balance text-lg font-semibold">Tarifas padrão do Slopay</h2>
           <p className="text-pretty text-sm text-muted-foreground">
-            Aplicadas a novas contas e a contas sem tarifa. As tarifas já atribuídas continuam valendo.
+            Valem para todas as empresas que seguem o padrão. Empresas com tarifa personalizada mantêm a própria tarifa.
           </p>
         </header>
       )}
@@ -161,6 +161,9 @@ function PixPricingForm({ view, companyId, onSaved }: { view: PixPricingView; co
           {Boolean(draft.minimumCents) && <p>Tarifa mínima de {formatCentsToBrl(draft.minimumCents ?? 0)} por Pix fora da franquia</p>}
           <p>{draft.monthlyFreePix} Pix sem tarifa por mês</p>
         </div>
+        {!companyId && <p className="text-pretty text-sm text-muted-foreground">
+          A nova regra passa a valer para todas as empresas que seguem o padrão. Empresas com tarifa personalizada mantêm a própria tarifa.
+        </p>}
       </IntegrationConfirmationDialog>}
     </>
   );
