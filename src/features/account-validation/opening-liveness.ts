@@ -18,6 +18,10 @@ export const livenessStatusSchema = z.object({
   qrExpiredAt: z.iso.datetime().nullish(),
   analysisUnavailableAt: z.iso.datetime().nullish(),
   cameraIssue: z.object({ reason: cameraIssueReason, reportedAt: z.iso.datetime() }).nullish(),
+  /** Released by the team without a new capture; the state is then VERIFIED and compared. */
+  waived: z.boolean().optional(),
+  waivedAt: z.iso.datetime().nullish(),
+  waivedReason: z.string().max(300).nullish(),
 });
 export const livenessCaptureSchema = z.object({
   captureId: z.uuidv4(),
@@ -35,7 +39,7 @@ export const livenessFrames = livenessReference.extend({
 });
 export const livenessResult = livenessStatusSchema.extend({ quality: z.boolean() });
 export const livenessReview = z.strictObject({
-  action: z.enum(["UNLOCK", "RECAPTURE", "COMPARE"]), version: z.int().min(0),
+  action: z.enum(["UNLOCK", "RECAPTURE", "COMPARE", "WAIVE"]), version: z.int().min(0),
   reason: z.string().trim().max(300).regex(/^[^\p{Cc}\p{Cf}]+$/u).optional(),
 });
 export const confirmedLivenessReview = livenessReview.extend({ proof: integrationProofSchema });

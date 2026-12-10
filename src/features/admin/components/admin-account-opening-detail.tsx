@@ -159,6 +159,7 @@ export function AdminAccountOpeningDetail({ user, ownerId }: { user: AdminIdenti
                       frontId={application.documents?.find(document => document.side === "FRONT")?.id}
                       whatsapp={application.submittedData?.whatsapp}
                       canUnlock={canReview && livenessUnlockStates.includes(application.status)}
+                      canWaive={can("admin.openings.livenesswaiver") && (awaitingSubmission || analysisAssignedToAdmin)}
                       canCompare={canReview && analysisAssignedToAdmin && !application.decisionReady}
                       canReadEvidence={(canReview && analysisAssignedToAdmin && !application.decisionReady) ||
                         (can("admin.openings.decide") && application.decisionReady)}

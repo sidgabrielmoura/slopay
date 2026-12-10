@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Maximize2, MessageCircle, RotateCcw, ScanFace } from "lucide-react";
+import { BadgeCheck, Maximize2, MessageCircle, RotateCcw, ScanFace } from "lucide-react";
 import { z } from "zod";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,7 +25,10 @@ const reviewCopy = {
   UNLOCK: { title: "Liberar novas tentativas", completed: "Novas tentativas liberadas" },
   RECAPTURE: { title: "Solicitar nova captura", completed: "Nova captura solicitada" },
   COMPARE: { title: "Registrar comparação visual", completed: "Comparação visual registrada" },
+  WAIVE: { title: "Liberar prova de vida", completed: "Prova de vida liberada" },
 };
+const waiverStates: OpeningLiveness["state"][] = ["LOCKED", "READY", "RETRY"];
+const waiverReasonMin = 10;
 const reviewResult = z.object({ updated: z.literal(true) });
 
 const otherReason = "Outro motivo";
@@ -99,13 +102,13 @@ function LivenessComparison({ documentUrl, captureUrl, children }: {
   );
 }
 
-export function OpeningLivenessReview({ ownerId, version, data, frontId, whatsapp, canUnlock, canCompare, canReadEvidence, onChange }: {
+export function OpeningLivenessReview({ ownerId, version, data, frontId, whatsapp, canUnlock, canCompare, canReadEvidence, canWaive, onChange }: {
   ownerId: string; version: number; data: OpeningLiveness; frontId?: string; whatsapp?: string;
-  canUnlock: boolean; canCompare: boolean; canReadEvidence: boolean; onChange: () => void;
+  canUnlock: boolean; canCompare: boolean; canReadEvidence: boolean; canWaive: boolean; onChange: () => void;
 }) {
   const desktop = useSyncExternalStore(subscribeToDesktop, () => window.matchMedia(desktopQuery).matches, () => false);
   const [comparisonOpen, setComparisonOpen] = useState(false);
-  const [review, setReview] = useState<"UNLOCK" | "RECAPTURE">();
+  const [review, setReview] = useState<"UNLOCK" | "RECAPTURE" | "WAIVE">();
   const [confirmation, setConfirmation] = useState<LivenessReview>();
   const [recaptureReason, setRecaptureReason] = useState("");
   const [reason, setReason] = useState("");
@@ -119,10 +122,12 @@ export function OpeningLivenessReview({ ownerId, version, data, frontId, whatsap
   const mobileComparisonOpen = canView && !desktop && comparisonOpen;
   const pendingComparison = data.state === "VERIFIED" && !data.compared && canCompare;
   const isRecapture = review === "RECAPTURE";
+  const isWaiver = review === "WAIVE";
+  const waivable = canWaive && !data.waived && waiverStates.includes(data.state);
   const showReasonDetails = !isRecapture || recaptureReason === otherReason;
   const reviewReason = showReasonDetails ? reason.trim() : recaptureReason;
 
-  function open(action: "UNLOCK" | "RECAPTURE", button: HTMLButtonElement) {
+  function open(action: "UNLOCK" | "RECAPTURE" | "WAIVE", button: HTMLButtonElement) {
     trigger.current = button;
     setComparisonOpen(false);
     setRecaptureReason("");
@@ -176,10 +181,19 @@ export function OpeningLivenessReview({ ownerId, version, data, frontId, whatsap
             Prova de vida
           </h3>
           <Badge role="status" variant={data.compared ? "success" : "secondary"}>
-            <TextSoft text={status[data.state]} className="[--text-soft-blur:0px]" />
+            <TextSoft text={data.waived ? "Liberada pela equipe" : status[data.state]} className="[--text-soft-blur:0px]" />
           </Badge>
         </div>
       </div>
+      {data.waived && (
+        <div className="grid min-w-0 gap-1 rounded-lg border border-border bg-muted/50 p-3 text-sm">
+          <p className="flex items-center gap-2 font-medium"><BadgeCheck aria-hidden="true" className="size-4 shrink-0" />Liberada pela equipe sem nova captura</p>
+          {data.waivedAt && <p className="text-xs tabular-nums text-muted-foreground">
+            Em <time dateTime={data.waivedAt}>{formatDateTime(data.waivedAt, "short")}</time>
+          </p>}
+          {data.waivedReason && <p className="wrap-anywhere whitespace-pre-wrap text-pretty text-muted-foreground">{data.waivedReason}</p>}
+        </div>
+      )}
       {data.state !== "VERIFIED" && (
         <p className="text-pretty text-sm tabular-nums text-muted-foreground">{data.attempts} de 3 tentativas recusadas</p>
       )}
@@ -215,18 +229,22 @@ export function OpeningLivenessReview({ ownerId, version, data, frontId, whatsap
         </div>
       )}
       <div className="grid min-w-0 gap-3 empty:hidden">
-        {locked && canUnlock && <div className="flex flex-wrap gap-2">
-          <Button type="button" className="h-auto min-h-11 max-w-full whitespace-normal text-left"
+        {((locked && canUnlock) || waivable) && <div className="flex flex-wrap gap-2">
+          {locked && canUnlock && <Button type="button" className="h-auto min-h-11 max-w-full whitespace-normal text-left"
             onClick={(event) => open("UNLOCK", event.currentTarget)}>
             <RotateCcw aria-hidden="true" />Liberar novas tentativas
-          </Button>
-          {contact ? <Button asChild variant="outline" className="h-auto min-h-11 max-w-full whitespace-normal text-left">
+          </Button>}
+          {waivable && <Button type="button" variant="outline" className="h-auto min-h-11 max-w-full whitespace-normal text-left"
+            onClick={(event) => open("WAIVE", event.currentTarget)}>
+            <BadgeCheck aria-hidden="true" />Liberar prova de vida
+          </Button>}
+          {!(locked && canUnlock) ? null : contact ? <Button asChild variant="outline" className="h-auto min-h-11 max-w-full whitespace-normal text-left">
             <a href={contact} target="_blank" rel="noreferrer noopener">
               <MessageCircle aria-hidden="true" />Conversar no WhatsApp
             </a>
           </Button> : <p className="self-center text-sm text-muted-foreground">WhatsApp indisponível no cadastro.</p>}
         </div>}
-        {data.compared && <p className="text-sm text-muted-foreground">Comparação visual registrada.</p>}
+        {data.compared && !data.waived && <p className="text-sm text-muted-foreground">Comparação visual registrada.</p>}
         {desktop && canView && <>
           {pendingComparison && <p className="text-pretty text-sm text-muted-foreground">{comparisonInstruction}</p>}
           {comparison}
@@ -254,8 +272,9 @@ export function OpeningLivenessReview({ ownerId, version, data, frontId, whatsap
           if (!confirmation) restoreFocus();
         }}>
           <DialogHeader>
-            <DialogTitle>{isRecapture ? "Solicitar nova captura" : "Liberar novas tentativas"}</DialogTitle>
-            <DialogDescription>{isRecapture ? "Selecione o motivo para habilitar a confirmação."
+            <DialogTitle>{isWaiver ? "Liberar prova de vida" : isRecapture ? "Solicitar nova captura" : "Liberar novas tentativas"}</DialogTitle>
+            <DialogDescription>{isWaiver ? "A etapa será considerada concluída sem nova captura. A liberação vale para os documentos atuais e fica registrada na auditoria."
+              : isRecapture ? "Selecione o motivo para habilitar a confirmação."
               : "Registre a orientação que motivou a abertura de uma nova sessão."}</DialogDescription>
           </DialogHeader>
           <div className="grid min-w-0 gap-3">
@@ -267,15 +286,18 @@ export function OpeningLivenessReview({ ownerId, version, data, frontId, whatsap
             </div>}
             {showReasonDetails && <div className="grid gap-2">
               <label htmlFor="liveness-retry-reason" className="text-sm font-medium">
-                {isRecapture ? "Detalhe o motivo" : "Motivo"}
+                {isWaiver ? "Justificativa" : isRecapture ? "Detalhe o motivo" : "Motivo"}
               </label>
               <Textarea id="liveness-retry-reason" value={reason} onChange={event => setReason(event.target.value)}
-                maxLength={300} rows={3} required />
+                maxLength={300} rows={3} required aria-describedby={isWaiver ? "liveness-waiver-help" : undefined} />
+              {isWaiver && <p id="liveness-waiver-help" className="text-xs tabular-nums text-muted-foreground">
+                De {waiverReasonMin} a 300 caracteres · {reason.trim().length}/300
+              </p>}
             </div>}
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setReview(undefined)}>Cancelar</Button>
-            <Button type="button" disabled={!reviewReason} onClick={() => { if (review) confirm(review); }}>
+            <Button type="button" disabled={!reviewReason || (isWaiver && reviewReason.length < waiverReasonMin)} onClick={() => { if (review) confirm(review); }}>
               Revisar ação
             </Button>
           </DialogFooter>
