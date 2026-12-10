@@ -39,9 +39,10 @@ export function poolOwnersParams({ page, search, mode, walletId }: PoolOwnersFil
 }
 
 const walletId = z.union([id, mercadoPagoSellerId, z.string().regex(/^pgb_[a-f0-9]{60}$/), wooviAccountId]);
-const poolAccountChoice = z.object({ id, name, walletId, active: z.boolean(), providerCode: walletProviderSchema.optional() });
+const poolAccountIdentity = z.object({ id, name, walletId, active: z.boolean(), providerCode: walletProviderSchema.optional() });
+const poolAccountChoice = poolAccountIdentity.extend({ receives: z.boolean().optional(), withdraws: z.boolean().optional() });
 export const poolOperationMode = z.enum(["PIX", "WITHDRAWAL", "BOTH"]);
-const poolAccount = poolAccountChoice.extend({
+const poolAccount = poolAccountIdentity.extend({
   verifiedAt: z.iso.datetime({ offset: true }), webhookPath: webhookPath.nullable(), payoutConfigured: z.boolean().optional(),
   defaultRoutingEnabled: z.boolean().default(true), operationMode: poolOperationMode.default("BOTH"),
 });

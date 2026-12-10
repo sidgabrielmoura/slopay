@@ -86,7 +86,7 @@ function WalletPositionRow({ item, writable, canRotate, refreshingId, refreshBal
   const canClose = !item.closedAt && !pagBank && item.providerCode !== "MERCADO_PAGO" && can("admin.wallets.close");
   const canDelete = can("admin.wallets.delete");
   const nextDialog = useRef<WalletChange | null>(null);
-  const withdrawalStatus = item.withdrawalStatus && ruleStatusLabels[item.withdrawalStatus];
+  const walletStatus = item.withdrawalStatus && ruleStatusLabels[item.withdrawalStatus];
   const canChangeRouting = canConfigure && item.defaultRoutingEnabled !== undefined && item.paused !== undefined;
   const operations = item.receives ? (item.withdraws ? poolOperationLabels.BOTH : poolOperationLabels.PIX)
     : item.withdraws ? poolOperationLabels.WITHDRAWAL : null;
@@ -121,7 +121,7 @@ function WalletPositionRow({ item, writable, canRotate, refreshingId, refreshBal
             : registrationOnly ? <Badge variant="secondary">Somente cadastro</Badge>
             : item.paused ? <Badge variant="warning">Pausada</Badge>
               : pagBank ? <Badge variant={item.receives ? "success" : "secondary"}>{item.receives ? "Recebimentos ativos" : "Recebimentos desativados"}</Badge>
-              : withdrawalStatus ? <Badge variant={withdrawalStatus.variant}>{withdrawalStatus.label}</Badge>
+              : walletStatus ? <Badge variant={walletStatus.variant}>{walletStatus.label}</Badge>
                 : <span className="text-muted-foreground">—</span>}
         </div>
       </TableCell>

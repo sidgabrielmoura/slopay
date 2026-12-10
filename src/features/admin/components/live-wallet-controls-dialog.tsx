@@ -1,6 +1,6 @@
 "use client";
 
-import { Copy, Shuffle } from "lucide-react";
+import { ChevronDown, Copy, Shuffle } from "lucide-react";
 import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -21,6 +21,7 @@ import { IntegrationConfirmationDialog } from "@/features/integrations/component
 import { ApiError } from "@/lib/api-client";
 import { formatCentsToBrl } from "@/lib/money";
 import { contractFeeProviders, mtlsWebhookProviders, providerIn, walletProviderLabels, type WalletProviderCode } from "@/lib/payment-providers";
+import { cn } from "@/lib/utils";
 import { efiErrorMessages } from "../admin-efi-credentials";
 import { interErrorMessages } from "../admin-inter-credentials";
 import { wooviErrorMessages } from "../admin-woovi-credentials";
@@ -100,7 +101,8 @@ export function LiveWalletControlsDialog(props: Props) {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-[calc(100%-2rem)] overflow-y-auto sm:max-w-lg"
+      <DialogContent className={cn("max-h-[calc(100dvh-2rem)] max-w-[calc(100%-2rem)] overflow-y-auto",
+        query.data?.providerCode === "MERCADO_PAGO" ? "gap-5 p-5 sm:max-w-xl sm:p-6" : "sm:max-w-lg")}
         onCloseAutoFocus={event => {
           event.preventDefault();
           if (draft.current) {
@@ -201,98 +203,124 @@ function WalletSettingsForm({ poolId, data, onReview, onCancel }: {
     onReview(result.data);
   }
 
+  const checkboxRow = cn("flex items-center gap-3 text-sm", mercadoPago ? "min-h-11" : "min-h-8");
+  const receivePermission = <label className={checkboxRow}>
+    <Checkbox checked={receives} onChange={event => setReceives(event.currentTarget.checked)} />
+    {mercadoPago ? "Habilitar recebimentos" : "Receber Pix"}
+  </label>;
+  const withdrawPermission = <label className={checkboxRow}>
+    <Checkbox checked={canEnableWithdrawals && withdraws} disabled={!canEnableWithdrawals}
+      aria-describedby={canEnableWithdrawals ? undefined : id + "-withdraw-help"}
+      onChange={event => setWithdraws(event.currentTarget.checked)} />
+    {mercadoPago ? "Habilitar saques" : "Saques Pix"}
+  </label>;
+  const withdrawalFee = canEnableWithdrawals && withdraws && <div className="grid gap-2">
+    <div className="flex items-center gap-1">
+      <label htmlFor={id + "-fee"} className="text-sm font-medium">
+        {mercadoPago ? "Tarifa por saque" : efi || woovi ? `Tarifa contratada por saque na ${providerLabel}`
+          : contract ? `Tarifa contratada por saque no ${providerLabel}` : "Tarifa máxima por saque"}
+      </label>
+      {!contract && <HelpTooltip label="Sobre a tarifa máxima por saque">
+        Teto usado para conferir o custo do provedor antes de enviar o saque pela carteira.
+        Em operações com tarifa única, o custo é tratado na conciliação do Slopay.
+      </HelpTooltip>}
+    </div>
+    <CurrencyInput id={id + "-fee"} valueInCents={feeLimit} maxInCents={100000} onValueChange={setFeeLimit} />
+  </div>;
+  const receiptFees = contract && receives && <div className="grid gap-3">
+    {!mercadoPago && <p className="text-pretty text-sm text-muted-foreground">Informe os valores da tarifa de recebimento do contrato da carteira {providerLabel}.</p>}
+    <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-2">
+        <label htmlFor={id + "-receipt-fixed"} className="text-sm font-medium">Tarifa fixa</label>
+        <CurrencyInput id={id + "-receipt-fixed"} valueInCents={receiptFixedFee} maxInCents={100000} onValueChange={setReceiptFixedFee} />
+      </div>
+      <div className="grid gap-2">
+        <label htmlFor={id + "-receipt-percent"} className="text-sm font-medium">Tarifa percentual (%)</label>
+        <Input id={id + "-receipt-percent"} name="receiptPercentage" inputMode="decimal" required maxLength={5} className="tabular-nums"
+          defaultValue={fees.bps == null ? (woovi ? "0,80" : "") : String(fees.bps / 100).replace(".", ",")}
+          placeholder="0,00" />
+      </div>
+      {woovi && <>
+        <div className="grid gap-2">
+          <label htmlFor={id + "-receipt-min"} className="text-sm font-medium">Tarifa mínima</label>
+          <CurrencyInput id={id + "-receipt-min"} valueInCents={receiptMinFee} maxInCents={100000} onValueChange={setReceiptMinFee} />
+        </div>
+        <div className="grid gap-2">
+          <label htmlFor={id + "-receipt-max"} className="text-sm font-medium">Tarifa máxima</label>
+          <CurrencyInput id={id + "-receipt-max"} valueInCents={receiptMaxFee} maxInCents={100000} onValueChange={setReceiptMaxFee} />
+        </div>
+      </>}
+    </div>
+  </div>;
+
   return (
     <TooltipProvider delayDuration={150}>
-      <form onSubmit={submit} onChange={() => setError("")} className="grid gap-4">
-        <fieldset className="grid gap-3 rounded-lg border border-border p-4">
+      <form onSubmit={submit} onChange={() => setError("")} className={cn("grid min-w-0", mercadoPago ? "gap-5" : "gap-4")}>
+        {mercadoPago ? <>
+          <fieldset className="grid min-w-0 gap-4 rounded-lg border border-border px-4 pb-4 pt-1 sm:px-5">
+            <legend className="px-1 text-balance text-sm font-semibold">Recebimento Pix</legend>
+            <div className="grid gap-2">{receivePermission}{receiptFees}</div>
+            <div className="grid min-w-0 gap-2 border-t border-border pt-4">
+              <p className="text-sm font-medium">{data.eventsUrl ? "Webhook Order" : "Caminho do webhook Order"}</p>
+              <CopyableAddress id={id + "-mp-webhook"} value={data.eventsUrl ?? data.eventsPath} compact
+                copiedMessage={data.eventsUrl ? "Endereço do webhook copiado." : "Caminho do webhook copiado."} />
+              {!data.eventsUrl && <p className="text-pretty text-xs text-muted-foreground">
+                Configure <code className="wrap-anywhere">MERCADO_PAGO_WEBHOOK_ORIGIN</code> no backend para exibir a URL completa.
+              </p>}
+              <div className="flex items-center gap-1">
+                <label className={checkboxRow}>
+                  <Checkbox name="mercadoPagoWebhookConfirmed" defaultChecked={data.eventsConfigured} />
+                  Webhook e assinatura configurados
+                </label>
+                <HelpTooltip label="Como configurar o webhook Order">
+                  Cadastre a URL para o evento Order em produção no Mercado Pago. Salve a assinatura secreta em Trocar credenciais no SloPay.
+                </HelpTooltip>
+              </div>
+            </div>
+          </fieldset>
+          <fieldset className="grid min-w-0 gap-3 rounded-lg border border-border px-4 pb-4 pt-1 sm:px-5">
+            <legend className="px-1 text-balance text-sm font-semibold">Saque Pix</legend>
+            <div className="grid gap-1">
+              {withdrawPermission}
+              {!canEnableWithdrawals && <p id={id + "-withdraw-help"} className="text-pretty text-xs text-muted-foreground">
+                {data.mercadoPagoPublicKey ? "Confirme a liberação em Configurar Payouts." : "Chave pública de saques indisponível."}
+              </p>}
+            </div>
+            {withdrawalFee}
+            {data.mercadoPagoPublicKey && <details className="group min-w-0 rounded-lg border border-border">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+                Configurar Payouts
+                <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground group-open:rotate-180" />
+              </summary>
+              <div className="grid min-w-0 gap-2 border-t border-border p-3">
+                <p className="text-sm font-medium">Chave pública Ed25519</p>
+                <CopyableAddress id={id + "-mp-key"} value={data.mercadoPagoPublicKey} copiedMessage="Chave pública copiada." compact />
+                <label className={checkboxRow}>
+                  <Checkbox checked={signatureConfirmed} onChange={event => {
+                    const checked = event.currentTarget.checked;
+                    setSignatureConfirmed(checked);
+                    if (!checked) setWithdraws(false);
+                  }} />
+                  Payouts liberado e chave aprovada
+                </label>
+              </div>
+            </details>}
+          </fieldset>
+          <div className="grid min-w-0 gap-2">
+            <p className="text-sm font-medium">ID da carteira no SloPay</p>
+            <CopyableAddress id={id + "-mp-wallet"} value={poolId} copiedMessage="ID da carteira copiado." compact />
+          </div>
+        </> : <fieldset className="grid gap-3 rounded-lg border border-border p-4">
           <legend className="px-1 text-sm font-semibold">Permissões</legend>
-          <label className="flex min-h-8 items-center gap-2 text-sm"><Checkbox checked={receives} onChange={e => setReceives(e.currentTarget.checked)} /> Receber Pix</label>
-          <label className="flex min-h-8 items-center gap-2 text-sm">
-            <Checkbox checked={canEnableWithdrawals && withdraws} disabled={!canEnableWithdrawals}
-              aria-describedby={canEnableWithdrawals ? undefined : id + "-withdraw-help"}
-              onChange={e => setWithdraws(e.currentTarget.checked)} /> Saques Pix
-          </label>
+          {receivePermission}
+          {withdrawPermission}
           {!withdrawalsSupported && <p id={id + "-withdraw-help"} className="text-pretty text-sm text-muted-foreground">
             Esta carteira não oferece saque via API.
           </p>}
-          {withdrawalsSupported && mercadoPago && !signatureConfirmed && <p id={id + "-withdraw-help"} className="text-pretty text-sm text-muted-foreground">
-            Para habilitar saques, confirme a liberação de Payouts abaixo.
-          </p>}
-          {canEnableWithdrawals && withdraws && <div className="grid gap-2">
-            <div className="flex items-center gap-1">
-              <label htmlFor={id + "-fee"} className="text-sm font-medium">
-                {efi || woovi ? `Tarifa contratada por saque na ${providerLabel}` : contract ? `Tarifa contratada por saque no ${providerLabel}` : "Tarifa máxima por saque"}
-              </label>
-              {!contract && <HelpTooltip label="Sobre a tarifa máxima por saque">
-                Teto usado para conferir o custo do provedor antes de enviar o saque pela carteira.
-                Em operações com tarifa única, o custo é tratado na conciliação do Slopay.
-              </HelpTooltip>}
-            </div>
-            <CurrencyInput id={id + "-fee"} valueInCents={feeLimit} maxInCents={100000} onValueChange={setFeeLimit} />
-          </div>}
-          {contract && receives && (
-            <div className="grid gap-3">
-              <p className="text-pretty text-sm text-muted-foreground">Informe os valores da tarifa de recebimento do contrato da carteira {providerLabel}.</p>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="grid gap-2">
-                  <label htmlFor={id + "-receipt-fixed"} className="text-sm font-medium">Tarifa fixa</label>
-                  <CurrencyInput id={id + "-receipt-fixed"} valueInCents={receiptFixedFee} maxInCents={100000}
-                    onValueChange={setReceiptFixedFee} />
-                </div>
-                <div className="grid gap-2">
-                  <label htmlFor={id + "-receipt-percent"} className="text-sm font-medium">Tarifa percentual (%)</label>
-                  <Input id={id + "-receipt-percent"} name="receiptPercentage" inputMode="decimal" required maxLength={5} className="tabular-nums"
-                    defaultValue={fees.bps == null ? (woovi ? "0,80" : "") : String(fees.bps / 100).replace(".", ",")}
-                    placeholder="0,00" />
-                </div>
-                {woovi && <>
-                  <div className="grid gap-2">
-                    <label htmlFor={id + "-receipt-min"} className="text-sm font-medium">Tarifa mínima</label>
-                    <CurrencyInput id={id + "-receipt-min"} valueInCents={receiptMinFee} maxInCents={100000} onValueChange={setReceiptMinFee} />
-                  </div>
-                  <div className="grid gap-2">
-                    <label htmlFor={id + "-receipt-max"} className="text-sm font-medium">Tarifa máxima</label>
-                    <CurrencyInput id={id + "-receipt-max"} valueInCents={receiptMaxFee} maxInCents={100000} onValueChange={setReceiptMaxFee} />
-                  </div>
-                </>}
-              </div>
-            </div>
-          )}
-        </fieldset>
-        {mercadoPago ? (
-          <div className="grid min-w-0 gap-3 text-sm">
-            <div className="grid gap-2">
-              <p className="font-medium">ID da carteira no SloPay</p>
-              <CopyableAddress id={id + "-mp-wallet"} value={poolId} copiedMessage="ID da carteira copiado." />
-            </div>
-            <div className="grid gap-2">
-              <p className="font-medium">Webhook Order para recebimentos Pix</p>
-              <CopyableAddress id={id + "-mp-webhook"} value={data.eventsUrl ?? data.eventsPath}
-                copiedMessage={data.eventsUrl ? "Endereço do webhook copiado." : "Caminho do webhook copiado."} />
-              {!data.eventsUrl && <p className="text-pretty text-muted-foreground">
-                O caminho já inclui o ID da carteira. Configure <code className="wrap-anywhere">MERCADO_PAGO_WEBHOOK_ORIGIN</code> no backend para exibir o endereço HTTPS completo.
-              </p>}
-            </div>
-            <label className="flex min-h-8 items-center gap-2">
-              <Checkbox name="mercadoPagoWebhookConfirmed" defaultChecked={data.eventsConfigured} />
-              Cadastrei o webhook em produção e salvei a assinatura secreta nas credenciais da carteira.
-            </label>
-            {data.mercadoPagoPublicKey && <>
-              <div className="grid gap-2">
-                <p className="font-medium">Chave pública de saques (Ed25519)</p>
-                <CopyableAddress id={id + "-mp-key"} value={data.mercadoPagoPublicKey} copiedMessage="Chave pública copiada." />
-              </div>
-              <label className="flex min-h-8 items-center gap-2">
-                <Checkbox checked={signatureConfirmed} onChange={event => {
-                  const checked = event.currentTarget.checked;
-                  setSignatureConfirmed(checked);
-                  if (!checked) setWithdraws(false);
-                }} />
-                O Mercado Pago liberou Payouts e confirmou a chave pública (opcional).
-              </label>
-            </>}
-          </div>
-        ) : pagBank ? (
+          {withdrawalFee}
+          {receiptFees}
+        </fieldset>}
+        {!mercadoPago && (pagBank ? (
           <div className="grid min-w-0 gap-2 text-sm">
             <p className="font-medium">Webhook Pix do PagBank</p>
             {data.eventsUrl ? <>
@@ -329,9 +357,9 @@ function WalletSettingsForm({ poolId, data, onReview, onCancel }: {
           No provedor, abra <strong>Integrações → Mecanismos de segurança</strong> e configure a validação de saques.
           Use o caminho deste campo e cole o mesmo valor em <strong>Token de autenticação</strong>. Use um token diferente do webhook de eventos.
         </WalletTokenField>}
-        </>}
-        <ToastNotice message={error} />
-        <DialogFooter>
+        </>)}
+        {mercadoPago ? error && <p role="alert" className="text-pretty text-sm text-destructive">{error}</p> : <ToastNotice message={error} />}
+        <DialogFooter className={mercadoPago ? "gap-2 border-t border-border pt-4 sm:space-x-0" : undefined}>
           <Button type="button" variant="ghost" className="h-11" onClick={onCancel}>Cancelar</Button>
           <Button type="submit" className="h-11">Revisar configuração</Button>
         </DialogFooter>

@@ -691,6 +691,13 @@ export function PoolPolicyDialog({ owner, adminId, development, onClose, restore
     staleTime: 10_000,
   });
   const accounts = choices.data?.items ?? [];
+  const receivingAccounts = divided ? accounts.filter(account => account.active && account.receives === true) : accounts;
+  const payoutAccounts = accounts.filter(account => account.active && account.withdraws === true);
+  const receivingActiveIds = new Set(receivingAccounts.filter(account => account.active).map(account => account.id));
+  const payoutActiveIds = new Set(payoutAccounts.map(account => account.id));
+  const selectedReceivingIds = divided ? ids.filter(accountId => receivingActiveIds.has(accountId)) : ids;
+  const selectedPayoutIds = withdrawalIds.filter(accountId => payoutActiveIds.has(accountId));
+  const selectionChanged = divided && (selectedReceivingIds.length !== ids.length || selectedPayoutIds.length !== withdrawalIds.length);
   const pixLabel = (fixed: boolean) => divided ? fixed ? "Conta fixa do Pix" : "Contas do Pix" : fixed ? "Conta fixa" : "Contas no sorteio";
 
   function changeMode(value: PoolMode) {
@@ -707,12 +714,11 @@ export function PoolPolicyDialog({ owner, adminId, development, onClose, restore
 
   function review(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const active = new Set(accounts.filter((account) => account.active).map((account) => account.id));
-    const accountIds = routingAccounts(mode, ids, active, divided ? "Pix" : undefined);
+    const accountIds = routingAccounts(mode, selectedReceivingIds, receivingActiveIds, divided ? "Pix" : undefined);
     if (typeof accountIds === "string") { setError(accountIds); return; }
     let withdrawal: LivePoolPolicyInput["withdrawal"];
     if (divided) {
-      const withdrawalAccountIds = routingAccounts(withdrawalMode, withdrawalIds, active, "saque");
+      const withdrawalAccountIds = routingAccounts(withdrawalMode, selectedPayoutIds, payoutActiveIds, "saque");
       if (typeof withdrawalAccountIds === "string") { setError(withdrawalAccountIds); return; }
       withdrawal = { mode: withdrawalMode, accountIds: withdrawalAccountIds };
     }
@@ -793,9 +799,10 @@ export function PoolPolicyDialog({ owner, adminId, development, onClose, restore
             <Button type="button" variant="outline" className="h-11 w-fit" onClick={() => void choices.refetch()}>Tentar novamente</Button>
           </div> : !accounts.length ? <p className="text-pretty text-sm text-muted-foreground">Cadastre uma conta bolsão para usar esta regra.</p>
             : <div className="grid gap-4">
-              {mode !== "RANDOM" && <PoolAccountPicker id={`${id}-pix`} mode={mode} accounts={accounts}
-                ids={mode === "FIXED" ? ids.slice(0, 1) : ids} fixedLabel={pixLabel(true)} listLabel={pixLabel(false)}
-                onChange={(next) => { setIds(next); setError(""); }} />}
+              {mode !== "RANDOM" && (receivingAccounts.length ? <PoolAccountPicker id={`${id}-pix`} mode={mode} accounts={receivingAccounts}
+                ids={mode === "FIXED" ? selectedReceivingIds.slice(0, 1) : selectedReceivingIds} fixedLabel={pixLabel(true)} listLabel={pixLabel(false)}
+                onChange={(next) => { setIds(next); setError(""); }} />
+                : <p className="text-pretty text-sm text-muted-foreground">Nenhuma carteira ativa com recebimento Pix habilitado.</p>)}
               {divided && <>
                 <div className="grid gap-2 border-t border-border pt-4">
                   <label htmlFor={`${id}-withdrawal-mode`} className="text-sm font-medium">Saque</label>
@@ -808,10 +815,14 @@ export function PoolPolicyDialog({ owner, adminId, development, onClose, restore
                     }} />
                   <p id={`${id}-withdrawal-hint`} className="text-pretty text-sm text-muted-foreground">{descriptions[withdrawalMode]}</p>
                 </div>
-                <PoolAccountPicker id={`${id}-withdrawal`} mode={withdrawalMode} accounts={accounts}
-                  ids={withdrawalMode === "FIXED" ? withdrawalIds.slice(0, 1) : withdrawalIds}
+                {payoutAccounts.length ? <PoolAccountPicker id={`${id}-withdrawal`} mode={withdrawalMode} accounts={payoutAccounts}
+                  ids={withdrawalMode === "FIXED" ? selectedPayoutIds.slice(0, 1) : selectedPayoutIds}
                   fixedLabel="Conta fixa de saque" listLabel="Contas de saque"
                   onChange={(next) => { setWithdrawalIds(next); setError(""); }} />
+                  : <p className="text-pretty text-sm text-muted-foreground">Nenhuma carteira ativa com saques Pix habilitados.</p>}
+                {selectionChanged && <p className="text-pretty text-sm text-muted-foreground">
+                  Uma ou mais carteiras da seleção anterior estão indisponíveis. Revise as contas selecionadas.
+                </p>}
               </>}
             </div>}
         </SkeletonReveal>
