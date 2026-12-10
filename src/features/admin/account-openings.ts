@@ -58,7 +58,7 @@ const reviewAction = z.enum(["START_REVIEW", "REQUEST_CHANGES", "FOR_DECISION", 
 const historyAction = z.enum([
   "REGISTERED", "EMAIL_VERIFIED", "MFA_ENABLED", "SUBMIT", "RESUBMIT", "APPROVE", "LINKED",
   "DOCUMENT_UPLOADED", "DOCUMENT_VIEWED", "DOCUMENT_VERIFIED", "DOCUMENT_REPLACEMENT_REQUESTED",
-  "LIVENESS_UNLOCKED", "LIVENESS_COMPARED", "LIVENESS_RECAPTURE_REQUESTED", "LIVENESS_EVIDENCE_VIEWED",
+  "LIVENESS_UNLOCKED", "LIVENESS_COMPARED", "LIVENESS_RECAPTURE_REQUESTED", "LIVENESS_EVIDENCE_VIEWED", "LIVENESS_WAIVED",
   ...reviewAction.options,
 ]);
 export const openingHistoryLabels: Record<z.infer<typeof historyAction>, string> = {
@@ -75,6 +75,7 @@ export const openingHistoryLabels: Record<z.infer<typeof historyAction>, string>
   LIVENESS_COMPARED: "Comparação visual registrada",
   LIVENESS_RECAPTURE_REQUESTED: "Nova captura solicitada",
   LIVENESS_EVIDENCE_VIEWED: "Imagem da prova de vida visualizada",
+  LIVENESS_WAIVED: "Prova de vida liberada pela equipe",
   REQUEST_CHANGES: "Ajustes solicitados",
   FOR_DECISION: "Encaminhado para decisão",
   RESUBMIT: "Cadastro reenviado",
