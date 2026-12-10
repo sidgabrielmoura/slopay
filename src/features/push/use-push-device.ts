@@ -81,6 +81,9 @@ export function usePushDevice(accountId?: string) {
         if (event.data !== "TEST") {
           void queryClient.invalidateQueries({ queryKey: merchantNotificationKey(accountId) }, { cancelRefetch: false });
         }
+        if (event.data.startsWith("SPLIT_INVITE_")) {
+          void queryClient.invalidateQueries({ queryKey: ["pix-split"] });
+        }
         if (event.data.startsWith("OPENING_")) {
           void queryClient.invalidateQueries({ queryKey: ["account-opening-application", accountId] });
         }

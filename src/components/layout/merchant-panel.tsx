@@ -22,11 +22,14 @@ export function MerchantPanel({
   user,
   restricted = false,
   showPixSplit = false,
+  pixSplitInvites = 0,
   children,
 }: {
   user: SessionUser;
   restricted?: boolean;
   showPixSplit?: boolean;
+  /** Received split invites waiting for the owner, shown as a badge on the menu item. */
+  pixSplitInvites?: number;
   children: ReactNode;
 }) {
   const member = user.role === "OPERATOR" || user.role === "AUDITOR";
@@ -39,7 +42,7 @@ export function MerchantPanel({
       notice={notifications && user.role === "MERCHANT"
         ? <MerchantPanelNotices key={user.support?.id ?? user.id} accountId={user.id} />
         : <PanelNoticeStrip entries={restricted ? restrictedTips : memberPanelTips} />}
-      sidebar={<Sidebar restricted={restricted} member={member} showPixSplit={showPixSplit} />}
+      sidebar={<Sidebar restricted={restricted} member={member} showPixSplit={showPixSplit} pixSplitInvites={pixSplitInvites} />}
       topbar={
         <PanelTopbar user={user} actions={!restricted && (
           <>
@@ -48,7 +51,7 @@ export function MerchantPanel({
           </>
         )} sessionAction={user.support ? <SupportAccessControl session={user.support} /> : <LogoutButton compact />} />
       }
-      bottomNav={!restricted && <BottomNav member={member} showPixSplit={showPixSplit} />}
+      bottomNav={!restricted && <BottomNav member={member} showPixSplit={showPixSplit} pixSplitInvites={pixSplitInvites} />}
     >
       {children}
     </PanelFrame>

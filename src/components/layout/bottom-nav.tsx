@@ -34,11 +34,12 @@ import { IntegrationNavigation, IntegrationsBackButton } from "./integration-nav
 import { PanelNavDisclosure } from "./panel-nav-disclosure";
 import { checkoutNavigation } from "./panel-navigation";
 
-export function BottomNav({ pendingApprovals = 0, demoControls, member = false, showPixSplit = false }: {
+export function BottomNav({ pendingApprovals = 0, demoControls, member = false, showPixSplit = false, pixSplitInvites = 0 }: {
   pendingApprovals?: number;
   demoControls?: ReactNode;
   member?: boolean;
   showPixSplit?: boolean;
+  pixSplitInvites?: number;
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -199,6 +200,9 @@ export function BottomNav({ pendingApprovals = 0, demoControls, member = false, 
                 <GitBranch className="size-5" />
               </span>
               <span className="text-sm font-semibold text-foreground">Split de pagamentos</span>
+              {pixSplitInvites > 0 && <span className="ml-auto rounded-full bg-primary px-2 py-0.5 text-xs font-semibold tabular-nums text-primary-foreground">
+                {pixSplitInvites > 99 ? "99+" : pixSplitInvites}<span className="sr-only"> {pixSplitInvites === 1 ? "convite pendente" : "convites pendentes"}</span>
+              </span>}
             </button>}
 
             <button

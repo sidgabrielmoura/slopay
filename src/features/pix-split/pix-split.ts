@@ -43,6 +43,9 @@ export const splitList = z.object({
   pageSize: z.number().int().positive(),
   totalRecipients: z.number().int().nonnegative(),
   totalRules: z.number().int().nonnegative(),
+  /** Received invites awaiting acceptance across every page, newest first. Optional until the backend sends it. */
+  pendingReceived: z.array(recipient).max(50).optional(),
+  pendingReceivedCount: z.number().int().nonnegative().optional(),
   availability: z.object({
     enabled: z.boolean(), maxRecipients: z.number().int().min(1).max(10), maxAmountInCents: cents.min(500),
   }).optional(),

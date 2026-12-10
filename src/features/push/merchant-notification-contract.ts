@@ -8,7 +8,7 @@ export const pushKindSchema = z.enum([
   "SALE_CONFIRMED", "PAYMENT_REFUNDED", "CARD_DISPUTED", "WITHDRAWAL_PENDING", "WITHDRAWAL_APPROVED", "WITHDRAWAL_COMPLETED",
   "WITHDRAWAL_FAILED", "WITHDRAWAL_CANCELLED", "WITHDRAWAL_BATCH_FINISHED", "OPENING_APPROVED",
   "OPENING_CHANGES_REQUESTED", "OPENING_REJECTED", "WEBHOOK_INTERRUPTED", "PIX_MED_BLOCKED", "PIX_MED_UNBLOCKED",
-  "AUTHENTICATOR_CHANGED", "AUTHENTICATOR_DISABLED", "PASSKEY_REPLACED", "TEST",
+  "AUTHENTICATOR_CHANGED", "AUTHENTICATOR_DISABLED", "PASSKEY_REPLACED", "SPLIT_INVITE_RECEIVED", "SPLIT_INVITE_ACCEPTED", "TEST",
 ]);
 
 const merchantNotificationSchema = z.object({
@@ -16,7 +16,7 @@ const merchantNotificationSchema = z.object({
   title: z.string().min(1).max(100),
   message: z.string().min(1).max(240),
   tone: z.enum(["info", "success", "warning"]),
-  href: z.enum(["/movimentacoes", "/aprovacoes", "/pix/saques-em-lote", "/abertura-da-conta", "/integracoes/webhooks", "/conta/seguranca"]),
+  href: z.enum(["/movimentacoes", "/aprovacoes", "/pix/saques-em-lote", "/abertura-da-conta", "/integracoes/webhooks", "/conta/seguranca", "/pix/split"]),
   amountInCents: z.int().nonnegative().nullable(),
   createdAt: z.iso.datetime(),
   read: z.boolean(),

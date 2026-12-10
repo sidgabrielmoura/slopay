@@ -16,6 +16,7 @@ export default async function PixSplitPage() {
   if (user.role !== "MERCHANT" || !await isPixSplitAvailable()) redirect("/inicio");
   return <MerchantPanel user={user}>
     <PixSplitScreen key={user.support?.id ?? user.id} merchantId={user.id} supportId={user.support?.id}
-      canManage={canActInSupport(user.support, "split")} sandbox={developmentFeaturesEnabled()} />
+      canManage={canActInSupport(user.support, "split")}
+      canManageInvites={canActInSupport(user.support, "splitinvites")} inSupport={Boolean(user.support)} sandbox={developmentFeaturesEnabled()} />
   </MerchantPanel>;
 }

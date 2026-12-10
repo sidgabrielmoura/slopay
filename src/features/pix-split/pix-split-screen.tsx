@@ -1,7 +1,8 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Calculator, Copy, Plus, UserRoundPlus, X } from "lucide-react";
+import { Calculator, Copy, Handshake, Plus, UserRoundPlus, X } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 import type { z } from "zod";
 import { PanelAmount } from "@/components/layout/panel-privacy";
@@ -78,11 +79,18 @@ function PixSplitSkeleton({ canManage }: { canManage: boolean }) {
   );
 }
 
-export function PixSplitScreen({ merchantId, supportId, canManage, sandbox }: {
-  merchantId: string; supportId?: string; canManage: boolean; sandbox: boolean;
+export function PixSplitScreen({ merchantId, supportId, canManage, canManageInvites = canManage, inSupport = false, sandbox }: {
+  merchantId: string; supportId?: string;
+  /** Invites recipients and edits rules; in support it needs admin.support.split. */
+  canManage: boolean;
+  /** Accepts and revokes invites; in support it needs admin.support.splitinvites. */
+  canManageInvites?: boolean;
+  inSupport?: boolean;
+  sandbox: boolean;
 }) {
   const [[recipientsPage, rulesPage], setPages] = useState([1, 1]);
   const cache = useQueryClient();
+  const router = useRouter();
   const queryScope = ["pix-split", sandbox, merchantId, supportId ?? null];
   const list = useQuery({
     queryKey: [...queryScope, recipientsPage, rulesPage],
@@ -205,6 +213,8 @@ export function PixSplitScreen({ merchantId, supportId, canManage, sandbox }: {
     await run(async () => {
       await request("/recipients/action", splitRecord, { id, action: "ACCEPT" });
       await cache.invalidateQueries({ queryKey: queryScope });
+      // Updates the pending invite badge in the panel menu.
+      router.refresh();
     }, "Convite aceito.");
   }
 
@@ -226,6 +236,9 @@ export function PixSplitScreen({ merchantId, supportId, canManage, sandbox }: {
   const canSaveRule = enabled && terms.length <= maxRecipients &&
     splitRuleInput.safeParse({ name, terms: terms.map(termPayload) }).success;
   const maxAmount = availability?.maxAmountInCents ?? maxSplitCents;
+  const pendingReceived = data ? data.pendingReceived ?? data.recipients.filter(recipient =>
+    recipient.recipientCompanyId === data.companyId && recipient.issuerCompanyId !== data.companyId && recipient.status === "PENDING") : [];
+  const pendingReceivedCount = Math.max(data?.pendingReceivedCount ?? 0, pendingReceived.length);
   const dialogTitle = editor?.kind === "invite" ? "Convidar recebedor"
     : editor?.kind === "preview" ? "Simular divisão" : editor?.rule ? "Editar regra" : "Nova regra";
 
@@ -234,7 +247,7 @@ export function PixSplitScreen({ merchantId, supportId, canManage, sandbox }: {
       <header className="space-y-1">
         <h1 className="text-balance text-2xl font-semibold sm:text-3xl">Split de pagamentos</h1>
         <p className="text-pretty text-sm text-muted-foreground">
-          {canManage ? "Gerencie quem recebe parte das suas cobranças Pix." : "Consulte os vínculos e as regras de divisão da empresa."}
+          {canManage || canManageInvites ? "Gerencie quem recebe parte das suas cobranças Pix." : "Consulte os vínculos e as regras de divisão da empresa."}
         </p>
       </header>
 
@@ -256,6 +269,38 @@ export function PixSplitScreen({ merchantId, supportId, canManage, sandbox }: {
         {!enabled && <p role="status" className="rounded-lg border border-border bg-card px-4 py-3 text-sm">
           O split aguarda liberação do superadmin para esta empresa.
         </p>}
+        {pendingReceivedCount > 0 && <Card role="region" aria-labelledby="split-pending-invites" className="border-primary/50">
+          <CardHeader className="flex-row items-start gap-3 space-y-0">
+            <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-secondary"><Handshake className="size-5" aria-hidden="true" /></span>
+            <div className="min-w-0 space-y-1">
+              <h2 id="split-pending-invites" className="text-balance text-lg font-semibold">
+                {pendingReceivedCount === 1 ? "Você tem 1 convite de split aguardando aceite"
+                  : `Você tem ${pendingReceivedCount} convites de split aguardando aceite`}
+              </h2>
+              <p className="text-pretty text-sm text-muted-foreground">
+                {canManageInvites ? "Ao aceitar, a empresa pode incluir você nas regras de divisão das cobranças Pix dela."
+                  : inSupport ? "Seu acesso de suporte não permite aceitar ou revogar convites de split."
+                  : "Somente o titular da empresa pode aceitar o convite."}
+              </p>
+            </div>
+          </CardHeader>
+          {pendingReceived.length > 0 && <CardContent>
+            <ul className="divide-y divide-border rounded-lg border border-border">
+              {pendingReceived.map(recipient => (
+                <li key={recipient.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                  <div className="min-w-0">
+                    <p className="wrap-anywhere text-sm font-medium">{recipient.issuerName}</p>
+                    <p className="text-xs text-muted-foreground">Convidou você para receber parte das cobranças Pix</p>
+                  </div>
+                  {canManageInvites && <Button className="h-11" onClick={() => void accept(recipient.id)} disabled={busy || !enabled}>Aceitar</Button>}
+                </li>
+              ))}
+            </ul>
+            {pendingReceivedCount > pendingReceived.length && <p className="mt-2 text-xs text-muted-foreground">
+              Os demais convites aparecem na lista de recebedores.
+            </p>}
+          </CardContent>}
+        </Card>}
         <Card role="region" aria-labelledby="split-recipients">
           <CardHeader className="flex-col gap-4 space-y-0 sm:flex-row sm:items-start sm:justify-between">
             <div className="space-y-1">
@@ -295,7 +340,7 @@ export function PixSplitScreen({ merchantId, supportId, canManage, sandbox }: {
                         </div>
                         <p className="text-xs text-muted-foreground">{outgoing ? "Convite enviado" : "Convite recebido"}</p>
                       </div>
-                      {canManage && recipient.status !== "REVOKED" && <div className="flex flex-wrap gap-1">
+                      {canManageInvites && recipient.status !== "REVOKED" && <div className="flex flex-wrap gap-1">
                         {!outgoing && recipient.status === "PENDING" && <Button variant="outline" className="h-11"
                           onClick={() => void accept(recipient.id)} disabled={busy || !enabled}>Aceitar</Button>}
                         <Button variant="ghost" className="h-11" disabled={busy}

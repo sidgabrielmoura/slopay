@@ -3,6 +3,7 @@
 import { HelpCircle, Settings } from "lucide-react";
 import { brandConfig } from "@/config/brand.config";
 import { financialControlPath } from "@/features/expenses/expenses";
+import { pixSplitPath } from "@/features/pix-split/pix-split";
 import { merchantNavigation, panelNavigation } from "./panel-navigation";
 import { PanelSidebar } from "./panel-sidebar";
 
@@ -11,12 +12,13 @@ const footerLinks = [
   { title: "Ajustes", path: "/preferencias", icon: Settings },
 ];
 
-export function Sidebar({ pendingApprovals = 0, restricted = false, demo = false, member = false, showPixSplit = false }: {
+export function Sidebar({ pendingApprovals = 0, restricted = false, demo = false, member = false, showPixSplit = false, pixSplitInvites = 0 }: {
   pendingApprovals?: number;
   restricted?: boolean;
   demo?: boolean;
   member?: boolean;
   showPixSplit?: boolean;
+  pixSplitInvites?: number;
 }) {
   const groups = restricted
     ? [{ ...panelNavigation[0], items: panelNavigation[0].items.slice(0, 1) }]
@@ -24,7 +26,8 @@ export function Sidebar({ pendingApprovals = 0, restricted = false, demo = false
       label,
       items: items
         .filter(({ path }) => !demo || path !== financialControlPath)
-        .map((item) => item.path === "/aprovacoes" ? { ...item, badgeCount: pendingApprovals } : item),
+        .map((item) => item.path === "/aprovacoes" ? { ...item, badgeCount: pendingApprovals }
+          : item.path === pixSplitPath ? { ...item, badgeCount: pixSplitInvites } : item),
     }));
 
   return <PanelSidebar
