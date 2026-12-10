@@ -10,6 +10,7 @@ import { GlideSelect } from "@/components/ui/glide-select";
 import { Textarea } from "@/components/ui/textarea";
 import { TextSoft } from "@/components/ui/transitions";
 import { OpeningDocumentImage } from "@/features/account-validation/components/opening-document-image";
+import { DocumentImageViewer } from "./document-image-viewer";
 import { openingLivenessRequest } from "@/features/account-validation/opening-liveness-client";
 import type { LivenessReview, OpeningLiveness } from "@/features/account-validation/opening-liveness";
 import { passkeyOptionsSchema } from "@/features/auth/passkey-contract";
@@ -70,7 +71,7 @@ function LivenessComparisonImage({ src, caption, title, alt, ready, onReady }: {
               <DialogHeader className="pr-7 text-left">
                 <DialogTitle className="text-balance">{title}</DialogTitle>
               </DialogHeader>
-              <OpeningDocumentImage src={src} alt={alt} className="h-[min(72dvh,44rem)]" />
+              <DocumentImageViewer src={src} alt={alt} className="h-[min(66dvh,40rem)]" />
             </DialogContent>
           </Dialog>
         )}

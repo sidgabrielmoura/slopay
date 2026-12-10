@@ -10,11 +10,11 @@ import { GlideSelect } from "@/components/ui/glide-select";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { LoadingConfirmation, LoadingIndicator, OperationFailure } from "@/components/ui/loading-indicator";
 import { Textarea } from "@/components/ui/textarea";
-import { OpeningDocumentImage } from "@/features/account-validation/components/opening-document-image";
 import {
   openingDocumentLabels, openingDocumentPath, openingDocumentsComplete,
   replacementReasonLabels, requestOpeningDocumentReplacement, verifyOpeningDocuments, type OpeningDocument, type ReplacementCategory,
 } from "@/features/account-validation/opening-documents";
+import { DocumentImageViewer } from "./document-image-viewer";
 
 const replacementOptions = Object.entries(replacementReasonLabels).map(([value, label]) => ({ value, label }));
 
@@ -152,7 +152,7 @@ export function OpeningDocumentReview({ ownerId, version, documents, canReview, 
             </DialogDescription>
           </DialogHeader>
           {canView && selection?.mode === "view" && (
-            <OpeningDocumentImage key={selection.document.id} alt={openingDocumentLabels[selection.document.side] + " do documento de identidade"}
+            <DocumentImageViewer key={selection.document.id} alt={openingDocumentLabels[selection.document.side] + " do documento de identidade"}
               src={openingDocumentPath(ownerId, selection.document.id)}
               onReady={() => setOpened((previous) => previous.includes(selection.document.id) ? previous : [...previous, selection.document.id])} />
           )}
