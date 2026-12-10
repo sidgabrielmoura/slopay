@@ -169,7 +169,8 @@ export function AdminPixDispatchReview({ operationId, onDecided }: { operationId
       }}>
       <dl className="grid gap-3 rounded-lg border border-border p-3 text-sm tabular-nums">
         <div className="flex justify-between gap-3"><dt>Valor da operação</dt><dd><PanelAmount cents={choices.amountInCents} /></dd></div>
-        <div className="flex justify-between gap-3"><dt>Tarifa cotada</dt><dd><PanelAmount cents={choices.tariffInCents} /></dd></div>
+        {choices.tariffInCents !== null && <div className="flex justify-between gap-3"><dt>Tarifa cotada</dt>
+          <dd><PanelAmount cents={choices.tariffInCents} /></dd></div>}
         {draft.action === "REROUTE" && wallet && <div className="grid gap-1"><dt>Nova carteira</dt><dd className="wrap-anywhere">{wallet.name}</dd></div>}
         {draft.action === "MANUAL_PAID" && manualPayout && <div className="grid gap-1"><dt>Chave Pix de destino</dt>
           <dd className="wrap-anywhere">{manualPayout.pixKey}</dd></div>}

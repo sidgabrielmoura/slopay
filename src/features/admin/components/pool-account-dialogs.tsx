@@ -629,6 +629,7 @@ export function PagBankPayoutDialog({ account, onClose, restoreFocus, onChange }
 type ExplicitMode = Exclude<PoolMode, "RANDOM">;
 const explicitModes = modes.filter(({ value }) => value !== "RANDOM");
 const dividedHint = "A Slopay garante o saldo nas contas de saque. O saldo do cliente é somado entre as carteiras.";
+const sandboxDividedHint = "Com a divisão, o saldo do cliente é somado entre as carteiras e o saque sai só pelas carteiras de saque.";
 
 /** Accounts of one routing rule, or an error message when the selection does not fit the rule. */
 function routingAccounts(mode: PoolMode, ids: string[], active: Set<string>, side?: "Pix" | "saque") {
@@ -674,7 +675,7 @@ export function PoolPolicyDialog({ owner, adminId, development, onClose, restore
   const [open, setOpen] = useState(true);
   const [mode, setMode] = useState(owner.mode);
   const [ids, setIds] = useState(owner.accountIds);
-  const [divided, setDivided] = useState(!development && Boolean(owner.withdrawalMode));
+  const [divided, setDivided] = useState(Boolean(owner.withdrawalMode));
   const [withdrawalMode, setWithdrawalMode] = useState<ExplicitMode>(owner.withdrawalMode ?? "FIXED");
   const [withdrawalIds, setWithdrawalIds] = useState(owner.withdrawalAccountIds ?? []);
   const [error, setError] = useState("");
@@ -756,7 +757,7 @@ export function PoolPolicyDialog({ owner, adminId, development, onClose, restore
           {draft.accountIds.length > 0 && <CompanyField label="Contas selecionadas">{accountList(draft.accountIds)}</CompanyField>}
         </>}
       </dl>
-      {draft.withdrawal && <p className="text-pretty text-sm text-muted-foreground">{dividedHint}</p>}
+      {draft.withdrawal && <p className="text-pretty text-sm text-muted-foreground">{development ? sandboxDividedHint : dividedHint}</p>}
       {failure && <OperationFailure message={failure} />}
     </IntegrationConfirmationDialog>
   );
@@ -769,21 +770,21 @@ export function PoolPolicyDialog({ owner, adminId, development, onClose, restore
         restoreFocus();
         onClose();
       }}>
-      {!development && <div className="grid gap-1">
+      <div className="grid gap-1">
         <div className="flex min-h-11 items-center justify-between gap-3">
           <label htmlFor={`${id}-divided`} className="text-sm font-medium">Dividir responsabilidades</label>
           <Switch id={`${id}-divided`} checked={divided} onCheckedChange={divide} aria-describedby={`${id}-divided-hint`} />
         </div>
         <p id={`${id}-divided-hint`} className="text-pretty text-sm text-muted-foreground">
-          {divided ? dividedHint : "Use carteiras próprias para o recebimento Pix e para o saque."}
+          {divided ? development ? sandboxDividedHint : dividedHint : "Use carteiras próprias para o recebimento Pix e para o saque."}
         </p>
-      </div>}
+      </div>
       <div className="grid gap-2">
         <label htmlFor={`${id}-mode`} className="text-sm font-medium">{divided ? "Recebimento Pix" : "Regra de roteamento"}</label>
         <GlideSelect id={`${id}-mode`} size="lg" menuWidth={260} options={divided ? explicitModes : modes} value={mode}
           aria-describedby={`${id}-hint`} onChange={(value) => changeMode(value as PoolMode)} />
         <p id={`${id}-hint`} className="text-pretty text-sm text-muted-foreground">{descriptions[mode]}</p>
-        {development && <p className="text-pretty text-sm text-muted-foreground">{sandboxWithdrawalHint}</p>}
+        {development && !divided && <p className="text-pretty text-sm text-muted-foreground">{sandboxWithdrawalHint}</p>}
       </div>
       {needsAccounts && (
         <SkeletonReveal flow revealed={!choices.isPending} skeleton={<Skeleton className="h-14 animate-none" />}>

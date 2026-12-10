@@ -95,6 +95,18 @@ export function PixWithdrawalDetails({ withdrawal, heading, inline, animate, onE
             <dd><time dateTime={withdrawal.confirmedAt}>{formatDateTime(withdrawal.confirmedAt)}</time></dd>
           </div>
         )}
+        {withdrawal.paidBy === "SLOPAY" && (
+          <div className="flex justify-between gap-3">
+            <dt className="text-muted-foreground">Pagamento</dt>
+            <dd>Pago pela Slopay</dd>
+          </div>
+        )}
+        {withdrawal.paidBy === "SLOPAY" && withdrawal.manualEndToEndId && (
+          <div className="grid gap-1">
+            <dt className="text-muted-foreground">Identificador Pix End-to-End</dt>
+            <dd className="break-all font-mono text-xs">{withdrawal.manualEndToEndId}</dd>
+          </div>
+        )}
         {withdrawal.state === "REVIEW" && (
           <div className="grid gap-1">
             <dt className="text-muted-foreground">{withdrawal.asaasTransferId ? "ID no provedor" : "Referência externa"}</dt>
@@ -102,7 +114,7 @@ export function PixWithdrawalDetails({ withdrawal, heading, inline, animate, onE
           </div>
         )}
       </dl>
-      {withdrawal.state === "DONE" && withdrawal.asaasTransferId && (
+      {withdrawal.state === "DONE" && (withdrawal.asaasTransferId || withdrawal.paidBy === "SLOPAY") && (
         <ShareReceiptButton key={withdrawal.id} reference={"saque-" + withdrawal.id} />
       )}
       {(onClose || showNew) && (

@@ -90,11 +90,18 @@ export const poolRoutingConfigInput = z.union([defaultRoutingConfig, poolOperati
 export const poolRoutingConfigProof = z.union([
   defaultRoutingConfig.extend({ proof: integrationProofSchema }), poolOperationConfig.extend({ proof: integrationProofSchema }),
 ]);
-const poolPolicy = z.strictObject({ mode: poolMode, accountIds: z.array(id).max(100), version });
-function validPoolPolicy({ mode, accountIds }: z.infer<typeof poolPolicy>) {
+const poolPolicy = z.strictObject({
+  mode: poolMode, accountIds: z.array(id).max(100), version,
+  /** Divides Pix and withdrawals between their own accounts; the Pix side must then be explicit too. */
+  withdrawal: z.strictObject({ mode: z.enum(["FIXED", "RESTRICTED"]), accountIds: z.array(id).max(100) }).optional(),
+});
+function validAccounts(mode: PoolMode, accountIds: string[]) {
   if (mode === "RANDOM") return accountIds.length === 0;
   if (mode === "FIXED") return accountIds.length === 1;
   return accountIds.length >= 2 && new Set(accountIds.map((id) => id.toLowerCase())).size === accountIds.length;
+}
+function validPoolPolicy({ mode, accountIds, withdrawal }: z.infer<typeof poolPolicy>) {
+  return validAccounts(mode, accountIds) && (!withdrawal || mode !== "RANDOM" && validAccounts(withdrawal.mode, withdrawal.accountIds));
 }
 export const poolPolicyInput = poolPolicy.refine(validPoolPolicy);
 export const poolPolicyProof = poolPolicy.extend({ proof: integrationProofSchema }).refine(validPoolPolicy);
@@ -124,8 +131,8 @@ export type PoolAccountInput = z.infer<typeof poolAccountInput>;
 export type PoolCreateResult = z.infer<typeof poolCreateResult>;
 export type PoolPolicyInput = z.infer<typeof poolPolicyInput>;
 export type PoolWithdrawalMode = z.infer<typeof poolWithdrawalMode>;
-/** Production routing; `withdrawal` divides Pix and withdrawals between their own wallets. */
-export type LivePoolPolicyInput = PoolPolicyInput & { withdrawal?: { mode: PoolWithdrawalMode; accountIds: string[] } };
+/** Same shape in production; the live BFF renames `accountIds` to `poolIds`. */
+export type LivePoolPolicyInput = PoolPolicyInput;
 export type PoolOperationMode = z.infer<typeof poolOperationMode>;
 export type PoolRoutingConfigInput = z.infer<typeof poolRoutingConfigInput>;
 

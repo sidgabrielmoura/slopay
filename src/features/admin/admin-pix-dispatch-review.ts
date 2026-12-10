@@ -15,7 +15,9 @@ export const dispatchReviewProof = dispatchReviewDraft.extend({ proof: integrati
 export const dispatchReviewSaved = z.object({ saved: z.literal(true) });
 export const dispatchReviewChoices = z.object({
   wallets: z.array(z.object({ id: z.uuid(), name: z.string(), providerCode: z.string(), costInCents: z.int().nonnegative().nullable() })),
-  kind: z.enum(["CHARGE", "WITHDRAWAL"]), amountInCents: z.int().positive(), tariffInCents: z.int().nonnegative(),
+  kind: z.enum(["CHARGE", "WITHDRAWAL"]), amountInCents: z.int().positive(),
+  /** Null for sandbox withdrawals held before dispatch. */
+  tariffInCents: z.int().nonnegative().nullable(),
   reason: z.string().max(80).nullish(),
   /** Withdrawals only: the stored authorization still allows sending through the same wallet. */
   retryAvailable: z.boolean().optional(),
@@ -30,6 +32,7 @@ export const dispatchReviewChoices = z.object({
 export type DispatchReviewChoices = z.infer<typeof dispatchReviewChoices>;
 export const dispatchReviewReasons: Record<string, string> = {
   PROVIDER_INSUFFICIENT_BALANCE: "A conta do provedor de saque está sem saldo.",
+  INSUFFICIENT_BALANCE: "A conta do provedor de saque está sem saldo.",
 };
 export type DispatchReviewDraft = z.infer<typeof dispatchReviewDraft>;
 

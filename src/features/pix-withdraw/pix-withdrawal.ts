@@ -187,6 +187,9 @@ export const withdrawalSchema = z.object({
   effectiveAt: z.iso.datetime().nullable(),
   confirmedAt: z.iso.datetime().nullable(),
   reason: z.string().max(64).nullable(),
+  /** SLOPAY when the withdrawal was paid by hand after a hold. */
+  paidBy: z.enum(["PROVIDER", "SLOPAY"]).nullish(),
+  manualEndToEndId: z.string().max(64).nullish(),
 });
 export type PixWithdrawal = z.infer<typeof withdrawalSchema>;
 export const recentWithdrawalsSchema = z.object({ withdrawals: z.array(withdrawalSchema).max(6) });
