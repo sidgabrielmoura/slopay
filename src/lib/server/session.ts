@@ -15,6 +15,7 @@ const prefix = secure ? "__Host-" : "";
 export const accessCookie = prefix + "slopay_access";
 export const refreshCookie = prefix + "slopay_refresh";
 export const challengeCookie = prefix + "slopay_challenge";
+export const temporaryPasswordCookie = prefix + "slopay_password_change";
 export const sessionMarkerCookie = prefix + "slopay_session_seen";
 
 export function setAuthCookie(response: NextResponse, name: string, value: string, maxAge: number) {
@@ -34,6 +35,7 @@ export function saveSession(response: NextResponse, tokens: AuthTokens) {
     : 8 * 60 * 60;
   setAuthCookie(response, refreshCookie, tokens.refreshToken, remaining);
   setAuthCookie(response, challengeCookie, "", 0);
+  setAuthCookie(response, temporaryPasswordCookie, "", 0);
   rememberSession(response, remaining);
 }
 
@@ -45,6 +47,7 @@ export function clearSession(response: NextResponse, endedByUser = true) {
   setAuthCookie(response, accessCookie, "", 0);
   setAuthCookie(response, refreshCookie, "", 0);
   setAuthCookie(response, challengeCookie, "", 0);
+  setAuthCookie(response, temporaryPasswordCookie, "", 0);
   setAuthCookie(response, supportScopeCookie, "", 0);
   if (endedByUser) setAuthCookie(response, sessionMarkerCookie, "", 0);
 }

@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { companyProfileSchema } from "@/features/account/company-profile";
+import { AUTH_PASSWORD_MAX_LENGTH, getAuthPasswordRequirements } from "@/features/auth/auth-password";
 import { passkeyOptionsSchema } from "@/features/auth/passkey-contract";
 import { integrationProofSchema, type IntegrationProof } from "@/features/integrations/integration-proof";
 import { requestPixGateway } from "@/lib/pix-gateway-client";
@@ -52,6 +53,8 @@ const profileVersion = z.int().min(0).max(2_000_000_000);
 export const companyDetailSchema = companyProfileSchema.extend({
   id: z.uuid(), ownerId: z.uuid(), cnpj: z.string().nullable(), profileVersion, createdAt: date, canManage: z.boolean(),
   canSupport: z.boolean().default(false),
+  passwordResetVersion: z.int().nonnegative().nullish(),
+  temporaryPasswordVersion: z.int().nonnegative().nullish(),
   terminationVersion: z.int().nonnegative().nullish(),
   reopenVersion: z.int().nonnegative().nullish(),
   owner: z.object({
@@ -74,10 +77,11 @@ export const companyAuditSchema = z.object({
   pagination: adminPaginationSchema,
   items: z.array(z.object({
     id: z.string(),
-    action: z.enum(["COMPANY_PROFILE_UPDATED", "COMPANY_ACCESS_CHANGED", "ACCOUNT_SUPPORT_ACCESSED", "ACCOUNT_SUPPORT_ACTION", "SLOPAY_PIX_PRICING_CHANGED", "PIX_AUTOMATIC_WITHDRAWAL_LIMIT", "ASAAS_CONNECTION_CREATED",
+    action: z.enum(["COMPANY_PROFILE_UPDATED", "COMPANY_ACCESS_CHANGED", "PASSWORD_RESET_REQUESTED", "ACCOUNT_SUPPORT_ACCESSED", "ACCOUNT_SUPPORT_ACTION", "SLOPAY_PIX_PRICING_CHANGED", "PIX_AUTOMATIC_WITHDRAWAL_LIMIT", "ASAAS_CONNECTION_CREATED",
       "ASAAS_CREDENTIAL_ROTATED", "ASAAS_WEBHOOK_TOKEN_ROTATED"]),
     actor: z.string().nullable(), createdAt: date, reason: z.string().nullable(), accessStatus: companyAccessStatus.nullable(),
     reopened: z.boolean().optional(),
+    temporaryPasswordIssued: z.boolean().optional(),
   })).max(8),
 });
 
@@ -86,10 +90,17 @@ const changeBase = z.strictObject({
   reason: z.string().trim().min(1).max(600).regex(/^(?:[^\p{Cc}\p{Cf}]|[\r\n])*$/u),
 });
 const editCompany = changeBase.extend({ action: z.literal("EDIT_PROFILE"), profile: companyProfileSchema });
-const changeAccess = changeBase.extend({ action: z.enum(["SUSPEND", "REACTIVATE", "REOPEN"]) });
-export const companyChangeSchema = z.discriminatedUnion("action", [editCompany, changeAccess]);
+const changeAccess = changeBase.extend({ action: z.enum(["SUSPEND", "REACTIVATE", "REOPEN", "RESET_PASSWORD"]) });
+export const temporaryPasswordMinLength = 16;
+const setTemporaryPassword = changeBase.extend({
+  action: z.literal("SET_TEMPORARY_PASSWORD"),
+  temporaryPassword: z.string().min(temporaryPasswordMinLength).max(AUTH_PASSWORD_MAX_LENGTH)
+    .refine(value => getAuthPasswordRequirements(value).every(({ met }) => met) && !/[\r\n]/.test(value)),
+});
+export const companyChangeSchema = z.discriminatedUnion("action", [editCompany, changeAccess, setTemporaryPassword]);
 export const companyProofSchema = z.discriminatedUnion("action", [
   editCompany.extend({ proof: integrationProofSchema }), changeAccess.extend({ proof: integrationProofSchema }),
+  setTemporaryPassword.extend({ proof: integrationProofSchema }),
 ]);
 export const companyUpdatedSchema = z.object({ updated: z.literal(true) });
 

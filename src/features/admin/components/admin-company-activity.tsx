@@ -75,6 +75,7 @@ function OperationRow({ operation }: { operation: CompanyOperation }) {
 const eventLabels = {
   COMPANY_PROFILE_UPDATED: "Cadastro atualizado",
   COMPANY_ACCESS_CHANGED: "Acesso atualizado",
+  PASSWORD_RESET_REQUESTED: "Redefinição de senha solicitada",
   ACCOUNT_SUPPORT_ACCESSED: "Acesso de suporte à conta",
   ACCOUNT_SUPPORT_ACTION: "Solicitação durante o suporte",
   SLOPAY_PIX_PRICING_CHANGED: "Tarifa Pix do Slopay alterada",
@@ -86,6 +87,7 @@ const eventLabels = {
 
 function eventTitle(event: CompanyAuditItem) {
   if (event.reopened) return "Empresa reativada";
+  if (event.action === "PASSWORD_RESET_REQUESTED" && event.temporaryPasswordIssued) return "Senha temporária definida";
   if (event.action === "COMPANY_ACCESS_CHANGED") return event.accessStatus === "SUSPENDED" ? "Acesso suspenso" : "Acesso reativado";
   return eventLabels[event.action];
 }

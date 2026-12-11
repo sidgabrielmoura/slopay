@@ -10,8 +10,9 @@ import type {
   RegistrationResponseJSON,
 } from "@simplewebauthn/browser";
 
-type LoginUser = Pick<SessionUser, "id" | "role" | "status" | "onboardingRequired" | "isEmailVerified" | "isTwoFactorEnabled">;
+export type LoginUser = Pick<SessionUser, "id" | "role" | "status" | "onboardingRequired" | "isEmailVerified" | "isTwoFactorEnabled">;
 type LoginResult = { requires2FA: true } | { user: LoginUser };
+export type LoginCompletion = { requiresPasswordChange: true } | { user: LoginUser };
 type Success = { success: true; message?: string };
 const authRequestTimeoutMs = process.env.NODE_ENV === "development" ? 60_000 : 12_000;
 type SessionTimes = { idleExpiresAt: string; absoluteExpiresAt: string };
@@ -55,13 +56,13 @@ export const authApiService = {
     return post<LoginResult>("login", { email: email.trim().toLowerCase(), password }, turnstileToken);
   },
   completeLogin(code: string) {
-    return post<{ user: LoginUser }>("login/2fa", { code: code.trim() });
+    return post<LoginCompletion>("login/2fa", { code: code.trim() });
   },
   passkeyLoginOptions() {
     return post<PasskeyOptions>("passkeys/login/options");
   },
   completeLoginWithPasskey(credential: AuthenticationResponseJSON) {
-    return post<{ user: LoginUser }>("passkeys/login", { credential });
+    return post<LoginCompletion>("passkeys/login", { credential });
   },
   register(body: { fullName: string; email: string; cpf: string; phone: string; password: string; invitation?: string }, turnstileToken?: string) {
     return post<Success>("register", body, turnstileToken);
@@ -71,6 +72,9 @@ export const authApiService = {
   },
   resetPassword(token: string, newPassword: string, turnstileToken?: string) {
     return post<Success>("reset-password", { token, newPassword }, turnstileToken);
+  },
+  completeTemporaryPassword(newPassword: string) {
+    return post<Success>("temporary-password/complete", { newPassword });
   },
   requestPasswordChange(expectedUserId: string, confirmedEmail: string, resend: boolean) {
     return post<PasswordChangeChallenge>("password-change/request", { expectedUserId, confirmedEmail, resend });

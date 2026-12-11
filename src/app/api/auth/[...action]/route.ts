@@ -24,6 +24,7 @@ import {
   saveSession,
   sessionMarkerCookie,
   setAuthCookie,
+  temporaryPasswordCookie,
 } from "@/lib/server/session";
 import { readJson, RequestBodyError } from "@/lib/server/request-json";
 import { turnstileBackendTimeoutMs, turnstileHeader, turnstileMessage, validTurnstileToken } from "@/lib/turnstile";
@@ -93,6 +94,7 @@ const actions: Record<string, Action> = {
   },
   "forgot-password": { mode: "message", body: z.object({ email }), turnstile: true },
   "reset-password": { mode: "message", body: z.object({ token, newPassword: password }), turnstile: true },
+  "temporary-password/complete": { mode: "message", body: z.strictObject({ newPassword: password }) },
   "password-change/request": {
     mode: "data", body: passwordChangeRequest, response: passwordChangeChallenge, sessionRequired: true,
   },
@@ -153,6 +155,10 @@ const loginUser = sessionUserSchema.pick({
 const challenge = z.object({
   requires2FA: z.literal(true),
   challengeToken: z.string().min(1).max(3000),
+});
+const temporaryPasswordChallenge = z.object({
+  requiresPasswordChange: z.literal(true),
+  temporaryPasswordGrant: token,
 });
 const factorSetup = z.object({
   secret: z.string().min(1).max(128),
@@ -226,6 +232,14 @@ export async function POST(
       body = { ...(body as object | undefined), challengeToken };
     }
 
+    if (path === "temporary-password/complete") {
+      const grant = request.cookies.get(temporaryPasswordCookie)?.value;
+      if (!grant) {
+        return json({ message: "A confirmação expirou. Entre novamente com a senha temporária." }, 401);
+      }
+      body = { ...(body as object), grant };
+    }
+
     if (action.mode === "refresh" || action.mode === "logout" || action.refreshRequired) {
       if (!refreshToken) {
         const response = action.mode === "logout"
@@ -270,6 +284,9 @@ export async function POST(
       if (action.mode === "refresh" && backend.status === 401 && details.data?.code !== "SESSION_IDLE") {
         clearSession(response, false);
       }
+      if (path === "temporary-password/complete" && backend.status === 401) {
+        setAuthCookie(response, temporaryPasswordCookie, "", 0);
+      }
       return response;
     }
 
@@ -279,6 +296,16 @@ export async function POST(
         if (pending.success) {
           const response = json({ requires2FA: true });
           setAuthCookie(response, challengeCookie, pending.data.challengeToken, 5 * 60);
+          setAuthCookie(response, temporaryPasswordCookie, "", 0);
+          return response;
+        }
+      }
+      if (action.mode === "challenge") {
+        const pending = temporaryPasswordChallenge.safeParse(payload);
+        if (pending.success) {
+          const response = json({ requiresPasswordChange: true });
+          clearSession(response);
+          setAuthCookie(response, temporaryPasswordCookie, pending.data.temporaryPasswordGrant, 5 * 60);
           return response;
         }
       }
@@ -331,7 +358,11 @@ export async function POST(
       return response;
     }
 
-    return json({ success: true });
+    const response = json({ success: true });
+    if (path === "temporary-password/complete") {
+      setAuthCookie(response, temporaryPasswordCookie, "", 0);
+    }
+    return response;
   } catch {
     return unavailable();
   }

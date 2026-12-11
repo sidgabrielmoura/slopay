@@ -12,7 +12,7 @@ import { ApiError } from "@/lib/api-client";
 import { accountOpeningPath, onboardingDestination, safeReturnTo } from "@/lib/auth-navigation";
 import { cn } from "@/lib/utils";
 import { cleanDocument, isValidCPF } from "@/lib/validators";
-import { authApiService } from "@/services/auth-api.service";
+import { authApiService, type LoginCompletion, type LoginUser } from "@/services/auth-api.service";
 import { AUTH_PASSWORD_MAX_LENGTH, AUTH_PASSWORD_MIN_LENGTH, getAuthPasswordRequirements } from "../auth-password";
 import { finishSignIn } from "../finish-sign-in";
 import { rememberBrowserPasskey } from "../passkey-device";
@@ -59,7 +59,7 @@ export function LiveLogin({ returnTo }: { returnTo?: string }) {
     }
   }
 
-  async function finishLogin(user: Awaited<ReturnType<typeof authApiService.completeLogin>>["user"]) {
+  async function finishLogin(user: LoginUser) {
     const onboarding = onboardingDestination(user);
     const destination = onboarding ?? safeReturnTo(returnTo, user.role === "ADMIN" ? "/admin" : "/inicio");
     if (onboarding) window.location.replace(destination);
@@ -101,7 +101,7 @@ export function LiveLogin({ returnTo }: { returnTo?: string }) {
 }
 
 function LoginFactorStep({ onSuccess, onBack }: {
-  onSuccess: (user: Awaited<ReturnType<typeof authApiService.completeLogin>>["user"]) => Promise<void>;
+  onSuccess: (user: LoginUser) => Promise<void>;
   onBack: (message?: string) => void;
 }) {
   const [recovery, setRecovery] = useState(false);
@@ -109,14 +109,20 @@ function LoginFactorStep({ onSuccess, onBack }: {
     if (failure instanceof ApiError && failure.code === "CHALLENGE_EXPIRED") onBack(failure.message);
   }
 
+  function finish(result: LoginCompletion, usedPasskey = false) {
+    if ("requiresPasswordChange" in result) {
+      window.location.replace("/redefinir-senha?modo=temporaria");
+      return;
+    }
+    if (usedPasskey) rememberBrowserPasskey(result.user.id);
+    return onSuccess(result.user);
+  }
+
   const passkey = usePasskeyConfirmation({
     scope: "login",
     loadOptions: authApiService.passkeyLoginOptions,
     verify: authApiService.completeLoginWithPasskey,
-    onSuccess: ({ user }) => {
-      rememberBrowserPasskey(user.id);
-      return onSuccess(user);
-    },
+    onSuccess: result => finish(result, true),
     onError: returnIfExpired,
   });
   const verification = useCodeVerification({
@@ -128,7 +134,7 @@ function LoginFactorStep({ onSuccess, onBack }: {
         throw failure;
       }
     },
-    onSuccess: ({ user }) => onSuccess(user),
+    onSuccess: result => finish(result),
     isRejection: (failure) => failure instanceof ApiError && (failure.status === 400 || failure.status === 401),
     failureMessage: "Não foi possível verificar o código.",
   });

@@ -24,6 +24,7 @@ import { authApiService } from "@/services/auth-api.service";
 function ResetPasswordContent() {
   const searchParams = useSearchParams();
   const token = searchParams.get("token") || "";
+  const temporary = searchParams.get("modo") === "temporaria";
 
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -43,7 +44,7 @@ function ResetPasswordContent() {
     if (isLoading) return;
 
     const form = event.currentTarget;
-    if (!token) {
+    if (!temporary && !token) {
       setRequestFailure("Token de redefinição não encontrado ou link inválido.");
       return;
     }
@@ -65,7 +66,8 @@ function ResetPasswordContent() {
     setRequestFailure("");
     setIsLoading(true);
     try {
-      const res = await turnstile.withToken(challenge => authApiService.resetPassword(token, newPassword, challenge));
+      const res = temporary ? await authApiService.completeTemporaryPassword(newPassword)
+        : await turnstile.withToken(challenge => authApiService.resetPassword(token, newPassword, challenge));
       setNewPassword("");
       setConfirmPassword("");
       window.history.replaceState(null, "", window.location.pathname);
@@ -102,9 +104,9 @@ function ResetPasswordContent() {
         <div aria-hidden="true" className="mb-3 grid size-10 place-items-center rounded-full bg-accent text-primary">
           <KeyRound className="size-4" />
         </div>
-        <AuthHeading>Redefinir sua senha</AuthHeading>
+        <AuthHeading>{temporary ? "Crie sua nova senha" : "Redefinir sua senha"}</AuthHeading>
         <p className="text-sm text-muted-foreground">
-          Crie uma nova senha segura para acessar sua conta corporativa
+          {temporary ? "Substitua a senha temporária para entrar na sua conta." : "Crie uma nova senha segura para acessar sua conta corporativa."}
         </p>
       </header>
 
@@ -145,7 +147,7 @@ function ResetPasswordContent() {
           }}
           disabled={isLoading}
         />
-        {turnstile.widget}
+        {!temporary && turnstile.widget}
         {requestFailure && <OperationFailure message={requestFailure} />}
         <AuthActionButton pending={isLoading} pendingLabel="Salvando nova senha…" className="w-full">
           Salvar nova senha
