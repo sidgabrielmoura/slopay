@@ -14,6 +14,7 @@ export type LoginUser = Pick<SessionUser, "id" | "role" | "status" | "onboarding
 type LoginResult = { requires2FA: true } | { user: LoginUser };
 export type LoginCompletion = { requiresPasswordChange: true } | { user: LoginUser };
 type Success = { success: true; message?: string };
+export type AuthenticatorChangeAction = "replace-authenticator" | "add-authenticator" | "remove-additional-authenticator";
 const authRequestTimeoutMs = process.env.NODE_ENV === "development" ? 60_000 : 12_000;
 type SessionTimes = { idleExpiresAt: string; absoluteExpiresAt: string };
 export type SessionStatus = SessionTimes & {
@@ -145,16 +146,23 @@ export const authApiService = {
   logout() {
     return post<Success>("logout");
   },
-  passkeyReplacementOptions() {
-    return post<PasskeyOptions>("passkeys/security/options", { action: "replace-authenticator" });
+  authenticatorDevices() {
+    return post<{ available: boolean; hasAdditionalAuthenticator: boolean }>("2fa/devices");
   },
-  setup2FA(password: string, factor?: { currentCode: string } | { credential: AuthenticationResponseJSON }) {
+  passkeyAuthenticatorOptions(action: AuthenticatorChangeAction) {
+    return post<PasskeyOptions>("passkeys/security/options", { action });
+  },
+  setup2FA(password: string, factor?: { currentCode: string } | { credential: AuthenticationResponseJSON }, additional = false) {
     return post<{ secret: string; qrCodeUri: string }>("2fa/setup", {
       password,
       ...factor,
+      ...(additional && { additional: true }),
     });
   },
-  verify2FA(code: string) {
-    return post<{ backupCodes: string[] }>("2fa/verify", { code: code.trim() });
+  verify2FA(code: string, additional = false) {
+    return post<{ backupCodes: string[] }>("2fa/verify", { code: code.trim(), ...(additional && { additional: true }) });
+  },
+  removeAdditionalAuthenticator(password: string, factor: { code: string } | { credential: AuthenticationResponseJSON }) {
+    return post<{ backupCodes: string[] }>("2fa/additional/remove", { password, ...factor });
   },
 };

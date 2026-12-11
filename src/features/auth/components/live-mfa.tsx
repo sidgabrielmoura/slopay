@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, Smartphone } from "lucide-react";
 import { toast } from "sonner";
 import { QRCodeSVG } from "qrcode.react";
@@ -21,7 +22,13 @@ import { AuthFormMotion } from "./auth-motion";
 import { CodeSlots, useCodeVerification } from "./code-slots";
 import { LogoutButton } from "./live-auth-forms";
 import { PasskeyActions, usePasskeyConfirmation } from "./passkey-confirmation";
-import { authApiService } from "@/services/auth-api.service";
+import { authApiService, type AuthenticatorChangeAction } from "@/services/auth-api.service";
+
+const authenticatorTitles = {
+  "replace-authenticator": "Trocar autenticador principal",
+  "add-authenticator": "Adicionar segundo celular",
+  "remove-additional-authenticator": "Remover segundo celular",
+} as const;
 
 export function LiveMfa({ userId, enabled, panelPath, needsEmailConfirmation = false, showLogout = true, animateSteps = false, ownerConfirmationRequired = false, panel }: {
   userId: string;
@@ -34,43 +41,73 @@ export function LiveMfa({ userId, enabled, panelPath, needsEmailConfirmation = f
   panel?: { biometrics: ReactNode };
 }) {
   const router = useRouter();
-  const [replacing, setReplacing] = useState(false);
+  const [change, setChange] = useState<AuthenticatorChangeAction | null>(null);
   const [pending, setPending] = useState<{ secret: string; qrCodeUri: string }>();
   const [codes, setCodes] = useState<string[]>();
   const [busy, setBusy] = useState(false);
   const [copying, setCopying] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const restoreFocus = useRef(false);
+  const restoreFocus = useRef<AuthenticatorChangeAction | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
+  const queryClient = useQueryClient();
+  const devicesKey = ["authenticator-devices", userId] as const;
+  const devices = useQuery({
+    queryKey: devicesKey,
+    queryFn: authApiService.authenticatorDevices,
+    enabled: enabled && Boolean(panel) && !ownerConfirmationRequired,
+    retry: false,
+  });
+  const adding = change === "add-authenticator";
+  const removing = change === "remove-additional-authenticator";
   const currentPasskey = usePasskeyConfirmation({
-    scope: enabled && replacing && !pending && !codes ? "replace-authenticator" : null,
-    loadOptions: authApiService.passkeyReplacementOptions,
+    scope: enabled && !pending && !codes ? change : null,
+    loadOptions: () => authApiService.passkeyAuthenticatorOptions(change ?? "replace-authenticator"),
     verify: (credential) => {
-      if (!formRef.current) return Promise.reject(new ApiError("Reabra o formulário para confirmar a troca.", 400));
+      if (!formRef.current) return Promise.reject(new ApiError("Reabra o formulário para confirmar.", 400));
       const password = String(new FormData(formRef.current).get("password") ?? "");
-      return authApiService.setup2FA(password, { credential });
+      return confirmCurrent(password, { credential });
     },
-    onSuccess: setPending,
+    onSuccess: applyCurrentResult,
   });
   const currentFactor = useCodeVerification({
-    verify: ({ password, code }: { password: string; code: string }) => authApiService.setup2FA(password, { currentCode: code }),
-    onSuccess: setPending,
+    verify: ({ password, code }: { password: string; code: string }) => confirmCurrent(password, { currentCode: code }),
+    onSuccess: applyCurrentResult,
     isRejection: (failure) => failure instanceof ApiError && (failure.status === 400 || failure.status === 401),
     failureMessage: "Não foi possível preparar o autenticador.",
   });
   const newFactor = useCodeVerification({
-    verify: authApiService.verify2FA,
+    verify: (code: string) => authApiService.verify2FA(code, adding),
     onSuccess: ({ backupCodes }) => {
       setPending(undefined);
       setCodes(backupCodes);
+      if (adding) updateAdditional(true);
     },
     isRejection: (failure) => failure instanceof ApiError && failure.status === 400,
     failureMessage: "Não foi possível confirmar o autenticador.",
   });
 
+  function confirmCurrent(password: string, factor: NonNullable<Parameters<typeof authApiService.setup2FA>[1]>) {
+    if (removing) {
+      return authApiService.removeAdditionalAuthenticator(password, "credential" in factor ? factor : { code: factor.currentCode });
+    }
+    return authApiService.setup2FA(password, factor, adding);
+  }
+
+  function updateAdditional(hasAdditionalAuthenticator: boolean) {
+    queryClient.setQueryData(devicesKey, { available: true, hasAdditionalAuthenticator });
+    void queryClient.invalidateQueries({ queryKey: devicesKey });
+  }
+
+  function applyCurrentResult(result: Awaited<ReturnType<typeof confirmCurrent>>) {
+    if ("backupCodes" in result) {
+      setCodes(result.backupCodes);
+      updateAdditional(false);
+    } else setPending(result);
+  }
+
   function returnToSecurity() {
-    restoreFocus.current = true;
-    setReplacing(false);
+    restoreFocus.current = removing && codes ? "add-authenticator" : adding && codes ? "remove-additional-authenticator" : change;
+    setChange(null);
     setPending(undefined);
     setCodes(undefined);
     setError(null);
@@ -179,16 +216,17 @@ export function LiveMfa({ userId, enabled, panelPath, needsEmailConfirmation = f
     );
   }
 
-  if (enabled && !replacing && panel) {
-    const replace = (
-      <Button type="button" variant="outline" className="h-11 border-border" disabled={ownerConfirmationRequired} onClick={() => setReplacing(true)}
+  if (enabled && !change && panel) {
+    const additionalAction = devices.data?.hasAdditionalAuthenticator ? "remove-additional-authenticator" : "add-authenticator";
+    const button = (action: AuthenticatorChangeAction, label: string) => (
+      <Button type="button" variant="outline" className="h-11 border-border" disabled={ownerConfirmationRequired} onClick={() => setChange(action)}
         ref={(button) => {
-          if (button && restoreFocus.current) {
+          if (button && restoreFocus.current === action) {
             button.focus();
-            restoreFocus.current = false;
+            restoreFocus.current = null;
           }
         }}>
-        Trocar autenticador
+        {label}
       </Button>
     );
     return (
@@ -200,8 +238,15 @@ export function LiveMfa({ userId, enabled, panelPath, needsEmailConfirmation = f
             title="Aplicativo autenticador"
             description={ownerConfirmationRequired ? supportOwnerConfirmationMessage : "Use os códigos do aplicativo como alternativa à biometria."}
             status={<Badge variant="success">Ativo</Badge>}
-            action={replace}
+            action={button("replace-authenticator", "Trocar autenticador")}
           />
+          {devices.data?.available && <SecurityMethod
+            icon={Smartphone}
+            title="Segundo celular"
+            description={devices.data.hasAdditionalAuthenticator ? "Use o código deste celular para confirmar o acesso." : "Cadastre outro celular para gerar seus próprios códigos de acesso."}
+            status={devices.data.hasAdditionalAuthenticator ? <Badge variant="success">Ativo</Badge> : undefined}
+            action={button(additionalAction, authenticatorTitles[additionalAction])}
+          />}
         </div>
       </SecurityCard>
     );
@@ -211,10 +256,12 @@ export function LiveMfa({ userId, enabled, panelPath, needsEmailConfirmation = f
     <section className="space-y-5">
       <header className="space-y-2">
         <Heading className={headingStyle}>
-          {enabled ? "Trocar autenticador" : "Ativar autenticação em dois fatores"}
+          {change ? authenticatorTitles[change] : "Ativar autenticação em dois fatores"}
         </Heading>
         <p className="text-sm text-muted-foreground">
-          {pending ? "Escaneie o QR Code ou digite a chave no aplicativo autenticador." : "Confirme sua identidade para configurar o autenticador."}
+          {removing ? "Confirme sua identidade para remover o segundo celular e encerrar as outras sessões."
+            : pending ? (adding ? "Escaneie este QR Code no segundo celular e digite o código que ele gerar." : "Escaneie o QR Code ou digite a chave no aplicativo autenticador.")
+              : "Confirme sua identidade para configurar o autenticador."}
         </p>
       </header>
       {(pending || preparing) && (
@@ -271,7 +318,7 @@ export function LiveMfa({ userId, enabled, panelPath, needsEmailConfirmation = f
             <>
               <CodeSlots
                 id="current-code"
-                label="Código do autenticador atual"
+                label="Código do autenticador principal"
                 format="totp"
                 {...currentFactor.field}
                 onComplete={(code, form) => { if (form) verifyCurrentFactor(form, code); }}
@@ -297,7 +344,7 @@ export function LiveMfa({ userId, enabled, panelPath, needsEmailConfirmation = f
       <div className="flex flex-wrap items-start gap-2">
         {enabled && (
           <Button type="button" variant="ghost" className="h-11" disabled={busy || currentPasskey.busy || (currentFactor.busy && !pending) || newFactor.busy} onClick={returnToSecurity}>
-            Cancelar troca
+            Cancelar
           </Button>
         )}
         {showLogout && <LogoutButton />}

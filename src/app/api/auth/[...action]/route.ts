@@ -71,7 +71,7 @@ const actions: Record<string, Action> = {
   "passkeys/login": { mode: "challenge", body: z.object({ credential: passkeyAssertionSchema }), bodyLimit: 32_768 },
   "passkeys/security/options": {
     mode: "data",
-    body: z.object({ action: z.enum(["replace-authenticator", "test-passkey"]) }),
+    body: z.object({ action: z.enum(["replace-authenticator", "add-authenticator", "remove-additional-authenticator", "test-passkey"]) }),
     response: passkeyOptionsSchema,
     sessionRequired: true,
   },
@@ -135,12 +135,22 @@ const actions: Record<string, Action> = {
   "passkeys/unlock": { mode: "unlock", body: z.object({ credential }), bodyLimit: 32_768, refreshRequired: true },
   "2fa/setup": {
     mode: "setup",
-    body: z.object({ password, currentCode: code.optional(), credential: passkeyAssertionSchema.optional() })
+    body: z.strictObject({ password, currentCode: code.optional(), credential: passkeyAssertionSchema.optional(), additional: z.boolean().optional() })
       .refine((input) => !(input.currentCode && input.credential)),
     bodyLimit: 32_768,
     sessionRequired: true,
   },
-  "2fa/verify": { mode: "confirm", body: z.object({ code }), sessionRequired: true },
+  "2fa/verify": { mode: "confirm", body: z.strictObject({ code, additional: z.boolean().optional() }), sessionRequired: true },
+  "2fa/devices": {
+    mode: "data", response: z.object({ available: z.boolean(), hasAdditionalAuthenticator: z.boolean() }), sessionRequired: true,
+  },
+  "2fa/additional/remove": {
+    mode: "confirm",
+    body: z.strictObject({ password, code: code.optional(), credential: passkeyAssertionSchema.optional() })
+      .refine(input => Boolean(input.code) !== Boolean(input.credential)),
+    bodyLimit: 32_768,
+    sessionRequired: true,
+  },
 };
 
 const backendMessage = z.object({
