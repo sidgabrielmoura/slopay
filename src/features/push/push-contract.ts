@@ -11,6 +11,8 @@ export const pushDeviceInput = z.discriminatedUnion("action", [
   z.object({ action: z.literal("deactivate"), accountId, deviceId }),
 ]);
 
-export const pushDeviceResponse = z.object({ projectId: projectId.nullable(), active: z.boolean(), testAvailable: z.boolean() });
+export const pushDeviceResponse = z.object({
+  projectId: projectId.nullable(), active: z.boolean(), testAvailable: z.boolean(), loginAt: z.iso.datetime().optional(),
+});
 export const pushTestInput = z.object({ accountId, deviceId });
 export const pushTestResponse = z.object({ queued: z.literal(true) });

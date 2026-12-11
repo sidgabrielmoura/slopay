@@ -11,6 +11,9 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { formatDateTime } from "@/lib/dates";
 import { useHydrated } from "@/hooks/use-hydrated";
+import { usePushDevice } from "@/features/push/use-push-device";
+import { PushDeviceControls } from "@/features/push/push-device-controls";
+import { PushPermissionDialog } from "@/features/push/push-permission-dialog";
 import { adminActivitySchema, fetchAdminActivity, markAdminNotices, presentAdminNotice, showAdminNoticeToast, type AdminActivity, type AdminNotice } from "../admin-activity";
 import { openingsPath } from "../account-openings";
 import type { PendingSummary } from "../admin-pending";
@@ -181,10 +184,12 @@ function AdminActivityFeed({ accountId, children }: { accountId: string; childre
 
 export function AdminNotifications() {
   const activity = useAdminActivity();
+  const device = usePushDevice(activity?.accountId);
   if (!activity) return null;
   const data = activity.report;
-  return <NotificationCenter unread={data?.unread ?? 0} loading={activity.loading} error={activity.error} onRetry={activity.retry}
+  return <><NotificationCenter unread={data?.unread ?? 0} loading={activity.loading} error={activity.error} onRetry={activity.retry}
     status={connectionLabels[activity.connection]} marking={activity.marking} onMarkAll={activity.markAll}
+    settings={<PushDeviceControls device={device} className="shrink-0 px-4 pb-3" />}
     pagination={data ? { ...data.pagination, busy: activity.busy, onPageChange: activity.setPage } : undefined}
     items={(data?.items ?? []).map((item) => {
       const presentation = presentAdminNotice(item);
@@ -192,7 +197,9 @@ export function AdminNotifications() {
         : item.referenceKey.startsWith("WITHDRAWAL:") ? ArrowUpRight : ArrowDownLeft;
       return { id: item.id, title: presentation.title, message: `${presentation.detail} · ${item.company}`, createdAt: item.createdAt, read: item.read,
         tone: presentation.tone, icon: <Icon className="size-4" />, getAction: () => (origin: HTMLElement | null) => activity.openNotice(item, origin) };
-    })} />;
+    })} />
+    <PushPermissionDialog accountId={activity.accountId} device={device} />
+  </>;
 }
 
 export function AdminConnectionStatus() {

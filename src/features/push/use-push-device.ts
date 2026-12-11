@@ -34,10 +34,11 @@ function manage(input: z.infer<typeof pushDeviceInput>, signal?: AbortSignal) {
 export function usePushDevice(accountId?: string) {
   const queryClient = useQueryClient();
   const supportedProject = firebaseWebPush?.options.projectId;
+  const deviceKey = ["push-device", accountId] as const;
   const [browser, setBrowser] = useState<ReturnType<typeof pushBrowserState> | "checking">("checking");
   const [pending, setPending] = useState<"activate" | "deactivate" | "test">();
   const [error, setError] = useState<string>();
-  const [feedback, setFeedback] = useState<"activated" | "tested">();
+  const [feedback, setFeedback] = useState<"activated" | "deactivated" | "tested">();
 
   useEffect(() => {
     if (!accountId || !supportedProject) return;
@@ -48,8 +49,8 @@ export function usePushDevice(accountId?: string) {
   }, [accountId, supportedProject]);
 
   const status = useQuery({
-    queryKey: ["push-device", accountId],
-    enabled: Boolean(accountId && supportedProject && ["prompt", "permitted", "blocked"].includes(browser)),
+    queryKey: deviceKey,
+    enabled: Boolean(accountId && supportedProject && browser !== "checking" && browser !== "unsupported"),
     queryFn: ({ signal }) => manage({ action: "status", accountId: accountId!, deviceId: browserPushDevice() }, signal),
     staleTime: 30_000,
     retry: false,
@@ -69,11 +70,15 @@ export function usePushDevice(accountId?: string) {
       if (signal.aborted) return;
       unsubscribe.push(sdk.onRegistered(messaging, installationId => {
         void manage({ action: "refresh", accountId, deviceId, projectId: supportedProject, installationId }, signal)
-          .then(result => queryClient.setQueryData(["push-device", accountId], result))
+          .then(result => queryClient.setQueryData<z.infer<typeof pushDeviceResponse>>(["push-device", accountId], previous => ({ ...previous, ...result })))
           .catch(() => undefined);
       }));
       unsubscribe.push(sdk.onMessage(messaging, payload => {
         const { kind, eventKey } = payload.data ?? {};
+        if (kind === "ADMIN_ACTIVITY") {
+          void queryClient.invalidateQueries({ queryKey: ["admin-notifications", accountId] }, { cancelRefetch: false });
+          return;
+        }
         const event = pushKindSchema.safeParse(kind);
         const { title, body } = payload.notification ?? {};
         if (!event.success || !eventKey || !/^[a-f0-9]{64}$/.test(eventKey) || !title || !body || document.visibilityState !== "visible") return;
@@ -107,13 +112,14 @@ export function usePushDevice(accountId?: string) {
         const permission = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
         setBrowser(pushBrowserState());
         if (permission !== "granted") {
-          if (permission === "default") setError("A autorização foi fechada. Tente ativar novamente.");
+          setError(permission === "denied" ? "Permita notificações para o SloPay nos ajustes do navegador."
+            : "A autorização foi fechada. Tente ativar novamente.");
           return;
         }
         const deviceId = browserPushDevice(true)!;
         const installationId = await registerPushInstallation();
         const result = await manage({ action, accountId, deviceId, projectId: supportedProject, installationId });
-        queryClient.setQueryData(["push-device", accountId], result);
+        queryClient.setQueryData(deviceKey, { ...status.data, ...result });
         setFeedback("activated");
         return;
       }
@@ -125,7 +131,8 @@ export function usePushDevice(accountId?: string) {
         return;
       }
       const result = await manage({ action, accountId, deviceId });
-      queryClient.setQueryData(["push-device", accountId], result);
+      queryClient.setQueryData(deviceKey, { ...status.data, ...result });
+      setFeedback("deactivated");
     } catch (failure) {
       setError(failure instanceof ApiError ? failure.message
         : action === "test" ? "Não foi possível solicitar o teste. Tente novamente."
@@ -137,6 +144,7 @@ export function usePushDevice(accountId?: string) {
 
   return {
     configured: Boolean(supportedProject), browser, available, active, error, feedback, pending,
+    loginAt: status.data?.loginAt,
     checking: browser === "checking" || status.isPending && status.fetchStatus === "fetching",
     statusError: status.isError, retry: status.refetch, testAvailable: status.data?.testAvailable === true, run,
   };

@@ -4,6 +4,7 @@ import { ArrowDownLeft, ArrowUpRight, Bell } from "lucide-react";
 import type { Notification } from "@/types/domain";
 import { usePushDevice } from "@/features/push/use-push-device";
 import { PushDeviceControls } from "@/features/push/push-device-controls";
+import { PushPermissionDialog } from "@/features/push/push-permission-dialog";
 import { useMerchantNotifications } from "@/features/push/use-merchant-notifications";
 import { notificationReadUnavailable, notificationUnavailable } from "@/features/push/merchant-notification-contract";
 import { useDevelopmentFeatures } from "@/providers/app-providers";
@@ -26,7 +27,7 @@ export function DashboardNotifications({ otherNotices = [], onReadOther, marking
   const { inbox, read, setPage } = useMerchantNotifications(pushAccountId);
   if (pushAccountId) {
     const data = inbox.data;
-    return <NotificationCenter items={(data?.items ?? []).map((item) => ({
+    return <><NotificationCenter items={(data?.items ?? []).map((item) => ({
       ...item, amountInCents: item.amountInCents ?? undefined, prefix: development ? "Sandbox · " : undefined,
       icon: <Bell className="size-4" />, onRead: item.read ? undefined : () => read.mutate({ id: item.id }),
     }))} unread={data?.unread ?? 0} marking={read.isPending} loading={inbox.isPending}
@@ -36,7 +37,9 @@ export function DashboardNotifications({ otherNotices = [], onReadOther, marking
         page: data.page, pageSize: data.pageSize, total: data.total, busy: inbox.isPlaceholderData, onPageChange: setPage,
       } : undefined}
       settings={<PushDeviceControls device={pushDevice} className="shrink-0 px-4 pb-3" />}
-      onMarkAll={() => read.mutate({ all: true })} />;
+      onMarkAll={() => read.mutate({ all: true })} />
+      <PushPermissionDialog accountId={pushAccountId} device={pushDevice} />
+    </>;
   }
 
   const items: NotificationCenterItem[] = notices.map((notice) => {
