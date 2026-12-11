@@ -1,7 +1,6 @@
 const developmentRoutes = [
   // These endpoints still read or operate on test integrations. Their UI routes are shared.
   "/api/integrations/sandbox", "/api/lookup",
-  "/api/push/test",
   "/api/admin/operational-accounts",
   "/api/admin/balance-positions",
   "/api/admin/withdrawal-approvals/operational-queue/simulations",

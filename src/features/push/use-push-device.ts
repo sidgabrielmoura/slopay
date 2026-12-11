@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import type { z } from "zod";
 import { ApiError } from "@/lib/api-client";
-import { browserPushDevice, firebaseMessaging, pushBrowserState, registerPushInstallation } from "./firebase-browser";
+import { browserPushDevice, firebaseMessaging, pushBrowserState, registerPushInstallation, showForegroundPush } from "./firebase-browser";
 import { firebaseWebPush } from "./firebase-web-config";
 import { merchantNotificationKey, pushKindSchema } from "./merchant-notification-contract";
 import { pushDeviceResponse, pushTestResponse, type pushDeviceInput } from "./push-contract";
@@ -31,7 +31,7 @@ function manage(input: z.infer<typeof pushDeviceInput>, signal?: AbortSignal) {
   return requestPush("device", input, pushDeviceResponse, signal);
 }
 
-export function usePushDevice(accountId?: string) {
+export function usePushDevice(accountId?: string, audience: "merchant" | "admin" = "merchant") {
   const queryClient = useQueryClient();
   const supportedProject = firebaseWebPush?.options.projectId;
   const deviceKey = ["push-device", accountId] as const;
@@ -75,17 +75,24 @@ export function usePushDevice(accountId?: string) {
       }));
       unsubscribe.push(sdk.onMessage(messaging, payload => {
         const { kind, eventKey } = payload.data ?? {};
+        const { title, body } = payload.notification ?? {};
+        if (!eventKey || !/^[a-f0-9]{64}$/.test(eventKey) || !title || !body || document.visibilityState !== "visible") return;
         if (kind === "ADMIN_ACTIVITY") {
-          void queryClient.invalidateQueries({ queryKey: ["admin-notifications", accountId] }, { cancelRefetch: false });
+          if (audience === "admin") {
+            void queryClient.invalidateQueries({ queryKey: ["admin-notifications", accountId] }, { cancelRefetch: false });
+          } else return;
+        }
+        if (kind === "ADMIN_ACTIVITY" || kind === "TEST") {
+          void showForegroundPush(eventKey, title.slice(0, 100), body.slice(0, 240), kind === "ADMIN_ACTIVITY" ? "/admin" : "/")
+            .catch(() => {
+              if (kind === "TEST") setError("O navegador recebeu o teste, mas não conseguiu exibir a notificação no sistema.");
+            });
           return;
         }
         const event = pushKindSchema.safeParse(kind);
-        const { title, body } = payload.notification ?? {};
-        if (!event.success || !eventKey || !/^[a-f0-9]{64}$/.test(eventKey) || !title || !body || document.visibilityState !== "visible") return;
+        if (!event.success || audience === "admin") return;
         toast(title.slice(0, 100), { id: eventKey, description: body.slice(0, 240) });
-        if (event.data !== "TEST") {
-          void queryClient.invalidateQueries({ queryKey: merchantNotificationKey(accountId) }, { cancelRefetch: false });
-        }
+        void queryClient.invalidateQueries({ queryKey: merchantNotificationKey(accountId) }, { cancelRefetch: false });
         if (event.data.startsWith("SPLIT_INVITE_")) {
           void queryClient.invalidateQueries({ queryKey: ["pix-split"] });
         }
@@ -99,7 +106,7 @@ export function usePushDevice(accountId?: string) {
       controller.abort();
       unsubscribe.forEach(stop => stop());
     };
-  }, [accountId, active, browser, supportedProject, queryClient]);
+  }, [accountId, active, audience, browser, supportedProject, queryClient]);
 
   async function run(action: NonNullable<typeof pending>) {
     if (!accountId || !supportedProject || !available || pending ||

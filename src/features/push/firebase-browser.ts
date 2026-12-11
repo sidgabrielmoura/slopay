@@ -1,5 +1,20 @@
 import { firebaseWebPush, pushFirebaseAppName } from "./firebase-web-config";
 
+const pushWorkerScope = "/firebase-cloud-messaging-push-scope";
+
+export async function showForegroundPush(eventKey: string, title: string, body: string, path: "/admin" | "/") {
+  const registration = await navigator.serviceWorker.getRegistration(pushWorkerScope);
+  if (!registration?.active) throw new Error("A notificação ainda não pode ser exibida.");
+  const show = async () => {
+    if ((await registration.getNotifications({ tag: eventKey })).length) return;
+    await registration.showNotification(title, {
+      body, tag: eventKey, icon: "/brand/app-192.png", data: { slopayForegroundPath: path },
+    });
+  };
+  if (navigator.locks) await navigator.locks.request(`slopay:push:${eventKey}`, show);
+  else await show();
+}
+
 export function pushBrowserState() {
   const appleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);

@@ -36,7 +36,7 @@ export function DashboardNotifications({ otherNotices = [], onReadOther, marking
       pagination={data && (data.total > data.pageSize || data.page > 1) ? {
         page: data.page, pageSize: data.pageSize, total: data.total, busy: inbox.isPlaceholderData, onPageChange: setPage,
       } : undefined}
-      settings={<PushDeviceControls device={pushDevice} className="shrink-0 px-4 pb-3" />}
+      settings={<PushDeviceControls device={pushDevice} compact />}
       onMarkAll={() => read.mutate({ all: true })} />
       <PushPermissionDialog accountId={pushAccountId} device={pushDevice} />
     </>;

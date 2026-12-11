@@ -184,12 +184,12 @@ function AdminActivityFeed({ accountId, children }: { accountId: string; childre
 
 export function AdminNotifications() {
   const activity = useAdminActivity();
-  const device = usePushDevice(activity?.accountId);
+  const device = usePushDevice(activity?.accountId, "admin");
   if (!activity) return null;
   const data = activity.report;
   return <><NotificationCenter unread={data?.unread ?? 0} loading={activity.loading} error={activity.error} onRetry={activity.retry}
     status={connectionLabels[activity.connection]} marking={activity.marking} onMarkAll={activity.markAll}
-    settings={<PushDeviceControls device={device} className="shrink-0 px-4 pb-3" />}
+    settings={<PushDeviceControls device={device} compact />}
     pagination={data ? { ...data.pagination, busy: activity.busy, onPageChange: activity.setPage } : undefined}
     items={(data?.items ?? []).map((item) => {
       const presentation = presentAdminNotice(item);
