@@ -87,6 +87,7 @@ const eventLabels = {
 
 function eventTitle(event: CompanyAuditItem) {
   if (event.reopened) return "Empresa reativada";
+  if (event.action === "PASSWORD_RESET_REQUESTED" && event.validationPasswordSet) return "Senha de acesso definida durante a validação";
   if (event.action === "PASSWORD_RESET_REQUESTED" && event.temporaryPasswordIssued) return "Senha temporária definida";
   if (event.action === "COMPANY_ACCESS_CHANGED") return event.accessStatus === "SUSPENDED" ? "Acesso suspenso" : "Acesso reativado";
   return eventLabels[event.action];

@@ -112,7 +112,8 @@ function CompanyDetails({ company, adminId, editHref, onChange }: {
   const params = useSearchParams();
   const { can } = useAdminAccess();
   const [accessDialog, setAccessDialog] = useState<{
-    reopenVersion?: number; passwordReset?: { version: number; email: string }; temporaryPasswordVersion?: number;
+    reopenVersion?: number; passwordReset?: { version: number; email: string };
+    temporaryPasswordVersion?: number; validationPasswordVersion?: number;
   }>();
   const [termination, setTermination] = useState<"close" | "delete">();
   const deleted = useRef(false);
@@ -125,13 +126,15 @@ function CompanyDetails({ company, adminId, editHref, onChange }: {
     (company.owner.status === "ACTIVE" || company.owner.status === "SUSPENDED");
   const passwordResetVersion = can("admin.companies.passwordreset") ? company.passwordResetVersion : null;
   const temporaryPasswordVersion = can("admin.companies.temporarypassword") ? company.temporaryPasswordVersion : null;
+  const validationPasswordVersion = can("admin.companies.temporarypassword") ? company.validationPasswordVersion : null;
   const hasContact = company.contactName || company.contactRole || company.contactEmail || company.contactPhone;
   const openingHref = openingsPath + "/" + company.ownerId;
   const canSetPricing = !company.owner.operationalClosedAt && can("admin.pricing.company");
   const canSetPayerPolicy = !company.owner.operationalClosedAt && can("admin.companies.pixpolicy");
   const canSetSplit = !company.owner.operationalClosedAt && can("admin.companies.split");
   const hasOperations = development || canSetPayerPolicy || canSetSplit;
-  const hasAccessControls = changeAccess || company.terminationVersion != null || passwordResetVersion != null || temporaryPasswordVersion != null;
+  const hasPasswordRecovery = passwordResetVersion != null || temporaryPasswordVersion != null || validationPasswordVersion != null;
+  const hasAccessControls = changeAccess || company.terminationVersion != null || hasPasswordRecovery;
   const tabs = [
     { value: "cadastro", label: "Cadastro", visible: true },
     { value: "taxas-e-limites", label: "Taxas e limites", visible: true },
@@ -258,14 +261,20 @@ function CompanyDetails({ company, adminId, editHref, onChange }: {
               <ShieldCheck aria-hidden="true" />{company.owner.status === "ACTIVE" ? "Suspender acesso" : "Reativar acesso"}
             </Button>
           </Card>}
-          {(passwordResetVersion != null || temporaryPasswordVersion != null) && <Card className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3 p-5">
+          {hasPasswordRecovery && <Card className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3 p-5">
             <div className="min-w-0 space-y-1">
               <h2 className="text-balance text-lg font-semibold">Recuperação de senha</h2>
               <p className="text-pretty text-sm text-muted-foreground">
-                {temporaryPasswordVersion != null ? "Ajude o titular a recuperar o acesso à conta." : "Envie um link de redefinição ao e-mail verificado do titular."}
+                {validationPasswordVersion != null ? "Ajude o titular a retomar a validação do cadastro."
+                  : temporaryPasswordVersion != null ? "Ajude o titular a recuperar o acesso à conta."
+                    : "Envie um link de redefinição ao e-mail verificado do titular."}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
+              {validationPasswordVersion != null && <Button type="button" variant="outline" className="h-11" onClick={event => {
+                trigger.current = event.currentTarget;
+                setAccessDialog({ validationPasswordVersion });
+              }}><KeyRound aria-hidden="true" />Definir senha de acesso</Button>}
               {temporaryPasswordVersion != null && <Button type="button" variant="outline" className="h-11" onClick={event => {
                 trigger.current = event.currentTarget;
                 setAccessDialog({ temporaryPasswordVersion });

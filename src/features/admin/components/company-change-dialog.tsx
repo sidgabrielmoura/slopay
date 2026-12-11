@@ -10,7 +10,7 @@ import { AUTH_PASSWORD_MAX_LENGTH } from "@/features/auth/auth-password";
 import { AuthPasswordField } from "@/features/auth/components/auth-password-field";
 import { IntegrationConfirmationDialog } from "@/features/integrations/components/integration-confirmation-dialog";
 import { ApiError } from "@/lib/api-client";
-import { adminCompanies, companyChangeSchema, temporaryPasswordMinLength, type CompanyChange, type CompanyDetail } from "../admin-companies";
+import { adminCompanies, adminPasswordMinLength, companyChangeSchema, type CompanyChange, type CompanyDetail } from "../admin-companies";
 import { CompanyField } from "./company-display";
 
 const titles = {
@@ -20,6 +20,7 @@ const titles = {
   REOPEN: { review: "Confirmar reativação da empresa", completed: "Empresa reativada" },
   RESET_PASSWORD: { review: "Confirmar redefinição de senha", completed: "Link de redefinição solicitado" },
   SET_TEMPORARY_PASSWORD: { review: "Confirmar senha temporária", completed: "Senha temporária definida" },
+  SET_VALIDATION_PASSWORD: { review: "Confirmar nova senha de acesso", completed: "Senha de acesso definida" },
 };
 
 const accessChanges = {
@@ -47,6 +48,11 @@ const accessChanges = {
     title: "Definir senha temporária",
     description: "A senha vale por 24 horas. As sessões do titular serão encerradas, e ele precisará confirmar o segundo fator e criar outra senha ao entrar.",
     result: "Troca de senha obrigatória",
+  },
+  SET_VALIDATION_PASSWORD: {
+    title: "Definir senha de acesso",
+    description: "As sessões do titular serão encerradas. Ele poderá retomar o cadastro com esta senha e trocá-la em Segurança após a aprovação.",
+    result: "Validação do cadastro em andamento",
   },
 } as const;
 
@@ -99,8 +105,9 @@ export function CompanyChangeConfirmation({ company, change, reviewed = [], onCh
   );
 }
 
-export function CompanyAccessDialog({ company, reopenVersion, passwordReset, temporaryPasswordVersion, onChange, onClose, restoreFocus }: {
-  company: CompanyAccessTarget; reopenVersion?: number; passwordReset?: { version: number; email: string }; temporaryPasswordVersion?: number;
+export function CompanyAccessDialog({ company, reopenVersion, passwordReset, temporaryPasswordVersion, validationPasswordVersion, onChange, onClose, restoreFocus }: {
+  company: CompanyAccessTarget; reopenVersion?: number; passwordReset?: { version: number; email: string };
+  temporaryPasswordVersion?: number; validationPasswordVersion?: number;
   onChange: () => void; onClose: () => void; restoreFocus: () => void;
 }) {
   const [open, setOpen] = useState(true);
@@ -109,25 +116,27 @@ export function CompanyAccessDialog({ company, reopenVersion, passwordReset, tem
   const passwordId = useId();
   const prepared = useRef<CompanyChange>(null);
   const initial = useRef<{ version: number; action: keyof typeof accessChanges }>({
-    version: temporaryPasswordVersion ?? passwordReset?.version ?? reopenVersion ?? company.profileVersion,
-    action: temporaryPasswordVersion != null ? "SET_TEMPORARY_PASSWORD" : passwordReset ? "RESET_PASSWORD"
+    version: validationPasswordVersion ?? temporaryPasswordVersion ?? passwordReset?.version ?? reopenVersion ?? company.profileVersion,
+    action: validationPasswordVersion != null ? "SET_VALIDATION_PASSWORD"
+      : temporaryPasswordVersion != null ? "SET_TEMPORARY_PASSWORD" : passwordReset ? "RESET_PASSWORD"
       : reopenVersion != null ? "REOPEN" : company.owner.status === "ACTIVE" ? "SUSPEND" : "REACTIVATE",
   });
   const { action } = initial.current;
   const copy = accessChanges[action];
   const temporary = action === "SET_TEMPORARY_PASSWORD";
+  const passwordField = temporary ? "temporaryPassword" : action === "SET_VALIDATION_PASSWORD" ? "newPassword" : null;
 
   function review(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const input = companyChangeSchema.safeParse({
       action, version: initial.current.version, reason: form.get("reason"),
-      ...(temporary && { temporaryPassword: form.get("temporaryPassword") }),
+      ...(passwordField && { [passwordField]: form.get(passwordField) }),
     });
     if (!input.success) {
-      if (input.error.issues.some(issue => issue.path[0] === "temporaryPassword")) {
-        setPasswordError("Confira os requisitos da senha temporária.");
-        event.currentTarget.querySelector<HTMLInputElement>('[name="temporaryPassword"]')?.focus();
+      if (passwordField && input.error.issues.some(issue => issue.path[0] === passwordField)) {
+        setPasswordError("Confira os requisitos da senha.");
+        event.currentTarget.querySelector<HTMLInputElement>(`[name="${passwordField}"]`)?.focus();
       } else toast.error("Informe o motivo da alteração em até 600 caracteres.");
       return;
     }
@@ -160,9 +169,9 @@ export function CompanyAccessDialog({ company, reopenVersion, passwordReset, tem
           <AlertDialogDescription className="text-pretty">{copy.description}</AlertDialogDescription>
         </AlertDialogHeader>
         <form method="post" className="grid gap-4" onSubmit={review}>
-          {temporary && <div className="grid gap-2">
-            <AuthPasswordField id={passwordId} name="temporaryPassword" label="Senha temporária" required
-              autoComplete="new-password" minLength={temporaryPasswordMinLength} maxLength={AUTH_PASSWORD_MAX_LENGTH}
+          {passwordField && <div className="grid gap-2">
+            <AuthPasswordField id={passwordId} name={passwordField} label={temporary ? "Senha temporária" : "Nova senha de acesso"} required
+              autoComplete="new-password" minLength={adminPasswordMinLength} maxLength={AUTH_PASSWORD_MAX_LENGTH}
               error={passwordError} aria-describedby={passwordId + "-help"} onChange={() => setPasswordError(null)} />
             <p id={passwordId + "-help"} className="text-sm text-muted-foreground">
               Use de 16 a 128 caracteres com maiúscula, minúscula, número e símbolo.
