@@ -217,7 +217,8 @@ export function LiveMfa({ userId, enabled, panelPath, needsEmailConfirmation = f
   }
 
   if (enabled && !change && panel) {
-    const additionalAction = devices.data?.hasAdditionalAuthenticator ? "remove-additional-authenticator" : "add-authenticator";
+    const additionalActive = !ownerConfirmationRequired && devices.data?.hasAdditionalAuthenticator === true;
+    const additionalAction = additionalActive ? "remove-additional-authenticator" : "add-authenticator";
     const button = (action: AuthenticatorChangeAction, label: string) => (
       <Button type="button" variant="outline" className="h-11 border-border" disabled={ownerConfirmationRequired} onClick={() => setChange(action)}
         ref={(button) => {
@@ -240,12 +241,13 @@ export function LiveMfa({ userId, enabled, panelPath, needsEmailConfirmation = f
             status={<Badge variant="success">Ativo</Badge>}
             action={button("replace-authenticator", "Trocar autenticador")}
           />
-          {devices.data?.available && <SecurityMethod
+          {(ownerConfirmationRequired || devices.data?.available) && <SecurityMethod
             icon={Smartphone}
             title="Segundo celular"
-            description={devices.data.hasAdditionalAuthenticator ? "Use o código deste celular para confirmar o acesso." : "Cadastre outro celular para gerar seus próprios códigos de acesso."}
-            status={devices.data.hasAdditionalAuthenticator ? <Badge variant="success">Ativo</Badge> : undefined}
-            action={button(additionalAction, authenticatorTitles[additionalAction])}
+            description={ownerConfirmationRequired ? supportOwnerConfirmationMessage
+              : additionalActive ? "Use o código deste celular para confirmar o acesso." : "Cadastre outro celular para gerar seus próprios códigos de acesso."}
+            status={additionalActive ? <Badge variant="success">Ativo</Badge> : undefined}
+            action={button(additionalAction, ownerConfirmationRequired ? "Gerenciar segundo celular" : authenticatorTitles[additionalAction])}
           />}
         </div>
       </SecurityCard>
