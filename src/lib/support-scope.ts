@@ -17,7 +17,7 @@ export type PanelSupportSession = z.infer<typeof supportPanelSessionSchema>;
 export const supportOwnerConfirmationMessage = "O titular precisa confirmar esta mudança com os próprios fatores.";
 
 export function canActInSupport(session: PanelSupportSession | undefined,
-  action: "payments" | "split" | "splitinvites" | "integrations" | "team" | "profile" | "export") {
+  action: "payments" | "split" | "splitinvites" | "integrations" | "automaticwithdrawals" | "team" | "profile" | "export") {
   return !session || session.permissions?.includes("admin.support." + action) === true;
 }
 

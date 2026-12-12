@@ -17,19 +17,20 @@ export default async function ApiKeysPage({ searchParams }: { searchParams: Prom
   const requested = typeof pagina === "string" && /^[1-9]\d*$/.test(pagina) ? Number(pagina) : 1;
   const page = Number.isSafeInteger(requested) ? requested : 1;
   return <LiveIntegrationPage path={apiKeysPath}>
-    {user => <LiveKeys canManage={canActInSupport(user.support, "integrations")} userInSupport={Boolean(user.support)} accountId={user.id} page={page} />}
+    {user => <LiveKeys canManage={canActInSupport(user.support, "integrations")}
+      canIssueAutomaticKeys={canActInSupport(user.support, "automaticwithdrawals")} accountId={user.id} page={page} />}
   </LiveIntegrationPage>;
 }
 
-async function LiveKeys({ canManage, userInSupport, accountId, page }: {
-  canManage: boolean; userInSupport: boolean; accountId: string; page: number;
+async function LiveKeys({ canManage, canIssueAutomaticKeys, accountId, page }: {
+  canManage: boolean; canIssueAutomaticKeys: boolean; accountId: string; page: number;
 }) {
   const development = developmentFeaturesEnabled();
   const result = await loadIntegrationKeys(development ? "sandbox" : "live", page);
   if (result.state === "ready") {
     return <SandboxIntegrationKeysScreen key={result.company.id} companyName={result.company.legalName}
       keys={result.keys} pagination={result.pagination} development={development} apiOrigin={publicIntegrationApiOrigin()} canManage={canManage}
-      automaticWithdrawalsAvailable={result.automaticWithdrawalsAvailable && !userInSupport}
+      automaticWithdrawalsAvailable={result.automaticWithdrawalsAvailable && canIssueAutomaticKeys}
       draftScope={accountId + ":" + (development ? "sandbox" : "live")} />;
   }
   return (
