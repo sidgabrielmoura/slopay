@@ -47,6 +47,7 @@ export const adminPixChargeSchema = row.extend({
   payerReview: z.enum(["UNVERIFIED", "MISMATCH", "RECORDED", "WAIVED"]).nullish(),
   payerReviewAvailable: z.boolean().optional(),
   slopayFeeInCents: cents.nullish(),
+  slopayPricingSource: z.enum(["COMPANY", "WALLET", "DEFAULT"]).nullish(),
   providerFeeInCents: cents.nullish(),
   providerCostEstimateInCents: cents.nullish(),
   providerCostReview: z.enum(["PROVIDER_COST_UNCONFIRMED", "PROVIDER_COST_ABOVE_SLOPAY_FEE"]).nullish(),

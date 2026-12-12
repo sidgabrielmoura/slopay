@@ -28,7 +28,9 @@ function platformTerms(fee: NonNullable<PlatformPixFees["receipt"]>): Parameters
   ];
 }
 
-export function PixFeeCards({ data, platformFees, sandbox = false }: { data: PixFees | null; platformFees?: PlatformPixFees; sandbox?: boolean }) {
+export function PixFeeCards({ data, platformFees, sandbox = false, receiptPricingVaries = false }: {
+  data: PixFees | null; platformFees?: PlatformPixFees; sandbox?: boolean; receiptPricingVaries?: boolean;
+}) {
   const receive: Parameters<typeof PixFeeCard>[0]["terms"] = [];
   const withdraw: Parameters<typeof PixFeeCard>[0]["terms"] = [];
   const receipt = data?.receipt;
@@ -56,11 +58,14 @@ export function PixFeeCards({ data, platformFees, sandbox = false }: { data: Pix
   }
   const label = sandbox ? "Tarifas do Slopay configuradas no Sandbox" : "Tarifas do Slopay para sua conta";
   const emptyMessage = sandbox && platformFees ? "Tarifa ainda não configurada para o Sandbox." : undefined;
+  const receiptTerms = platformFees?.receipt ? platformTerms(platformFees.receipt) : receive;
   return (
     <div className="grid min-w-0 gap-4 md:grid-cols-2">
       <PixFeeCard direction="receive" emptyMessage={emptyMessage}
         source={platformFees?.receipt ? label : sandbox && receive.length ? "Tarifa do provedor" : undefined}
-        terms={platformFees?.receipt ? platformTerms(platformFees.receipt) : receive} />
+        terms={receiptPricingVaries
+          ? [["Tarifa", "Varia conforme a carteira de recebimento"], ...receiptTerms.slice(-1)]
+          : receiptTerms} />
       <PixFeeCard direction="withdraw" emptyMessage={emptyMessage}
         source={platformFees?.transfer ? label : sandbox && withdraw.length ? "Tarifa do provedor" : undefined}
         terms={platformFees?.transfer ? platformTerms(platformFees.transfer) : withdraw} />

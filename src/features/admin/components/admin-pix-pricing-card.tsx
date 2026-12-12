@@ -32,7 +32,7 @@ export function AdminPixPricingCard(props: PricingScope) {
         <header className="space-y-1">
           <h2 className="text-balance text-lg font-semibold">Tarifas padrão do Slopay</h2>
           <p className="text-pretty text-sm text-muted-foreground">
-            Valem para todas as empresas que seguem o padrão. Empresas com tarifa personalizada mantêm a própria tarifa.
+            No recebimento, vale primeiro a tarifa da empresa, depois a da carteira e, por último, o padrão global.
           </p>
         </header>
       )}
@@ -65,7 +65,8 @@ function PricingRuleCard({ adminId, companyId, direction }: PricingScope & { dir
             {companyId && result.data && <Badge variant="secondary">{sourceLabels[result.data.source]}</Badge>}
           </div>
           <CardDescription className="text-pretty">
-            {direction === "CASH_IN" ? "Tarifa por cobrança liquidada." : "Tarifa por saque, inclusive em lote."}
+            {direction === "CASH_IN" && companyId ? "A tarifa personalizada da empresa tem prioridade sobre a da carteira e o padrão global."
+              : direction === "CASH_IN" ? "Tarifa por cobrança liquidada." : "Tarifa por saque, inclusive em lote."}
           </CardDescription>
         </div>
       </CardHeader>
@@ -128,7 +129,9 @@ function PixPricingForm({ view, companyId, onSaved }: { view: PixPricingView; co
           <div className="grid min-w-0 content-start gap-2">
             <label className="text-sm font-medium" htmlFor={id + "-free"}>Pix sem tarifa por mês</label>
             <Input id={id + "-free"} className="h-11 tabular-nums" type="text" inputMode="numeric" value={free}
+              aria-describedby={id + "-free-hint"}
               onChange={(event) => { if (/^\d{0,7}$/.test(event.target.value) && Number(event.target.value) <= maxMonthlyPix) setFree(event.target.value); }} />
+            <p id={id + "-free-hint"} className="text-xs text-muted-foreground">Use 0 para deixar sem franquia.</p>
           </div>
         </div>
         {companyId && <p className="text-pretty text-sm text-muted-foreground">
@@ -162,7 +165,8 @@ function PixPricingForm({ view, companyId, onSaved }: { view: PixPricingView; co
           <p>{draft.monthlyFreePix} Pix sem tarifa por mês</p>
         </div>
         {!companyId && <p className="text-pretty text-sm text-muted-foreground">
-          A nova regra passa a valer para todas as empresas que seguem o padrão. Empresas com tarifa personalizada mantêm a própria tarifa.
+          {view.direction === "CASH_IN" ? "A nova regra vale para recebimentos sem tarifa da empresa ou da carteira."
+            : "A nova regra vale para empresas que seguem o padrão."}
         </p>}
       </IntegrationConfirmationDialog>}
     </>

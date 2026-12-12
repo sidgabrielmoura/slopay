@@ -1,5 +1,7 @@
 "use client";
 
+import { describeWalletRate } from "../admin-wallet-pix-pricing";
+
 import { useDevelopmentFeatures } from "@/providers/app-providers";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, ChevronRight } from "lucide-react";
@@ -176,16 +178,18 @@ function OpenFeeWallet({ item, query }: { item: PixFeeWallet; query: PixFeesQuer
 }
 
 function FeeRows({ items, query }: { items: PixFeeWallet[]; query: PixFeesQuery }) {
+  const showWalletPricing = items.some(item => item.slopayWalletPricing !== undefined);
   return (
     <>
       <div className="hidden xl:block">
         <Table className="table-fixed">
-          <caption className="sr-only">Tarifas base por carteira</caption>
+          <caption className="sr-only">Tarifas por carteira</caption>
           <TableHeader>
             <TableRow>
-              <TableHead className="w-[36%] pl-5">Empresa e carteira</TableHead>
-              <TableHead>Recebimento Pix</TableHead>
-              <TableHead>Saque Pix</TableHead>
+              <TableHead className="w-[25%] pl-5">Carteira</TableHead>
+              <TableHead>Custo de recebimento</TableHead>
+              <TableHead>Custo de saque</TableHead>
+              {showWalletPricing && <TableHead>Tarifa SloPay</TableHead>}
               <TableHead>Última consulta</TableHead>
               <TableHead className="w-16"><span className="sr-only">Detalhes</span></TableHead>
             </TableRow>
@@ -195,22 +199,29 @@ function FeeRows({ items, query }: { items: PixFeeWallet[]; query: PixFeesQuery 
               <TableCell className="whitespace-normal py-3 pl-5"><WalletIdentity item={item} /></TableCell>
               <TableCell className="whitespace-normal"><BaseFee item={item} direction="receive" /></TableCell>
               <TableCell className="whitespace-normal"><BaseFee item={item} direction="withdraw" /></TableCell>
+              {showWalletPricing && <TableCell className="whitespace-normal tabular-nums">
+                {item.slopayWalletPricing ? describeWalletRate(item.slopayWalletPricing) : "—"}
+              </TableCell>}
               <TableCell className="whitespace-normal"><FeeCheckedAt checkedAt={item.checkedAt} /></TableCell>
               <TableCell><OpenFeeWallet item={item} query={query} /></TableCell>
             </TableRow>
           ))}</TableBody>
         </Table>
       </div>
-      <ul aria-label="Tarifas base por carteira" className="min-w-0 divide-y divide-border xl:hidden">
+      <ul aria-label="Tarifas por carteira" className="min-w-0 divide-y divide-border xl:hidden">
         {items.map((item) => (
           <li key={item.id} className="grid gap-3 px-4 py-3.5 sm:px-5">
             <div className="flex min-w-0 items-center justify-between gap-2">
               <WalletIdentity item={item} /><OpenFeeWallet item={item} query={query} />
             </div>
             <dl className="grid min-w-0 grid-cols-2 gap-3 text-sm">
-              <div><dt className="mb-0.5 text-xs text-muted-foreground">Recebimento Pix</dt><dd><BaseFee item={item} direction="receive" /></dd></div>
-              <div><dt className="mb-0.5 text-xs text-muted-foreground">Saque Pix</dt><dd><BaseFee item={item} direction="withdraw" /></dd></div>
-              <div className="col-span-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+              <div><dt className="mb-0.5 text-xs text-muted-foreground">Custo de recebimento</dt><dd><BaseFee item={item} direction="receive" /></dd></div>
+              <div><dt className="mb-0.5 text-xs text-muted-foreground">Custo de saque</dt><dd><BaseFee item={item} direction="withdraw" /></dd></div>
+              {item.slopayWalletPricing && <div className="tabular-nums">
+                <dt className="mb-0.5 text-xs text-muted-foreground">Tarifa SloPay</dt>
+                <dd>{describeWalletRate(item.slopayWalletPricing)}</dd>
+              </div>}
+              <div className={item.slopayWalletPricing ? undefined : "col-span-2"}>
                 <dt className="text-xs text-muted-foreground">Última consulta</dt><dd><FeeCheckedAt checkedAt={item.checkedAt} /></dd>
               </div>
             </dl>
@@ -294,8 +305,8 @@ export function AdminPixFeesScreen({ user }: { user: AdminIdentity }) {
           <Card role="region" className="min-w-0" aria-labelledby="pix-fees-wallets">
             <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border px-4 py-4 sm:px-5">
               <div className="min-w-0 flex-1 basis-64 space-y-1">
-                <h2 id="pix-fees-wallets" className="text-balance text-lg font-semibold">Custos por carteira</h2>
-                <p className="text-pretty text-sm text-muted-foreground">Consulte as tarifas do provedor, os descontos e as franquias de cada carteira.</p>
+                <h2 id="pix-fees-wallets" className="text-balance text-lg font-semibold">Tarifas por carteira</h2>
+                <p className="text-pretty text-sm text-muted-foreground">Consulte os custos do provedor e a regra de recebimento cobrada pelo SloPay.</p>
               </div>
               <FeeFilters query={query} onChange={navigate} />
             </header>

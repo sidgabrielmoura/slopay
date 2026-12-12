@@ -80,6 +80,9 @@ function ChargeFacts({ adminId, charge, qrAllowed, onScope, onPayerReview }: {
           {charge.initialMarginInCents != null &&
             <CompanyField label="Margem na liquidação"><PanelAmount cents={charge.initialMarginInCents} /></CompanyField>}
           {charge.slopayFeeInCents != null &&<CompanyField label="Tarifa Slopay"><PanelAmount cents={charge.slopayFeeInCents} /></CompanyField>}
+          {charge.slopayPricingSource && <CompanyField label="Regra de tarifa">
+            {{ COMPANY: "Tarifa da empresa", WALLET: "Tarifa da carteira", DEFAULT: "Tarifa global" }[charge.slopayPricingSource]}
+          </CompanyField>}
           {charge.refundedInCents > 0 && <CompanyField label="Total estornado"><PanelAmount cents={charge.refundedInCents} /></CompanyField>}
           {charge.refundPending && <CompanyField label="Estorno"><Badge variant="warning">Em processamento</Badge></CompanyField>}
         </dl>

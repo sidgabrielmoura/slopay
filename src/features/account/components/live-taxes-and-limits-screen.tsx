@@ -51,7 +51,7 @@ export function LiveTaxesAndLimitsScreen({ merchantId, inSupport = false }: { me
         source={conditions?.environment === "sandbox" ? "Sandbox" : undefined}
         checkedAt={conditions?.checkedAt}
         fees={conditions ? <><PixFeeCards data={conditions.fees} platformFees={conditions.platformFees}
-          sandbox={conditions.environment === "sandbox"} />
+          sandbox={conditions.environment === "sandbox"} receiptPricingVaries={conditions.receiptPricingVaries} />
           {conditions.inclusivePricing && <p className="text-pretty text-sm text-muted-foreground">
             A tarifa do Slopay é o custo total de cada Pix para a sua empresa.
           </p>}

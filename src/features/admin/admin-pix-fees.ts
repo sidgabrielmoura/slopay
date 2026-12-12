@@ -4,6 +4,7 @@ import { walletProviderSchema } from "@/lib/payment-providers";
 import { requestPixGateway } from "@/lib/pix-gateway-client";
 import { operationalAccountItemSchema, operationalPage, operationalSearch } from "./admin-operational-accounts";
 import { adminPaginationSchema } from "./admin-pending";
+import { walletRateSummary } from "./admin-wallet-pix-pricing";
 
 export const adminPixFeesPath = "/admin/taxas-e-limites";
 export const adminPixFeesUnavailable = "Não foi possível consultar as tarifas Pix.";
@@ -20,6 +21,7 @@ export const adminPixFeesQuery = z.strictObject({
 const wallet = operationalAccountItemSchema.pick({ id: true, companyName: true, cnpj: true, walletSuffix: true }).extend({
   fees: pixFeesSchema.nullable(),
   checkedAt: z.iso.datetime({ offset: true }).nullable(),
+  slopayWalletPricing: walletRateSummary.optional(),
 });
 export const adminPixFeeDetail = wallet.extend({
   status: operationalAccountItemSchema.shape.status,

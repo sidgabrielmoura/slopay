@@ -23,6 +23,7 @@ import { balancePositionsPath } from "../admin-balance-positions";
 import { operationalAccountsPath } from "../admin-operational-accounts";
 import { adminPixFeeDetailKey, adminPixFees, adminPixFeesListKey, adminPixFeeWalletsHref, pixFeesQueryFrom } from "../admin-pix-fees";
 import { retryAdminRead } from "../admin-query";
+import { AdminWalletPixPricingCard } from "./admin-wallet-pix-pricing-card";
 import { OperationalStatusBadge } from "./admin-operational-accounts-screen";
 import { AdminPanel, type AdminIdentity } from "./layout/admin-panel";
 
@@ -79,10 +80,12 @@ export function AdminPixFeeAccountScreen({ user, accountId }: { user: AdminIdent
                   {refresh.isPending ? "Consultando tarifas…" : wallet.checkedAt ? "Atualizar tarifas" : "Consultar tarifas"}
                 </Button>}
               </header>
+              {wallet.slopayWalletPricing && <AdminWalletPixPricingCard adminId={user.id} walletId={wallet.id}
+                canEdit={can("admin.pricing.wallet")} />}
               <Card className="grid min-w-0 gap-4 p-4 sm:p-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-0 space-y-1">
-                    <h2 className="text-balance font-semibold">{wallet.feeSource === "CONTRACT" ? "Tarifas da carteira" : "Consulta de tarifas"}</h2>
+                    <h2 className="text-balance font-semibold">Custos do provedor</h2>
                     <p className="text-pretty text-sm text-muted-foreground">
                       {wallet.checkedAt ? <>Registrada em <time dateTime={wallet.checkedAt} className="tabular-nums">{formatDateTime(wallet.checkedAt)}</time></>
                         : wallet.feeSource === "CONTRACT" ? "Aguardando o cadastro das tarifas contratadas." : "Esta carteira ainda aguarda a primeira consulta."}
