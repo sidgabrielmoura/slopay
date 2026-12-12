@@ -83,7 +83,6 @@ function PanelPolicy({ view }: { view: AdminPreferencesView }) {
 }
 
 function PreferencesForm({ view }: { view: AdminPreferencesView }) {
-  const development = useDevelopmentFeatures();
   const { saving, save } = useAdminPreferences();
   const [draft, setDraft] = useState<AdminPreferenceChanges>({});
   const [feedback, setFeedback] = useState<"saved" | "unconfirmed" | null>(null);
@@ -138,19 +137,18 @@ function PreferencesForm({ view }: { view: AdminPreferencesView }) {
 
       <Card className="min-w-0" aria-labelledby="admin-preferences-notices">
         <div className="space-y-1 border-b border-border px-4 py-4 sm:px-5">
-          <h2 id="admin-preferences-notices" className="text-balance text-lg font-semibold">Avisos flutuantes</h2>
-          <p className="text-pretty text-sm text-muted-foreground">Escolha quais avisos aparecem no canto da tela. O sino mantém todos os eventos.</p>
+          <h2 id="admin-preferences-notices" className="text-balance text-lg font-semibold">Avisos e notificações</h2>
+          <p className="text-pretty text-sm text-muted-foreground">Filtre os avisos do painel e as notificações nos dispositivos ativados. O sino mantém todos os eventos.</p>
         </div>
         <div className="divide-y divide-border">
           <PreferenceSwitch label="Abertura de contas" description="Cadastros prontos, ajustes e reenvios."
             checked={values.notifyAccountOpenings} disabled={saving} onChange={(value) => change("notifyAccountOpenings", value)} />
-          {development && <>
           <PreferenceSwitch label="Operações Pix" description="Cobranças, recebimentos, saques e estornos a partir do valor definido abaixo."
             checked={values.notifyPix} disabled={saving} onChange={(value) => change("notifyPix", value)} />
           <div className="grid min-w-0 gap-2 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_12rem] sm:items-center sm:gap-4 sm:px-5">
             <div className="min-w-0 space-y-0.5">
               <label htmlFor="admin-preferences-pix-minimum" className="text-sm font-medium">Valor mínimo para avisos Pix</label>
-              <p id="admin-preferences-pix-minimum-help" className="text-pretty text-sm text-muted-foreground">R$ 0,00 inclui todas as operações Pix habilitadas acima.</p>
+              <p id="admin-preferences-pix-minimum-help" className="text-pretty text-sm text-muted-foreground">Use R$ 0,00 para receber avisos Pix de qualquer valor.</p>
             </div>
             <CurrencyInput id="admin-preferences-pix-minimum" aria-describedby="admin-preferences-pix-minimum-help" className="text-base"
               valueInCents={values.pixMinimumInCents} maxInCents={maxPixNoticeMinimum} disabled={saving || !values.notifyPix}
@@ -158,7 +156,6 @@ function PreferencesForm({ view }: { view: AdminPreferencesView }) {
           </div>
           <PreferenceSwitch label="Pendências e falhas" description="Aprovações, operações em revisão, falhas e mudanças na fila de webhooks."
             checked={values.notifyOperationalWarnings} disabled={saving} onChange={(value) => change("notifyOperationalWarnings", value)} />
-          </>}
         </div>
       </Card>
 
